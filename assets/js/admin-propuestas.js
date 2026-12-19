@@ -366,7 +366,7 @@ const PP = (() => {
 
   // ------------------------------------------------------------ materiales y personal
   // Equipos, EPP y transporte se pueden escribir por mes o por día
-  const porMes = (x) => /^d[ií]as?$/i.test(String(x.unidad || '').trim());
+  const porMes = PR.porMes;
   const aMes = (x) => (porMes(x) ? PR.ver(PR.peso(x.precio * (PR.n0(per().dias) || 21)), 0) : '');
   // Lo que muestra cada celda que se edita: clave "id|campo"
   function celda(x, k) {
@@ -443,6 +443,8 @@ const PP = (() => {
     } else if (esN) {
       if (v == null || v < 0) { vuelve(); return; }
       if (k === 'mes' && el.value === celda(x, k)) return;
+      // Las dos columnas son el mismo precio: un 0 en el día no borra el del mes
+      if (k === 'precio' && !v && x.precio && t !== 'mat' && t !== 'mo') { vuelve(); estado('El valor día sale solo del valor mes: no hace falta escribirlo.'); return; }
       const precio = k === 'mes' && porMes(x) ? PR.cent(v / (PR.n0(p.dias) || 21)) : v;
       if (precio === x.precio) { vuelve(); return; }
       fn = (q) => conPrecio(q, precio);
@@ -471,7 +473,7 @@ const PP = (() => {
     const r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', mo ? 'Cargo' : 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campos}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en el valor día (por ejemplo, 5).</p>' : ''}` });
     if (!r || !r.nombre.trim()) return null;
     const p = per(), unidad = (r.unidad || '').trim() || T.und, sal = mo ? PR.numero(r.sal, true) || '' : '', mes = PR.numero(r.mes);
-    const precio = sal ? PR.cargo(sal, p).dia : PR.numero(r.precio) == null && mes != null ? (porMes({ unidad }) ? PR.cent(mes / (PR.n0(p.dias) || 21)) : mes) : PR.numero(r.precio);
+    const precio = sal ? PR.cargo(sal, p).dia : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.cent(mes / (PR.n0(p.dias) || 21)) : mes) : PR.numero(r.precio);
     if (precio == null || precio < 0 || sal < 0) { alert(mo ? 'Escribe el factor salarial o el valor día.' : 'El precio no es un número válido.'); return null; }
     const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal };
     await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });

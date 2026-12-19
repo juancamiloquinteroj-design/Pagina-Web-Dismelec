@@ -26,7 +26,7 @@ const PPArchivos = (() => {
   const COLS = (t) => (t === 'mo' ? [['Código', 13], ['Cargo', 50], ['Factor salarial (× SMMLV)', 18], [PR.TIPOS.mo.precio, 22, COP]]
     : t === 'mat' ? [['Código', 13], ['Descripción', 62], ['Unidad', 11], [PR.TIPOS.mat.precio, 20, COP], ['Proveedor', 28], ['Fecha del precio', 16, 'dd/mm/yyyy']]
       : [['Código', 13], ['Descripción', 62], ['Unidad', 11], ['Valor mes', 20, COP], ['Valor día', 20, COP]]);
-  const esDia = (u) => /^d[ií]as?$/i.test(String(u || '').trim());
+  const esDia = (u) => PR.porMes({ unidad: u });
   const COLS_APU = [['Código APU', 13], ['Nombre del APU', 52], ['Unidad del APU', 12], ['Grupo', 18], ['Tipo', 13], ['Código del insumo', 14], ['Insumo', 48], ['Cantidad', 11], ['Rendimiento por día', 14], ['Dedicación % (personal)', 14]];
   async function plantilla(ins, apus, per) {
     const dias = PR.n0(per.dias) || 21;
@@ -152,7 +152,7 @@ const PPArchivos = (() => {
         if (t === 'mo' && c.sal) {
           const x = PR.numero(v('sal'), true);
           if (x > 0) { sal = Math.abs(x - PR.n0(sal)) < 5e-5 ? sal : x; crudo = PR.cargo(sal, per).dia; } else if (crudo !== '') sal = '';
-        } else if (t !== 'mat' && t !== 'mo' && crudo === '' && c.mes && PR.numero(v('mes')) > 0) crudo = esDia(unidad) ? PR.cent(PR.numero(v('mes')) / (PR.n0(per.dias) || 21)) : PR.numero(v('mes'));
+        } else if (t !== 'mat' && t !== 'mo' && (crudo === '' || PR.numero(crudo) === 0) && c.mes && PR.numero(v('mes')) > 0) crudo = esDia(unidad) ? PR.cent(PR.numero(v('mes')) / (PR.n0(per.dias) || 21)) : PR.numero(v('mes'));
         const precio = crudo === '' && ex ? ex.precio : PR.numero(crudo);
         if (!nombre && !ex) { mal('falta la descripción.'); continue; }
         if (precio == null ? crudo !== '' : precio < 0) { mal('el precio no es un número válido.'); continue; }
@@ -487,11 +487,11 @@ const PPArchivos = (() => {
         const q = x.t[t], l = it.lineas.filter((y) => y.t === t), mo = t === 'mo';
         barra(q.ini, `${L(i + 1)}. ${SECC[t]}`);
         if (mo) ['Referencia', 'Descripción', 'Cantidad', 'Fac. Sal', 'Jornal ($)', 'Prestaciones ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, j + 1, v));
-        else { tit(q.ini + 1, 1, 'Referencia'); tit(q.ini + 1, 2, 'Descripción', 3); ['Unidad', 'Cantidad', t === 'mat' ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, 4 + j, v)); }
+        else { tit(q.ini + 1, 1, 'Referencia'); tit(q.ini + 1, 2, 'Descripción', 3); ['Unidad', 'Cantidad', t === 'mat' || (l.length && !l.some((y) => PR.porMes(y))) ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, 4 + j, v)); }
         if (dist && t !== 'mat') tit(q.ini + 1, 8, 'Rend.');
         if (!l.length) { pon(q.ini + 2, 1, ''); pon(q.ini + 2, 2, '', { hasta: 3 }); [4, 5, 6, 7].forEach((j) => pon(q.ini + 2, j, '')); }
         l.forEach((y, w) => {
-          const m = q.ini + 2 + w, pc = PR.esPct(y), pr = PR.n0(y.precio), cel = `Insumos!$D$${uso.get(claveIns(y)).f}`, r = dist ? `H${m}` : cRend, v = PR.linea(y, z.mo);
+          const m = q.ini + 2 + w, pc = PR.esPct(y), pr = PR.n0(y.precio), cel = `Insumos!$D$${uso.get(claveIns(y)).f}`, r = dist ? `H${m}` : cRend, v = PR.linea(y, z.mo), men = t !== 'mat' && !pc && PR.porMes(y);
           pon(m, 1, y.cod || cod[y.id] || '');
           if (dist && PR.porDia(t) && !pc) pon(m, 8, PR.n0(y.rend), { fmt: 'General' });
           if (mo) {
@@ -500,8 +500,8 @@ const PPArchivos = (() => {
             pon(m, 7, { formula: `IF(${r}=0,0,ROUND(C${m}*(E${m}+F${m})/${r},0))`, result: v }, { fmt: COP });
           } else {
             pon(m, 2, y.nombre, { al: 'left', hasta: 3 }); pon(m, 4, pc ? '% M.O.' : y.unidad); pon(m, 5, PR.n0(y.cant), { fmt: 'General' });
-            pon(m, 6, t === 'mat' || pc ? { formula: cel, result: pr } : { formula: `${cel}*Insumos!$D$1`, result: pr * dias }, { fmt: pc ? 'General" %"' : COP });
-            pon(m, 7, { formula: pc ? `ROUND(G${x.t.mo.sub}*E${m}*F${m}/100,0)` : t === 'mat' ? `ROUND(E${m}*F${m},0)` : `IF(${r}=0,0,ROUND(E${m}*F${m}/Insumos!$D$1/${r},0))`, result: v }, { fmt: COP });
+            pon(m, 6, !men ? { formula: cel, result: pr } : { formula: `${cel}*Insumos!$D$1`, result: pr * dias }, { fmt: pc ? 'General" %"' : COP });
+            pon(m, 7, { formula: pc ? `ROUND(G${x.t.mo.sub}*E${m}*F${m}/100,0)` : t === 'mat' ? `ROUND(E${m}*F${m},0)` : `IF(${r}=0,0,ROUND(E${m}*F${m}${men ? '/Insumos!$D$1' : ''}/${r},0))`, result: v }, { fmt: COP });
           }
           const largo = mo ? 50 : 60; if (y.nombre.length > largo) a.getRow(m).height = 14 * Math.ceil(y.nombre.length / largo);
         });
