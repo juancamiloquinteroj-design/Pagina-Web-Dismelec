@@ -330,12 +330,13 @@ const PP = (() => {
   const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', lineas: (a.lineas || []).map(completa), sucio: false });
   const grupos = () => [...new Set(apus.map((a) => a.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   function pintarApus() {
-    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por página">Descargar Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
     filasApus(); pintarPanelApu();
   }
+  const verApus = () => apus.filter((a) => (!f.grupo || a.grupo === f.grupo) && PR.coincide(f.apus, a.codigo, a.nombre, a.grupo));
   function filasApus() {
     const c = $('pp-filas'); if (!c || tab !== 'apus') return;
-    const ver = apus.filter((a) => (!f.grupo || a.grupo === f.grupo) && PR.coincide(f.apus, a.codigo, a.nombre, a.grupo));
+    const ver = verApus();
     c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Código</th><th>APU</th><th>Und</th><th class="n">Costo directo</th></tr></thead><tbody>${ver.slice(0, 400).map((a) => `<tr data-apu="${E(a.id)}" class="${U && U.id === a.id ? 'sel' : ''}"><td>${E(a.codigo)}</td><td><strong>${E(a.nombre)}</strong>${a.grupo ? `<small>${E(a.grupo)}</small>` : ''}</td><td>${E(a.unidad)}</td><td class="n">${PY.plata(costoApu(a).total)}</td></tr>`).join('')}</tbody></table>${ver.length > 400 ? `<p class="pa-sub">Se muestran 400 de ${ver.length}. Busca para ver los demás.</p>` : ''}`
       : `<p class="py-vacio">${apus.length ? 'Ningún APU coincide.' : 'La biblioteca está vacía. Crea un APU o cárgalos con la plantilla de Excel, en Materiales y personal.'}</p>`;
   }
@@ -345,7 +346,7 @@ const PP = (() => {
     const t = (k, n, m, x = '') => `<label${x}>${n}<input type="text" data-k="U.${k}" value="${E(U[k])}" maxlength="${m}"${k === 'grupo' ? ' list="pp-grupos"' : ''}></label>`;
     c.innerHTML = `<div class="pp-dcab"><div><small>${U.id ? 'APU de la biblioteca' : 'APU nuevo'}</small><strong>${E(U.codigo)}</strong></div><div><small>Costo directo</small><strong data-v="T"></strong></div></div>
       <div class="pp-ficha">${t('nombre', 'Nombre', 300, ' class="ancho"')}${t('codigo', 'Código', 40)}${t('unidad', 'Unidad', 20)}${t('grupo', 'Grupo', 80)}</div><datalist id="pp-grupos">${grupos().map((g) => `<option value="${E(g)}">`).join('')}</datalist>
-      ${tablaLineas(false)}<div class="pp-pie"><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="apu-guardar">Guardar APU</button>${U.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="apu-eliminar">Eliminar</button>' : ''}</div>
+      ${tablaLineas(false)}<div class="pp-pie"><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="apu-guardar">Guardar APU</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-excel">Descargar Excel</button>${U.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="apu-eliminar">Eliminar</button>' : ''}</div>
       <p class="pa-sub">Los precios vienen de Materiales y personal. Al cambiarlos allá, este APU se actualiza.</p>`;
     // un cambio llegado de la base repinta el panel sin borrar el «Guardado»
     refrescar(); if (U.sucio) estado(); else $('pp-guardar').disabled = true;
@@ -585,7 +586,14 @@ const PP = (() => {
     const op = { tipo: r.tipo, detalle: r.detalle || d.detalle || 'items', apus: r.tipo === 'resumen' ? !!d.apus : !!r.apus };
     if (P && p === P && JSON.stringify(op) !== JSON.stringify(P.descarga)) { P.descarga = op; ensuciar(); }
     estado('Generando el archivo...');
-    try { await (await archivos())[r.tipo]({ ...p, descarga: op, empresa: ajustes() }); estado(); } catch (e) { estado(error(e), true); }
+    try { await (await archivos())[r.tipo]({ ...p, descarga: op, empresa: ajustes(), extra: extraApus() }); estado(); } catch (e) { estado(error(e), true); }
+  }
+  // Lo que los APUs en Excel necesitan y no va en cada línea
+  const extraApus = () => ({ per: per(), sal: Object.fromEntries(Object.values(de).map((x) => [x.id, PR.n0(x.sal)])), cod: Object.fromEntries(Object.values(de).map((x) => [x.id, x.cod])), grupo: Object.fromEntries(apus.map((a) => [a.id, a.grupo || ''])) });
+  async function bajarApus(l) {
+    l = l.filter((a) => a.lineas.length); if (!l.length) { estado('No hay APUs con insumos para descargar.', true); return; }
+    estado('Generando el Excel...');
+    try { await (await archivos()).apus(l, ajustes(), extraApus()); estado(); } catch (e) { estado(error(e), true); }
   }
   async function actualizarPrecios() {
     const cambios = new Map(), nuevo = JSON.parse(JSON.stringify(P.caps));
@@ -636,6 +644,8 @@ const PP = (() => {
     eliminar: async () => { if (await borrarPropuesta(P)) { P = null; tab = 'props'; pintar(); } },
     'apu-nuevo': () => { if (!salir()) return; U = { id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: '', unidad: 'und', grupo: f.grupo, nota: '', lineas: [], sucio: false }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-guardar': guardarApu,
+    'apu-excel': () => bajarApus([U]),
+    'apus-excel': () => bajarApus(verApus().map(abrirApu)),
     'apu-duplicar': () => { if (!salir()) return; U = { ...U, id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: `${U.nombre} (copia)`, lineas: U.lineas.map((l) => ({ ...l })), sucio: true }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-eliminar': async () => { if (!confirm(`¿Eliminar ${U.codigo} de la biblioteca? Las propuestas que ya lo usan conservan su copia.`)) return; const id = U.id; U = null; await apusRef().doc(id).delete(); apus = apus.filter((a) => a.id !== id); pintarApus(); },
     plantilla: async () => { estado('Generando la plantilla...'); try { await (await archivos()).plantilla(ins, apus, per()); estado(); } catch (e) { estado(error(e), true); } },

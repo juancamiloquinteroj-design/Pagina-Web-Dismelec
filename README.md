@@ -120,6 +120,7 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
   EPP y transporte = valor día x cantidad / rendimiento por día; personal =
   valor día x personas x dedicación % / rendimiento. Unidad
   `%MO` = porcentaje de la mano de obra (herramienta menor).
+  Se descargan en Excel, uno por página, con el formato de reporte de APU.
 - **Propuestas**: capítulos y actividades con AIU, descuento e IVA,
   versiones, y descarga en PDF de una página, PDF completo (portada y
   membrete) o Excel con fórmulas, con la hoja
