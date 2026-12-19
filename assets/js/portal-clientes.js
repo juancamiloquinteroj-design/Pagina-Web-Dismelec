@@ -384,9 +384,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!el) return;
     if (d.avances === undefined) { el.innerHTML = cargando; return; }
-    el.innerHTML = (d.avances || []).map((a) => {
+    el.innerHTML = (d.avances || []).map((a, i, l) => { // número por orden de fecha, como en el álbum
       const e = es.find((x) => x.id === a.etapa);
-      return `<article class="pc-av"><h3>${PY.esc(a.titulo)}</h3><time>${PY.fLarga(a.fecha)}${e ? ` · ${PY.esc(e.nombre)}` : ''}</time>${a.texto ? `<p>${PY.esc(a.texto)}</p>` : ''}
+      return `<article class="pc-av"><h3>${l.length - i}. ${PY.esc(a.titulo)}</h3><time>${PY.fLarga(a.fecha)}${e ? ` · ${PY.esc(e.nombre)}` : ''}</time>${a.texto ? `<p>${PY.esc(a.texto)}</p>` : ''}
         ${(a.fotos || []).length ? `<div class="pc-gal g">${a.fotos.map((f, i) => `<button type="button" data-foto="${PY.esc(a.id)}|${i}"><img src="${PY.fotoSegura(f.mini)}" alt="${PY.esc(f.pie || a.titulo)}">${f.pie ? `<strong>${PY.esc(f.pie)}</strong>` : ''}</button>`).join('')}</div>` : ''}</article>`;
     }).join('') || '<p class="py-vacio">Todavía no hay avances publicados.</p>';
   }

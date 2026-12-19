@@ -79,7 +79,32 @@ const PYInforme = (() => {
         letra('normal', 7.5, GRIS).text(`Página ${i} de ${n}`, W - M, H - 4, { align: 'right' });
       }
     }
-    return { doc, W, H, AN: W - 2 * M, letra, portada, cerrar };
+    // Título de sección con su línea; devuelve dónde sigue el contenido
+    function titulo(t, y) {
+      letra('bold', 12, MARINO);
+      const l = doc.splitTextToSize(mayus(t), W - 2 * M);
+      doc.text(l, M, y + 4);
+      const b = y + 6.3 + (l.length - 1) * 4.9;
+      doc.setDrawColor(...AZUL).setLineWidth(0.5).line(M, b, W - M, b);
+      return b + 4.7;
+    }
+    // Tabla de contenido en la página actual: reserva el espacio y, cuando ya
+    // se sabe la página (filas[i].pag), llenar() la escribe con sus enlaces
+    function indice(textos) {
+      let y = ARR;
+      letra('bold', 12, MARINO).text('TABLA DE CONTENIDO', M, y + 4); y += 11;
+      const filas = textos.map((t) => { if (y + 6 > H - ABA) { doc.addPage(); y = ARR; } const q = { t, y, en: doc.getNumberOfPages() }; y += 6.2; return q; });
+      const llenar = () => filas.forEach((q) => {
+        doc.setPage(q.en); letra('normal', 10, TINTA);
+        let t = doc.splitTextToSize(q.t, W - 2 * M - 16); t = t.length > 1 ? `${t[0]}...` : t[0];
+        doc.text(t, M, q.y + 3).text(String(q.pag), W - M, q.y + 3, { align: 'right' });
+        const a = M + doc.getTextWidth(t) + 2, b = W - M - doc.getTextWidth(String(q.pag)) - 2;
+        doc.setDrawColor(150, 160, 170).setLineWidth(0.25).setLineDashPattern([0.3, 1.1], 0).line(a, q.y + 3, b, q.y + 3).setLineDashPattern([], 0);
+        doc.link(M, q.y - 1, W - 2 * M, 6, { pageNumber: q.pag });
+      });
+      return { filas, y: y + 6, llenar };
+    }
+    return { doc, W, H, AN: W - 2 * M, letra, portada, cerrar, titulo, indice };
   }
   // Tablas de la portada: lo que no está escrito en la ficha no sale
   function datosPortada(p, hoy) {
@@ -95,7 +120,7 @@ const PYInforme = (() => {
 
   // ------------------------------------------------------------ informe completo
   async function pdf(p, d) {
-    const { doc, W, H, AN, letra, portada, cerrar } = await documento();
+    const { doc, W, H, AN, letra, portada, cerrar, titulo, indice } = await documento();
     const r = PY.resumen(p), C = PY.CLARO, hoy = PY.hoy(), x = p.datos || {};
     const presu = PY.ve(p, 'presupuesto') && d.presupuesto ? PY.presupuesto(d.presupuesto) : null;
     const es = PY.etapasDe(p), lg = PY.legal(p), avances = PY.ve(p, 'avances') ? d.avances || [] : [];
@@ -176,12 +201,19 @@ const PYInforme = (() => {
     if (avances.length) secciones.push(['Registro de avances', async () => {
       let quedan = 12; // fotos completas como máximo, para no hacer un PDF gigante
       const an = (AN - 8) / 3, al = an * 0.72;
-      for (const a of avances.slice(0, 15)) {
-        cabe((a.fotos || []).length && quedan ? 13 + al : 14);
-        letra('bold', 9.5, TINTA).text(doc.splitTextToSize(`${PY.fLarga(a.fecha)} · ${a.titulo}`, AN)[0], M, y + 3); y += 5.5;
+      // Se toman los más recientes y se muestran en orden de fecha, numerados
+      const lista = avances.slice(0, 15).map((a) => { const fotos = (a.fotos || []).slice(0, quedan); quedan -= fotos.length; return { a, fotos }; }).reverse();
+      const num = secciones.findIndex(([t]) => t === 'Registro de avances') + 1;
+      for (let k = 0; k < lista.length; k++) {
+        const { a, fotos } = lista[k];
+        letra('normal', 9.5, TEXTO);
+        const nl = a.texto ? Math.min(doc.splitTextToSize(a.texto, AN).length, 10) : 0;
+        cabe((fotos.length ? 22 + al : 16) + nl * 4.7); // título, texto y primera fila de fotos juntos
+        letra('bold', 10, MARINO);
+        const tl = doc.splitTextToSize(`${num}.${k + 1} ${a.titulo}`, AN);
+        doc.text(tl, M, y + 3); y += 1 + tl.length * 4.1;
+        letra('normal', 8.5, GRIS).text(fechaEtapa(p, a), M, y + 3); y += 5.5;
         if (a.texto) parrafo(a.texto);
-        const fotos = (a.fotos || []).slice(0, quedan);
-        quedan -= fotos.length;
         for (let i = 0; i < fotos.length; i += 3) {
           cabe(al + 7);
           const fila = await Promise.all(fotos.slice(i, i + 3).map((f) => foto(p, f)));
@@ -199,32 +231,25 @@ const PYInforme = (() => {
     portada({ ante: 'Informe técnico', t1: 'Informe de avance', t2: 'del proyecto', nombre: p.nombre, ...datosPortada(p, hoy),
       sub: `Estado ${enumerar([es.length && 'del cronograma', lg.etapas.length && 'de la legalización ante el operador de red', presu && 'del presupuesto', avances.length && 'de los avances de obra'].filter(Boolean)) || 'del proyecto'}, con corte al ${PY.fLarga(hoy)}.` });
 
-    // Tabla de contenido: se reserva el espacio y se llena al final
     doc.addPage();
-    letra('bold', 12, MARINO).text('TABLA DE CONTENIDO', M, y + 4); y += 11;
-    const indice = secciones.map(([t], i) => { const f = { t: `${i + 1}. ${t}`, y }; y += 6.2; return f; });
+    const ind = indice(secciones.map(([t], i) => `${i + 1}. ${t}`));
+    y = ind.y;
     y += 6;
     for (let i = 0; i < secciones.length; i++) {
       cabe(48);
-      indice[i].pag = doc.getNumberOfPages();
-      letra('bold', 12, MARINO).text(`${i + 1}. ${secciones[i][0].toUpperCase()}`, M, y + 4);
-      doc.setDrawColor(...AZUL).setLineWidth(0.5).line(M, y + 6.3, W - M, y + 6.3); y += 11;
+      ind.filas[i].pag = doc.getNumberOfPages();
+      y = titulo(`${i + 1}. ${secciones[i][0]}`, y);
       await secciones[i][1]();
       y += 2;
     }
-    doc.setPage(2);
-    indice.forEach((f) => {
-      letra('normal', 10, TINTA).text(f.t, M, f.y + 3).text(String(f.pag), W - M, f.y + 3, { align: 'right' });
-      const a = M + doc.getTextWidth(f.t) + 2, b = W - M - doc.getTextWidth(String(f.pag)) - 2;
-      doc.setDrawColor(150, 160, 170).setLineWidth(0.25).setLineDashPattern([0.3, 1.1], 0).line(a, f.y + 3, b, f.y + 3).setLineDashPattern([], 0);
-      doc.link(M, f.y - 1, AN, 6, { pageNumber: f.pag });
-    });
+    ind.llenar();
     cerrar('Informe de avance', p.nombre);
     PY.bajar(doc.output('blob'), `${PY.archivo(`Informe ${p.nombre} ${hoy}`)}.pdf`);
   }
 
+  const fechaEtapa = (p, a) => { const e = PY.todas(p).find((x) => x.id === a.etapa); return `${PY.fLarga(a.fecha)}${e ? ` · ${e.nombre}` : ''}`; };
   async function foto(p, f, W, H) {
-    try { return await recorte((((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data()) || {}).data || f.mini, W, H); } catch (e) { return null; }
+    try { return await recorte((((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data()) || {}).data || f.mini, W, H); } catch (e) { return recorte(f.mini, W, H); }
   }
 
   function recorte(u, W = 700, H = 504) { // centra y recorta a la proporción de la cuadrícula
@@ -300,21 +325,40 @@ const PYInforme = (() => {
     PY.bajar(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${PY.archivo(`${p.nombre} ${hoy}`)}.xlsx`);
   }
 
-  // Álbum: portada y seis fotos por página, con pie y fecha
+  // Álbum: portada y un título numerado por avance, del más antiguo al más
+  // reciente, con su fecha, etapa, descripción y fotos (dos por fila)
   async function album(p, d) {
     const fotos = (d.avances || []).flatMap((a) => (a.fotos || []).map((f) => ({ a, f })));
     if (!fotos.length) throw new Error('Sin datos');
-    const { doc, AN, letra, portada, cerrar } = await documento();
-    const an = (AN - 6) / 2, al = 59, hoy = PY.hoy();
+    const { doc, H, AN, letra, portada, cerrar, titulo, indice } = await documento();
+    const an = (AN - 6) / 2, al = 57, hoy = PY.hoy();
     portada({ ante: 'Avance de obra', t1: 'Registro', t2: 'fotográfico', sub: `${PY.plural(fotos.length, 'foto')} de ${PY.plural((d.avances || []).filter((a) => (a.fotos || []).length).length, 'avance')}, con corte al ${PY.fLarga(hoy)}.`, nombre: p.nombre, ...datosPortada(p, hoy) });
-    for (let i = 0; i < fotos.length; i++) {
-      const n = i % 6, { a, f } = fotos[i];
-      if (!n) doc.addPage();
-      const x = M + (n % 2) * (an + 6), y = ARR + Math.floor(n / 2) * (al + 14), u = await foto(p, f, 1000, Math.round(1000 * al / an));
-      if (u) doc.addImage(u, 'JPEG', x, y, an, al);
-      letra('bold', 8.5, TINTA).text(doc.splitTextToSize(f.pie || a.titulo, an)[0], x, y + al + 4);
-      letra('normal', 8, GRIS).text(PY.fLarga(a.fecha), x, y + al + 8);
+    const lista = [...d.avances].reverse().filter((a) => (a.fotos || []).length);
+    doc.addPage();
+    const ind = lista.length > 1 ? indice(lista.map((a, i) => `${i + 1}. ${a.titulo}`)) : null;
+    let y = ind ? ind.y : ARR, nf = 0;
+    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); y = ARR; } };
+    for (let k = 0; k < lista.length; k++) {
+      const a = lista[k], texto = a.texto ? (letra('normal', 9.5, TEXTO), doc.splitTextToSize(a.texto, AN)) : [];
+      cabe(24 + Math.min(texto.length, 8) * 4.7 + al); // el título nunca queda solo al final de la hoja
+      if (ind) ind.filas[k].pag = doc.getNumberOfPages();
+      y = titulo(`${k + 1}. ${a.titulo}`, y);
+      letra('bold', 8.5, GRIS).text(fechaEtapa(p, a), M, y + 1.5); y += 5;
+      texto.forEach((l) => { cabe(5); letra('normal', 9.5, TEXTO).text(l, M, y + 2.5); y += 4.7; });
+      if (texto.length) y += 1;
+      for (let i = 0; i < a.fotos.length; i += 2) {
+        cabe(al + 6);
+        const par = a.fotos.slice(i, i + 2), us = await Promise.all(par.map((f) => foto(p, f, 1000, Math.round(1000 * al / an))));
+        par.forEach((f, j) => {
+          const x = M + j * (an + 6);
+          if (us[j]) doc.addImage(us[j], 'JPEG', x, y, an, al);
+          letra('normal', 8, GRIS).text(doc.splitTextToSize(`Foto ${++nf}${f.pie ? `. ${f.pie}` : ''}`, an)[0], x, y + al + 3.8);
+        });
+        y += al + 8;
+      }
+      y += 4;
     }
+    if (ind) ind.llenar();
     cerrar('Registro fotográfico', p.nombre);
     PY.bajar(doc.output('blob'), `${PY.archivo(`Album ${p.nombre}`)}.pdf`);
   }
