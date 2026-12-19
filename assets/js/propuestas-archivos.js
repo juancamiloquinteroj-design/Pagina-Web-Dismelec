@@ -25,7 +25,7 @@ const PPArchivos = (() => {
   const TIPO_TXT = { mat: 'Material', mo: 'Personal', eq: 'Equipo', epp: 'EPP', tra: 'Transporte' };
   const COLS = (t) => (t === 'mo' ? [['Código', 13], ['Cargo', 50], ['Factor salarial (× SMMLV)', 18], [PR.TIPOS.mo.precio, 22, COP]]
     : t === 'mat' ? [['Código', 13], ['Descripción', 62], ['Unidad', 11], [PR.TIPOS.mat.precio, 20, COP], ['Proveedor', 28], ['Fecha del precio', 16, 'dd/mm/yyyy']]
-      : [['Código', 13], ['Descripción', 62], ['Unidad', 11], ['Valor mes', 20, COP], ['Valor día', 20, COP]]);
+      : [['Código', 13], ['Descripción', 62], ['Unidad', 11], ...(PR.conDesgaste(t) ? [['Precio de compra', 20, COP], ['Vida útil (meses)', 18]] : []), ['Valor mes', 20, COP], ['Valor día', 20, COP]]);
   const esDia = (u) => PR.porMes({ unidad: u });
   const COLS_APU = [['Código APU', 13], ['Nombre del APU', 52], ['Unidad del APU', 12], ['Grupo', 18], ['Tipo', 13], ['Código del insumo', 14], ['Insumo', 48], ['Cantidad', 11], ['Rendimiento por día', 14], ['Dedicación % (personal)', 14]];
   async function plantilla(ins, apus, per) {
@@ -50,8 +50,8 @@ const PPArchivos = (() => {
       ['Código', 'Si ya existe, actualiza ese insumo. Si lo dejas vacío, se busca por la descripción; si tampoco está, se crea con un código nuevo.'],
       ['Materiales', 'Precio por unidad puesto en obra.'],
       ['Personal', 'Escribe el factor salarial (cuántos salarios mínimos gana) y el valor día se calcula al cargar con los porcentajes del panel. Si dejas el factor vacío, escribe el valor día con prestaciones.'],
-      ['Equipos', `Escribe el valor mes o el valor día (mes ÷ ${dias}). Si escribes los dos, manda el mes. Para la herramienta menor escribe %MO en Unidad y el porcentaje en Valor día (5 = 5 % de la mano de obra).`],
-      ['EPP y dotación', 'Lo mismo: valor mes o valor día de uso.'],
+      ['Equipos', `Escribe el precio de compra y la vida útil (cada cuántos meses se cambia): valor mes = compra ÷ meses. Si ya tienes el valor mes o el valor día (mes ÷ ${dias}), deja vacíos esos dos y escríbelo directo; si escribes mes y día, manda el mes. Para la herramienta menor escribe %MO en Unidad y el porcentaje en Valor día (5 = 5 % de la mano de obra).`],
+      ['EPP y dotación', 'Lo mismo: precio de compra y vida útil, o el valor mes directo. Ejemplo: botas de $ 180.000 que se cambian cada 3 meses = $ 60.000 al mes por persona.'],
       ['Transporte', 'Valor mes o valor día. Si se paga por viaje, escribe viaje en Unidad y el precio en Valor día. Los viáticos también van aquí.'],
       ['Fecha del precio', 'Si la dejas vacía y el precio cambió, queda la fecha de hoy.'],
       ['Rendimiento por día', 'Solo en APUs, para personal, equipos, EPP y transporte: cuántas unidades del APU se hacen en un día. Es uno por actividad: basta escribirlo en la primera fila que lo use. En materiales se deja vacío.'],
@@ -75,8 +75,8 @@ const PPArchivos = (() => {
     PR.ORDEN.forEach((k) => {
       const h = tabla(PR.TIPOS[k].hoja, COLS(k), ins[k].map((x, i) => (k === 'mat' ? [x.cod, x.nombre, x.unidad, x.precio, x.prov, fechaX(x.fecha)]
         : k === 'mo' ? [x.cod, x.nombre, x.sal || null, x.precio]
-          : [x.cod, x.nombre, x.unidad, ...(esDia(x.unidad) ? [PR.peso(x.precio * dias), Math.abs(PR.peso(x.precio * dias) / dias - x.precio) < 0.03 ? { formula: `ROUND(D${i + 2}/${dias},2)`, result: PR.cent(PR.peso(x.precio * dias) / dias) } : x.precio] : [null, x.precio])])));
-      if (k === 'eq') ins.eq.forEach((x, i) => { if (PR.esPct({ ...x, t: 'eq' })) h.getCell(i + 2, 5).numFmt = 'General'; });
+          : [x.cod, x.nombre, x.unidad, ...(PR.conDesgaste(k) ? [PR.n0(x.compra) || null, PR.n0(x.vida) || null] : []), ...(esDia(x.unidad) ? [PR.porVida(x, dias) != null ? { formula: `D${i + 2}/E${i + 2}`, result: x.compra / x.vida } : PR.peso(x.precio * dias), Math.abs(PR.peso(x.precio * dias) / dias - x.precio) < 0.03 ? { formula: `ROUND(${PR.conDesgaste(k) ? 'F' : 'D'}${i + 2}/${dias},2)`, result: PR.cent(PR.peso(x.precio * dias) / dias) } : x.precio] : [null, x.precio])])));
+      if (k === 'eq') ins.eq.forEach((x, i) => { if (PR.esPct({ ...x, t: 'eq' })) h.getCell(i + 2, 7).numFmt = 'General'; });
     });
     const de = {}; PR.ORDEN.forEach((k) => ins[k].forEach((x) => { de[x.id] = x; }));
     const h = tabla('APUs', COLS_APU, apus.flatMap((a) => a.lineas.map((l) => [a.codigo, a.nombre, a.unidad, a.grupo, TIPO_TXT[l.t], (de[l.id] || {}).cod, (de[l.id] || {}).nombre, l.cant, PR.porDia(l.t) ? l.rend : null, l.t === 'mo' ? PR.dedicacion(l) : null])));
@@ -105,6 +105,7 @@ const PPArchivos = (() => {
   const tipoDe = (s, l) => { const x = PR.norma(s); return (l.find(([re]) => re.test(x)) || [])[1]; };
   const CAMPOS = { cod: /^(codigo|cod\b|item|ref)/, nombre: /descripcion|nombre|insumo|material|cargo|recurso/, unidad: /^(unidad|und|un|u m)\b/, precio: /precio|tarifa|valor|salario|costo|jornal/, prov: /proveedor|marca/ };
   const CAMPOS_P = { fecha: /fecha/, sal: /factor|smmlv/, mes: /\bmes\b|mensual/, ...CAMPOS }; // los más específicos, antes que "precio"
+  const CAMPOS_V = { compra: /compra|adquisicion/, vida: /vida|duracion|\bdura\b/, ...CAMPOS_P }; // equipos y EPP
   const CAMPOS_APU = { acod: /^codigo (del )?apu|^apu$/, anom: /^nombre|^actividad/, auni: /^unidad/, grupo: /^grupo|^capitulo/, tipo: /^tipo/, cod: /^codigo (del )?insumo/, nombre: /^insumo|^descripcion/, cant: /^cantidad/, rend: /^rend/, ded: /^dedicacion/ };
   // Busca la fila de títulos en las primeras 20 y dice en qué columna va cada campo
   function titulos(h, campos, minimos) {
@@ -126,7 +127,7 @@ const PPArchivos = (() => {
     const wb = await libro();
     try { await wb.xlsx.load(await archivo.arrayBuffer()); } catch (e) { throw new Error('No se pudo abrir el archivo. Debe ser un Excel .xlsx sin contraseña.'); }
     const plan = { ins: { mat: [], mo: [], eq: [], epp: [], tra: [] }, apus: [], errores: [], notas: [], iguales: 0, apusIguales: 0 };
-    const hojas = wb.worksheets.filter((h) => h.rowCount).map((h) => ({ h, t: tipoDe(h.name, HOJAS), p: titulos(h, CAMPOS_P, ['nombre', 'precio']) || titulos(h, CAMPOS_P, ['nombre', 'mes']) }));
+    const hojas = wb.worksheets.filter((h) => h.rowCount).map((h) => { const t = tipoDe(h.name, HOJAS), q = PR.conDesgaste(t) ? CAMPOS_V : CAMPOS_P; return { h, t, p: titulos(h, q, ['nombre', 'precio']) || titulos(h, q, ['nombre', 'mes']) || (q === CAMPOS_V && titulos(h, q, ['nombre', 'compra'])) }; });
     const ha = hojas.find((x) => x.t === 'apu');
     let precios = hojas.filter((x) => x.p && x.t && x.t !== 'apu');
     if (!precios.length && !ha) { // lista suelta de un proveedor
@@ -147,9 +148,13 @@ const PPArchivos = (() => {
         // Con código nuevo, el mismo nombre solo enlaza si no salió ya en el archivo
         const otro = nombre && porNom.get(PR.norma(nombre)), ex = (cod && porCod.get(PR.norma(cod))) || (otro && !(cod && vistos.has(otro.id)) ? otro : null);
         const unidad = texto(v('unidad')).slice(0, 20) || (ex && ex.unidad) || PR.TIPOS[t].und;
+        // Equipos y EPP: precio de compra y vida útil mandan sobre el valor mes
+        const uso = PR.conDesgaste(t) ? { compra: PR.numero(v('compra')) || '', vida: PR.numero(v('vida'), true) || '' } : {}, dv = PR.porVida({ ...uso, unidad }, per.dias);
+        if (uso.compra > 0 && !(uso.vida > 0) && esDia(unidad)) { mal('falta la vida útil en meses (cada cuánto se cambia).'); continue; }
         // Personal: el factor manda sobre el valor día
         let sal = ex ? ex.sal || '' : '';
-        if (t === 'mo' && c.sal) {
+        if (dv != null) crudo = dv;
+        else if (t === 'mo' && c.sal) {
           const x = PR.numero(v('sal'), true);
           if (x > 0) { sal = Math.abs(x - PR.n0(sal)) < 5e-5 ? sal : x; crudo = PR.cargo(sal, per).dia; } else if (crudo !== '') sal = '';
         } else if (t !== 'mat' && t !== 'mo' && c.mes && PR.numero(v('mes')) > 0) {
@@ -169,13 +174,16 @@ const PPArchivos = (() => {
         nv.unidad = unidad; nv.sal = sal;
         nv.prov = texto(v('prov')).slice(0, 120) || nv.prov;
         nv.precio = t === 'mat' || t === 'mo' ? Math.round(precio * 100) / 100 : Math.round(precio * 1e4) / 1e4;
+        if (ex && t !== 'mat' && t !== 'mo' && Math.abs(nv.precio - ex.precio) < 0.01) nv.precio = ex.precio; // solo redondeo
+        if (dv != null) Object.assign(nv, uso);
+        else if (PR.conDesgaste(t) && (!ex || nv.precio !== ex.precio)) { nv.compra = ''; nv.vida = ''; } // precio escrito a mano
         const cambia = !!ex && nv.precio !== ex.precio, fecha = aIso(v('fecha'));
         // la plantilla sale con la fecha vieja: si el precio cambió y la fecha no, es de hoy
         nv.fecha = cambia && (!fecha || fecha === ex.fecha) ? hoy : fecha || nv.fecha || hoy;
         if (cambia) nv.ant = ex.precio;
         vistos.add(nv.id);
         if (!ex) { L.push(nv); porCod.set(PR.norma(nv.cod), nv); porNom.set(PR.norma(nv.nombre), nv); plan.ins[t].push({ nuevo: true, x: { ...nv } }); continue; }
-        if (['nombre', 'unidad', 'prov', 'precio', 'fecha', 'sal'].every((k) => (nv[k] || '') === (ex[k] || ''))) { plan.iguales++; continue; }
+        if (['nombre', 'unidad', 'prov', 'precio', 'fecha', 'sal', 'compra', 'vida'].every((k) => (nv[k] || '') === (ex[k] || ''))) { plan.iguales++; continue; }
         plan.ins[t].push({ x: nv, antes: { ...ex } });
         Object.assign(ex, nv);
       }

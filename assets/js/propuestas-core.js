@@ -73,6 +73,10 @@ const PR = (() => {
   const esPct = (l) => l.t === 'eq' && /^%\s*(mo|m\.o\.?|mano de obra)?$/i.test(String(l.unidad || '').trim());
   // Equipos, EPP y transporte se pagan por mes (valor día = mes / días), salvo lo que se cobra por servicio
   const porMes = (x) => !/^(%.*|viajes?|km|kil[oó]metros?|h|hr|horas?|gl|gbl|global|serv(icio)?s?|noches?)$/i.test(String(x.unidad || '').trim());
+  // Equipos y EPP se gastan: precio de compra / meses que dura = valor mes. Devuelve
+  // el valor día, o null si falta un dato o la unidad no va por mes
+  const conDesgaste = (t) => t === 'eq' || t === 'epp';
+  const porVida = (x, dias) => (n0(x.compra) > 0 && n0(x.vida) > 0 && porMes(x) ? delMes(n0(x.compra) / n0(x.vida), dias) : null);
   // Del personal: qué parte de su tiempo le dedica a la actividad (100 = todo)
   const dedicacion = (l) => (l.t !== 'mo' || l.ded == null || l.ded === '' ? 100 : n0(l.ded));
   // Rendimiento de la actividad: uno para todas sus filas ('' si alguna va distinta)
@@ -139,5 +143,5 @@ const PR = (() => {
     return `${pre}-${String(m + 1).padStart(3, '0')}`;
   }
 
-  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, delMes, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, porMes, dedicacion, conRend, rendimiento, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
+  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, delMes, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, porMes, conDesgaste, porVida, dedicacion, conRend, rendimiento, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
 })();

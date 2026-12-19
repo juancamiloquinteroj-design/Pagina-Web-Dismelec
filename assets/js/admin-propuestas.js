@@ -46,7 +46,7 @@ const PP = (() => {
   }
   function pintarFallo() { raiz().innerHTML = `<div class="pa pp"><div class="admin-card"><h2>No se pudo abrir el módulo</h2><p class="pa-sub">${E(fallo)}</p></div></div>`; faltan = null; soltar.forEach((x) => x()); soltar = []; }
   // Lista de precios <-> texto compacto
-  const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant', 'sal']; // sal: solo personal, en salarios mínimos
+  const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant', 'sal', 'compra', 'vida']; // sal: solo personal, en salarios mínimos; compra y vida (meses): equipos y EPP. Se guardan por posición: lo nuevo, al final
   function abrirLista(d) { try { return JSON.parse((d && d.datos) || '[]').map((v) => Object.fromEntries(CI.map((k, i) => [k, v[i] == null ? '' : v[i]]))); } catch (e) { return []; } }
   async function cambiarLista(t, fn, extra) {
     const ref = com().doc(`insumos_${t}`);
@@ -367,11 +367,14 @@ const PP = (() => {
   // ------------------------------------------------------------ materiales y personal
   // Equipos, EPP y transporte se pueden escribir por mes o por día
   const porMes = PR.porMes;
+  const porVida = (x, p = per()) => PR.porVida(x, p.dias);
   const aMes = (x) => (porMes(x) ? PR.ver(PR.peso(x.precio * (PR.n0(per().dias) || 21)), 0) : '');
   // Lo que muestra cada celda que se edita: clave "id|campo"
   function celda(x, k) {
     if (k === 'precio') return PR.ver(x.precio, 2);
     if (k === 'mes') return aMes(x);
+    if (k === 'compra') return x.compra ? PR.ver(x.compra, 0) : '';
+    if (k === 'vida') return x.vida ? PR.verCant(x.vida) : '';
     if (k === 'sal') return x.sal ? PR.verCant(x.sal) : '';
     if (k === 'of') return x.sal ? PR.ver(PR.cargo(x.sal, per()).salario, 0) : '';
     return x[k];
@@ -393,6 +396,7 @@ const PP = (() => {
       if (!x || e === document.activeElement) return;
       const v = String(celda(x, k) || ''); if (e.value !== v) e.value = v;
       if (k === 'precio' && tipo === 'mo') e.readOnly = !!x.sal;
+      if ((k === 'precio' || k === 'mes') && PR.conDesgaste(tipo)) e.readOnly = porVida(x) != null;
     });
     c.querySelectorAll('[data-d]').forEach((e) => { const x = de[e.dataset.d]; if (x) e.innerHTML = cambio(x); });
     if (tipo !== 'mo') return;
@@ -413,29 +417,33 @@ const PP = (() => {
   function pintarIns() {
     const T = PR.TIPOS[tipo], L = ins[tipo], mo = tipo === 'mo', mat = tipo === 'mat', ver = L.filter((x) => PR.coincide(f.ins, x.cod, x.nombre, x.prov)).sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'es', { numeric: true }));
     const nUso = {}; apus.forEach((a) => new Set((a.lineas || []).map((l) => l.id)).forEach((id) => { nUso[id] = (nUso[id] || 0) + 1; }));
-    const ROT = { cod: 'Código', nombre: mo ? 'Cargo' : 'Descripción', unidad: 'Unidad', precio: T.precio, prov: 'Proveedor', sal: 'Factor salarial', of: 'Salario ofertado', mes: 'Valor mes' };
+    const ROT = { cod: 'Código', nombre: mo ? 'Cargo' : 'Descripción', unidad: 'Unidad', precio: T.precio, prov: 'Proveedor', sal: 'Factor salarial', of: 'Salario ofertado', mes: 'Valor mes', compra: 'Precio de compra', vida: 'Vida útil en meses' }, des = PR.conDesgaste(tipo);
     const k = (x, n, m) => `<td><input type="text" data-i="${E(x.id)}|${n}" value="${E(celda(x, n))}" maxlength="${m}" aria-label="${ROT[n]}"></td>`;
     const num = (x, n, extra = '') => `<td><input type="text" inputmode="decimal" class="pp-n" data-i="${E(x.id)}|${n}" value="${E(celda(x, n))}" aria-label="${ROT[n]}" ${extra}></td>`;
     const th = (t, w, n = 'n', tit = '') => `<th${n ? ` class="${n}"` : ''}${w ? ` style="width:${w}px"` : ''}${tit ? ` title="${tit}"` : ''}>${t}</th>`;
     const cab = mo ? th('Factor', 74, 'n', 'Cuántos salarios mínimos gana') + th('Salario ofertado', 116) + th('Auxilio de transporte', 104) + th('Sueldo', 104) + th('Prestaciones', 104) + th('Total mes', 108) + th('Valor día', 112, 'n', T.precio)
-      : mat ? th('Unidad', 74, '') + th(T.precio, 124) + th('Proveedor', 180, '') + th('Fecha del precio', 140, '') : th('Unidad', 84, '') + th('Valor mes', 130) + th('Valor día', 130);
+      : mat ? th('Unidad', 74, '') + th(T.precio, 124) + th('Proveedor', 180, '') + th('Fecha del precio', 140, '') : th('Unidad', 84, '') + (des ? th('Precio de compra', 124) + th('Dura (meses)', 96, 'n', 'Cada cuántos meses se cambia') : '') + th('Valor mes', des ? 112 : 130) + th('Valor día', des ? 112 : 130);
     const fila = (x) => (mo ? num(x, 'sal') + num(x, 'of') + ['aux', 'sueldo', 'prest', 'total'].map((q) => `<td class="n" data-o="${E(x.id)}|${q}"></td>`).join('') + num(x, 'precio', x.sal ? 'readonly' : '')
-      : mat ? k(x, 'unidad', 20) + num(x, 'precio') + k(x, 'prov', 120) + `<td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>` : k(x, 'unidad', 20) + num(x, 'mes') + num(x, 'precio'));
+      : mat ? k(x, 'unidad', 20) + num(x, 'precio') + k(x, 'prov', 120) + `<td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>` : k(x, 'unidad', 20) + (des ? num(x, 'compra') + num(x, 'vida') : '') + ['mes', 'precio'].map((q) => num(x, q, des && porVida(x) != null ? 'readonly' : '')).join(''));
     C(`<div class="admin-card" id="pp-ins"><div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="${mat ? 'Buscar código, descripción o proveedor' : 'Buscar código o descripción'}" value="${E(f.ins)}"></div>
       ${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins${mo ? ' mo' : ''}"><thead><tr>${th('Código', 92, '')}${th(ROT.nombre, 0, '')}${cab}${th('Cambio', 74)}${th('APUs', 48, 'n', 'APUs de la biblioteca que lo usan')}<th style="width:26px"></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => `<tr>${k(x, 'cod', 40)}${k(x, 'nombre', 300)}${fila(x)}
           <td class="n" data-d="${E(x.id)}" title="${x.ant > 0 ? `Antes: ${PY.plata(x.ant)}` : ''}">${cambio(x)}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
-        : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}${mo ? parametros() : ''}</div>`);
+        : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}${mo ? parametros() : des && L.length ? `<p class="pa-sub" style="margin-top:8px">Escribe el precio de compra y cada cuántos meses se cambia: valor mes = precio de compra ÷ meses. Si ya tienes el valor mes, déjalos vacíos y escríbelo directo.</p>` : ''}</div>`);
     if (mo) refrescarIns();
   }
   // Precio nuevo: guarda el anterior y la fecha
   const conPrecio = (q, precio) => (precio === q.precio ? q : { ...q, precio, ant: q.precio, fecha: PY.hoy() });
   const conFactor = (q, p) => (q.sal ? conPrecio(q, PR.cargo(q.sal, p).dia) : q);
+  const conVida = (q, p) => { const v = porVida(q, p); return v == null ? q : conPrecio(q, v); };
   async function guardarCelda(el) {
     const [id, k] = el.dataset.i.split('|'), t = tipo, x = de[id], p = per(), vuelve = () => { el.value = celda(de[id] || x, k); };
     if (!x) return;
-    const esN = ['precio', 'mes', 'sal', 'of'].includes(k), v = esN ? PR.numero(el.value, k === 'sal') : el.value.trim(), vacia = !el.value.trim();
+    const esN = ['precio', 'mes', 'sal', 'of', 'compra', 'vida'].includes(k), v = esN ? PR.numero(el.value, k === 'sal' || k === 'vida') : el.value.trim(), vacia = !el.value.trim();
     let fn;
-    if (k === 'sal' || k === 'of') { // vacío: el valor día se escribe a mano
+    if (k === 'compra' || k === 'vida') { // vacío: el valor mes se escribe a mano
+      if ((!vacia && (v == null || v < 0)) || PR.n0(v) === PR.n0(x[k]) || el.value === celda(x, k)) { vuelve(); return; }
+      fn = (q) => conVida({ ...q, [k]: v || '' }, p);
+    } else if (k === 'sal' || k === 'of') { // vacío: el valor día se escribe a mano
       if (!vacia && (v == null || v < 0)) { vuelve(); return; }
       const sal = k === 'sal' ? v || '' : v ? Math.round(v / (PR.minimo(p) || 1) * 1e9) / 1e9 : '';
       if (sal === x.sal || (k === 'of' && el.value === celda(x, k))) { vuelve(); return; }
@@ -454,9 +462,9 @@ const PP = (() => {
       if (k === 'cod' && ins[t].some((q) => q.id !== id && PR.norma(q.cod) === PR.norma(v))) { estado(`El código ${v} ya existe en la lista.`, true); vuelve(); return; }
       fn = (q) => ({ ...q, [k]: v });
     }
-    if (esN && v != null) el.value = k === 'sal' ? PR.verCant(v) : PR.ver(v, k === 'precio' ? 2 : 0);
+    if (esN && v != null) el.value = k === 'sal' || k === 'vida' ? PR.verCant(v) : PR.ver(v, k === 'precio' ? 2 : 0);
     estado('Guardando...');
-    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : fn(q)))); refrescarIns(); estado('Guardado'); } catch (e) { vuelve(); estado(error(e), true); }
+    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : fn(q)))); refrescarIns(); const y = { ...x, [k]: v }; estado((k === 'compra' || k === 'vida') && !!PR.n0(y.compra) !== !!PR.n0(y.vida) ? `Guardado. Falta ${PR.n0(y.vida) ? 'el precio de compra' : 'cada cuántos meses se cambia'} para calcular el valor mes.` : 'Guardado'); } catch (e) { vuelve(); estado(error(e), true); }
   }
   // Salario mínimo y porcentajes: recalcula todos los cargos con factor
   async function guardarPersonal(el) {
@@ -464,18 +472,20 @@ const PP = (() => {
     if (v == null || v < 0 || (k === 'dias' && !v) || v === antes[k]) { if (el.type !== 'checkbox') el.value = verPer(k, antes); return; }
     const p = { ...antes, [k]: v };
     cfg = { ...cfg, personal: p }; refrescarIns(); estado('Guardando...');
-    try { await cambiarLista('mo', (l) => l.map((q) => conFactor(q, p)), (tx) => tx.set(com().doc('config'), { personal: { [k]: v } }, { merge: true })); refrescarIns(); estado('Guardado'); } catch (e) { cfg = { ...cfg, personal: antes }; refrescarIns(); if (el.type === 'checkbox') el.checked = antes[k]; else el.value = verPer(k, antes); estado(error(e), true); }
+    try { await cambiarLista('mo', (l) => l.map((q) => conFactor(q, p)), (tx) => tx.set(com().doc('config'), { personal: { [k]: v } }, { merge: true })); if (k === 'dias') for (const q of ['eq', 'epp']) if (ins[q].some((x) => porVida(x, p) != null)) await cambiarLista(q, (l) => l.map((x) => conVida(x, p))); refrescarIns(); estado('Guardado'); } catch (e) { cfg = { ...cfg, personal: antes }; refrescarIns(); if (el.type === 'checkbox') el.checked = antes[k]; else el.value = verPer(k, antes); estado(error(e), true); }
   }
   async function insumoNuevo(t, nombre = '') {
     const T = PR.TIPOS[t], mo = t === 'mo', mat = t === 'mat', n = 'inputmode="decimal"', cod = campo('cod', 'Código', PR.siguiente(T.pre, ins[t].map((x) => x.cod)), 'maxlength="40"');
     const campos = mo ? campo('sal', 'Factor salarial (× salario mínimo)', '', n) + campo('precio', 'O el valor día', '', n) + cod
-      : mat ? campo('unidad', 'Unidad', T.und, 'maxlength="20"') + campo('precio', T.precio, '', `${n} required`) + cod + campo('prov', 'Proveedor', '', 'maxlength="120"') : campo('mes', 'Valor mes', '', n) + campo('precio', 'O el valor día', '', n) + campo('unidad', 'Unidad', T.und, 'maxlength="20"') + cod;
+      : mat ? campo('unidad', 'Unidad', T.und, 'maxlength="20"') + campo('precio', T.precio, '', `${n} required`) + cod + campo('prov', 'Proveedor', '', 'maxlength="120"') : (PR.conDesgaste(t) ? campo('compra', 'Precio de compra', '', n) + campo('vida', 'Cada cuántos meses se cambia', '', n) : '') + campo('mes', PR.conDesgaste(t) ? 'O el valor mes' : 'Valor mes', '', n) + campo('precio', 'O el valor día', '', n) + campo('unidad', 'Unidad', T.und, 'maxlength="20"') + cod;
     const r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', mo ? 'Cargo' : 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campos}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en el valor día (por ejemplo, 5).</p>' : ''}` });
     if (!r || !r.nombre.trim()) return null;
     const p = per(), unidad = (r.unidad || '').trim() || T.und, sal = mo ? PR.numero(r.sal, true) || '' : '', mes = PR.numero(r.mes);
-    const precio = sal ? PR.cargo(sal, p).dia : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.delMes(mes, p.dias) : mes) : PR.numero(r.precio);
+    const uso = PR.conDesgaste(t) ? { compra: PR.numero(r.compra) || '', vida: PR.numero(r.vida, true) || '' } : {}, dv = porVida({ ...uso, unidad }, p);
+    if (uso.compra && !uso.vida && !mes && !PR.numero(r.precio)) { alert('Escribe cada cuántos meses se cambia.'); return null; }
+    const precio = sal ? PR.cargo(sal, p).dia : dv != null ? dv : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.delMes(mes, p.dias) : mes) : PR.numero(r.precio);
     if (precio == null || precio < 0 || sal < 0) { alert(mo ? 'Escribe el factor salarial o el valor día.' : 'El precio no es un número válido.'); return null; }
-    const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal };
+    const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal, ...uso };
     await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });
     if (!de[x.id]) { ins[t].push(x); de[x.id] = { ...x, t }; }
     return x;

@@ -129,6 +129,8 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
   mueve hasta usar "Actualizar precios".
 - Todo se redondea al peso línea por línea, igual en pantalla, PDF y Excel.
 - Al cargar el Excel, el valor mes manda sobre el valor día.
+- Equipos y EPP: valor mes = precio de compra ÷ vida útil en meses (`PR.porVida`).
+  Sin esos dos datos, el valor mes se escribe a mano.
 - **Al publicar cambios de JS o CSS**, subir el `?v=` de `admin.html` y
   `portal-clientes.html`: evita que el navegador mezcle archivos viejos y nuevos.
 
