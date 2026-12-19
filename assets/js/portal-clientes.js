@@ -155,7 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="pc-proy-s">${[x.cliente, x.municipio, x.potencia].filter(Boolean).map(PY.esc).join(' · ') || '&nbsp;'}</span>
           <span class="pc-proy-a"><b>${PY.pct(r.real, 1)}</b><small class="${dif < -2 ? 'tarde' : ''}">Planeado a hoy: ${PY.pct(r.plan, 1)}</small></span>
           <span class="pc-barra g2"><i style="width:${r.real}%"></i><b style="left:calc(${r.plan}% - 1px)"></b></span>
-          <span class="pc-proy-d">${dato('Etapa actual', r.etapa ? PY.esc(r.etapa.nombre) : r.total ? 'Terminado' : '--')}${dato('Entrega estimada', PY.fLarga(r.fin), r.fin && r.fin < hoy && r.real < 100 ? 'tarde' : '')}${lg.etapas.length ? dato('Legalización', PY.pct(PY.avanceReal(lg))) : ''}${b && b.valor ? dato('Presupuesto ejecutado', PY.pct(b.pct), b.pct > 100 ? 'tarde' : '') : ''}</span></button>`;
+          <span class="pc-proy-d">${dato('Etapa actual', r.etapa ? PY.esc(r.etapa.nombre) : r.total ? 'Terminado' : '--')}${dato('Entrega estimada', PY.entrega(r), !r.abierto && r.fin && r.fin < hoy && r.real < 100 ? 'tarde' : '')}${lg.etapas.length ? dato('Legalización', PY.pct(PY.avanceReal(lg))) : ''}${b && b.valor ? dato('Presupuesto ejecutado', PY.pct(b.pct), b.pct > 100 ? 'tarde' : '') : ''}</span></button>`;
       }).join('')}</div>
       ${conjunto.etapas.length ? tarjeta('Cronograma de todos los proyectos', g) : ''}`;
     const el = $('pc-gantt-todos');
@@ -231,7 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${tarjeta('Cronograma', '<div id="pc-gantt" class="pc-graf anim"></div>', { clase: 'pc-7', acc: png('gantt') })}
       ${tarjeta('Avance', CURVA, { clase: 'pc-5', ley: LEY_CURVA, acc: png('curva') })}`,
     legal: (v) => `${tarjeta(`Legalización ante el operador de red${(actual().datos || {}).operador ? `: ${PY.esc(actual().datos.operador)}` : ''}`, LEGAL)}
-      ${v('documentos') ? tarjeta('Cartas y radicados', '<div id="pc-cartas" class="pa-scroll"></div>') : ''}
+      ${v('documentos') ? tarjeta('Cartas, radicados y aprobaciones', '<div id="pc-cartas" class="pa-scroll"></div>') : ''}
       ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
       ${tarjeta('Cronograma de legalización', '<div id="pc-gantt-legal" class="pc-graf anim"></div>', { acc: png('legal') })}`,
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
@@ -302,8 +302,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const h = Math.max(4, H * PY.avancePlan(p, PY.iso(a + (b - a) * (i + 1) / N)) / 100);
         return `<rect x="${i * W / N}" y="${H - h}" width="${W / N - 2}" height="${h}" rx="1" fill="${(i + 1) / N <= van / tot + 1e-9 ? C.azul : C.pista}"/>`;
       }).join('');
-      const pie = r.real >= 100 ? 'Proyecto terminado' : r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `${PY.pct(100 * van / tot, 1)} del plazo · entrega ${PY.fLarga(r.fin)}`;
-      k.push(`<div class="pc-kpi"><span>Tiempo transcurrido</span><strong>Día ${van.toLocaleString('es-CO')} de ${tot.toLocaleString('es-CO')}</strong><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${mini(barras)}</div>`);
+      const pie = r.abierto ? 'Entrega por definir' : r.real >= 100 ? 'Proyecto terminado' : r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `${PY.pct(100 * van / tot, 1)} del plazo · entrega ${PY.fLarga(r.fin)}`;
+      k.push(`<div class="pc-kpi"><span>Tiempo transcurrido</span><strong>Día ${r.abierto ? (r.hoy < r.inicio ? 0 : PY.dias(r.inicio, r.hoy, p.jornada)).toLocaleString('es-CO') : `${van.toLocaleString('es-CO')} de ${tot.toLocaleString('es-CO')}`}</strong><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${mini(barras)}</div>`);
     }
     if (PY.ve(p, 'presupuesto') && d.presupuesto) {
       const b = PY.presupuesto(d.presupuesto);
@@ -321,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     k.push(`<div class="pc-kpi"><span>Avance físico</span><strong>${PY.pct(r.real, 1)}</strong><small>Planeado a hoy: ${PY.pct(r.plan, 1)}${r.inicio ? ` <b class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">(${dif > 0 ? '+' : ''}${dif.toLocaleString('es-CO')} puntos)</b>` : ''}</small>${linea}</div>`);
     const es = PY.etapasDe(p), e = r.etapa, pasada = e && PY.esIso(e.fin) && e.fin < r.hoy;
     const hitos = es.length > 1 ? `<div class="pc-hitos">${es.map((q, i) => `<i class="${PY.estadoEtapa(q, r.hoy).k}${i === r.actual ? ' aca' : ''}" data-tip="${PY.esc(`<b>${PY.esc(q.nombre)}</b><br>${PY.fLarga(q.fin)} · ${PY.pct(q.avance)}`)}"></i>`).join('')}</div>` : '';
-    k.push(`<div class="pc-kpi"><span>Próximo hito</span><strong title="${PY.esc(e ? e.nombre : '')}">${e ? PY.esc(e.nombre) : r.total ? 'Todo terminado' : 'Por definir'}</strong><small class="${pasada ? 'tarde' : ''}">${e && PY.esIso(e.fin) ? `${pasada ? 'Debía terminar' : 'Fin estimado'}: ${PY.fLarga(e.fin)}` : ''}</small>${hitos}<small>${r.hechas} de ${PY.plural(r.total, 'etapa')} terminada${r.total === 1 ? '' : 's'}</small></div>`);
+    k.push(`<div class="pc-kpi"><span>Próximo hito</span><strong title="${PY.esc(e ? e.nombre : '')}">${e ? PY.esc(e.nombre) : r.total ? 'Todo terminado' : 'Por definir'}</strong><small class="${pasada ? 'tarde' : ''}">${e && PY.esIso(e.fin) ? `${pasada ? 'Debía terminar' : 'Fin estimado'}: ${PY.fLarga(e.fin)}` : e && PY.porDefinir(e) ? 'Fecha por definir' : ''}</small>${hitos}<small>${r.hechas} de ${PY.plural(r.total, 'etapa')} terminada${r.total === 1 ? '' : 's'}</small></div>`);
     $('pc-kpis').innerHTML = k.join('');
   }
 
@@ -331,8 +331,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = actual(), l = PY.legal(p);
     pintarPista(p, 'pc-ruta', 'pc-detalle', 'pc-gantt', sel);
     pintarPista(l, 'pc-legal', 'pc-legal-detalle', 'pc-gantt-legal', selLegal);
-    const t = $('pc-tramites');
-    if (t) t.innerHTML = `<table class="pc-tabla"><thead><tr><th>Trámite</th><th>Radicado</th><th>Inicio</th><th>Fin estimado</th><th>Estado</th><th>Nota</th><th class="n">Avance</th></tr></thead><tbody>${l.etapas.map((e) => { const st = PY.estadoEtapa(e, PY.hoy()); return `<tr><td>${PY.esc(e.nombre)}</td><td>${PY.esc(e.radicado || '--')}</td><td>${PY.fLarga(e.inicio)}</td><td>${PY.fLarga(e.fin)}</td><td><span class="py-chip ${st.k}">${st.t}</span></td><td>${PY.esc(e.nota)}</td><td class="n">${PY.pct(e.avance)}</td></tr>`; }).join('')}</tbody></table>`;
+    const t = $('pc-tramites'), docs = PY.ve(p, 'documentos');
+    if (t) t.innerHTML = `<table class="pc-tabla"><thead><tr><th>Trámite</th><th>Radicado</th><th>Inicio</th><th>Fin estimado</th><th>Estado</th><th>Nota</th>${docs ? '<th>Documentos</th>' : ''}<th class="n">Avance</th></tr></thead><tbody>${l.etapas.map((e) => { const st = PY.estadoEtapa(e, PY.hoy()); return `<tr><td>${PY.esc(e.nombre)}</td><td>${PY.esc(e.radicado || '--')}</td><td>${PY.fechaDe(e, 'inicio')}</td><td>${PY.fechaDe(e, 'fin')}</td><td><span class="py-chip ${st.k}">${st.t}</span></td><td>${PY.esc(e.nota)}</td>${docs ? `<td><span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span></td>` : ''}<td class="n">${PY.pct(e.avance)}</td></tr>`; }).join('')}</tbody></table>`;
+    pintarAdjuntos();
+  }
+  // PDF de cada trámite (tabla y detalle). Aparte, para no reiniciar la
+  // animación del recorrido cuando llegan los documentos.
+  function pintarAdjuntos() {
+    document.querySelectorAll('#pc-cuerpo [data-tdocs]').forEach((el) => {
+      el.innerHTML = (d.documentos || []).filter((x) => PY.esCarta(x) && x.partes && x.tramite === el.dataset.tdocs)
+        .map((x) => `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}" title="${PY.esc(x.nombre)}">${BAJAR}<span>${PY.esc(x.nombre)}</span></button>`).join('');
+    });
   }
   // Una línea de tiempo: recorrido, detalle de la etapa elegida y gantt
   function pintarPista(p, idRuta, idDetalle, idGantt, elegida) {
@@ -343,11 +352,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const i = elegida >= 0 && elegida < es.length ? elegida : PY.resumen(p).actual, e = es[i];
     el.innerHTML = PY.recorrido(p, i);
     if (!e) { $(idDetalle).innerHTML = ''; return; }
-    const st = PY.estadoEtapa(e, PY.hoy()), n = PY.dias(e.inicio, e.fin, p.jornada);
+    const st = PY.estadoEtapa(e, PY.hoy()), n = PY.diasEtapa(e, p.jornada), esLegal = idRuta === 'pc-legal';
     const tareas = String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean);
     $(idDetalle).innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
-      ${PY.esIso(e.inicio) ? `<span>${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}</span><span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : ' hábiles'}</b></span>` : ''}
-      ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}</div>`;
+      ${PY.esIso(e.inicio) ? `<span>${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}</span>` : PY.porDefinir(e) ? `<span>Fecha por definir${esLegal ? ' según el avance de la construcción' : ''}</span>` : ''}${n ? `<span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : n === 1 ? ' hábil' : ' hábiles'}</b></span>` : ''}
+      ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}${esLegal ? `<span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span>` : ''}</div>`;
   }
   function pintarCurva() {
     const el = $('pc-curva');
@@ -383,6 +392,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function pintarDocs() {
     const el = $('pc-docs'), ca = $('pc-cartas');
+    pintarAdjuntos();
     if (ca) ca.innerHTML = d.documentos === undefined ? '<p class="py-vacio">Cargando…</p>' : PY.cartasHtml(actual(), d.documentos, (x) => (x.partes ? `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}">${BAJAR}PDF</button>` : ''));
     if (!el) return;
     if (d.documentos === undefined) { el.innerHTML = '<p class="py-vacio">Cargando…</p>'; return; }

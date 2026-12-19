@@ -55,7 +55,7 @@ const PYInforme = (() => {
     if (x.alcance) { doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(72, 82, 94); const t = doc.splitTextToSize(`Alcance: ${x.alcance}`, AN); t.forEach((l) => { cabe(4.5); doc.text(l, M, y + 3); y += 4.3; }); y += 3; }
 
     titulo('Resumen');
-    const res = [['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.fLarga(r.fin)]];
+    const res = [['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.entrega(r)]];
     if (presu) res.push(['Presupuesto ejecutado', `${PY.plata(presu.ejec)} de ${PY.plata(presu.valor)} (${PY.pct(presu.pct, 1)})`]);
     if (presu && presu.pagos.length) res.push(['Pagado / saldo', `${PY.plata(presu.pagado)} / ${PY.plata(presu.saldo)}`]);
     tabla(['Indicador', 'Valor'], res, { 0: { cellWidth: 60 } });
@@ -63,7 +63,7 @@ const PYInforme = (() => {
     const es = PY.etapasDe(p);
     if (es.length) {
       titulo('Cronograma');
-      tabla(['Etapa', 'Inicio', 'Fin', 'Duración', 'Avance', 'Estado'], es.map((e) => [e.nombre, PY.fLarga(e.inicio), PY.fLarga(e.fin), PY.dias(e.inicio, e.fin, p.jornada) || '--', PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 3: { halign: 'right' }, 4: { halign: 'right' } });
+      tabla(['Etapa', 'Inicio', 'Fin', 'Duración', 'Avance', 'Estado'], es.map((e) => [e.nombre, PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.diasEtapa(e, p.jornada) || '--', PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 3: { halign: 'right' }, 4: { halign: 'right' } });
       doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(107, 119, 132).text(`Duración en ${JOR(p)}.`, M, y - 3); y += 2;
       const g = PY.gantt(p, 900, C), c = PY.curva(p, 900, 300, C);
       if (g) await grafica(g);
@@ -72,7 +72,7 @@ const PYInforme = (() => {
     const lg = PY.legal(p);
     if (lg.etapas.length) {
       titulo('Legalización ante el operador de red');
-      tabla(['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado'], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fLarga(e.inicio), PY.fLarga(e.fin), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 4: { halign: 'right' } });
+      tabla(['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado'], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 4: { halign: 'right' } });
       const g = PY.gantt(lg, 900, C);
       if (g) await grafica(g);
       const ca = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
@@ -146,18 +146,18 @@ const PYInforme = (() => {
     };
     const total = (h, vals) => { const f = h.addRow(vals); f.font = { name: 'Arial', size: 10, bold: true }; };
     const COP = '"$" #,##0', PC = '0.0%', FE = 'dd/mm/yyyy', x = p.datos || {};
-    hoja('Resumen', [['Dato', 30], ['Valor', 60]], [['Proyecto', p.nombre], ['Fecha del informe', PY.fLarga(hoy)], ['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.fLarga(r.fin)],
+    hoja('Resumen', [['Dato', 30], ['Valor', 60]], [['Proyecto', p.nombre], ['Fecha del informe', PY.fLarga(hoy)], ['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.entrega(r)],
       ...PY.CAMPOS.filter(([k]) => x[k]).map(([k, t]) => [t, String(x[k])]), ...(x.alcance ? [['Alcance', x.alcance]] : [])]).getColumn(2).alignment = { wrapText: true, vertical: 'top' };
     const w = PY.pesos(p), es = PY.etapasDe(p);
     if (es.length) {
       const h = hoja('Cronograma', [['Etapa', 30], ['Inicio', 12, FE], ['Fin', 12, FE], [`Duración (${JOR(p)})`, 16], ['Peso', 9, PC], ['Avance', 9, PC], ['Estado', 14], ['Responsable', 24], ['Nota', 44]],
-        es.map((e, i) => [e.nombre, fecha(e.inicio), fecha(e.fin), PY.dias(e.inicio, e.fin, p.jornada) || null, w[i], PY.num(e.avance) / 100, PY.estadoEtapa(e, hoy).t, e.responsable || '', e.nota || '']));
+        es.map((e, i) => [e.nombre, fecha(e.inicio), fecha(e.fin), PY.diasEtapa(e, p.jornada) || null, w[i], PY.num(e.avance) / 100, PY.estadoEtapa(e, hoy).t, e.responsable || '', e.nota || '']));
       const n = es.length + 1;
       total(h, ['Avance del proyecto', null, null, null, { formula: `SUM(E2:E${n})`, result: 1 }, { formula: `SUMPRODUCT(E2:E${n},F2:F${n})`, result: r.real / 100 }]);
     }
     const lg = PY.legal(p).etapas;
     if (lg.length) hoja('Legalización', [['Trámite', 32], ['Radicado', 18], ['Inicio', 12, FE], ['Fin', 12, FE], [`Duración (${JOR(p)})`, 16], ['Avance', 9, PC], ['Estado', 14], ['Responsable', 24], ['Nota', 44]],
-      lg.map((e) => [e.nombre, e.radicado || '', fecha(e.inicio), fecha(e.fin), PY.dias(e.inicio, e.fin, p.jornada) || null, PY.num(e.avance) / 100, PY.estadoEtapa(e, hoy).t, e.responsable || '', e.nota || '']));
+      lg.map((e) => [e.nombre, e.radicado || '', fecha(e.inicio), fecha(e.fin), PY.diasEtapa(e, p.jornada) || null, PY.num(e.avance) / 100, PY.estadoEtapa(e, hoy).t, e.responsable || '', e.nota || '']));
     const ca = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
     if (ca.length) hoja('Cartas y radicados', [['Fecha', 12, FE], ['Radicado', 20], ['Tipo', 24], ['Asunto', 50], ['Trámite', 30], ['Cargado', 12, FE]], ca.map((x) => [fecha(x.fecha), x.radicado || '', PY.SENTIDOS[x.sentido] || '', x.nombre, (lg.find((e) => e.id === x.tramite) || {}).nombre || '', fecha(PY.diaDe(x.creado_en))]));
     if (PY.ve(p, 'presupuesto') && d.presupuesto) {

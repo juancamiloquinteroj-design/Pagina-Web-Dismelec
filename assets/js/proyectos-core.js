@@ -77,11 +77,17 @@ const PY = (() => {
   const legal = (p) => ({ ...p, etapas: Array.isArray(p.legal) ? p.legal : [], historial: {} });
   const todas = (p) => [...etapasDe(p), ...legal(p).etapas];
   const conFechas = (p) => etapasDe(p).filter((e) => esIso(e.inicio) && esIso(e.fin));
+  // Etapa `sinFecha`: depende de otra cosa (p. ej. del avance de la obra). No
+  // tiene inicio ni fin; conserva en `dias` su duración estimada.
+  const diasEtapa = (e, jor) => dias(e.inicio, e.fin, jor) || Math.max(0, Math.round(num(e.dias)));
+  const porDefinir = (e) => !!e.sinFecha && num(e.avance) < 100;
+  const fechaDe = (e, campo) => (porDefinir(e) ? 'Por definir' : fLarga(e[campo]));
+  const entrega = (r) => (r.abierto ? 'Por definir' : fLarga(r.fin));
   // Peso de cada etapa: el que se escribió; si nadie escribió pesos, la duración.
   function pesos(p) {
     const es = etapasDe(p);
     const hay = es.some((e) => num(e.peso) > 0);
-    const v = es.map((e) => hay ? Math.max(0, num(e.peso)) : Math.max(1, dias(e.inicio, e.fin, p.jornada)));
+    const v = es.map((e) => hay ? Math.max(0, num(e.peso)) : Math.max(1, diasEtapa(e, p.jornada)));
     const t = v.reduce((a, b) => a + b, 0) || 1;
     return v.map((x) => x / t);
   }
@@ -104,7 +110,7 @@ const PY = (() => {
     if (esIso(e.fin) && f > e.fin) return { k: 'tarde', t: 'Atrasada' };
     if (a > 0) return { k: 'curso', t: 'En curso' };
     if (esIso(e.inicio) && f > e.inicio) return { k: 'tarde', t: 'Sin iniciar' };
-    return { k: 'pend', t: 'Pendiente' };
+    return { k: 'pend', t: e.sinFecha ? 'Por programar' : 'Pendiente' };
   }
   function resumen(p) {
     const f = hoy(), es = etapasDe(p), cf = conFechas(p);
@@ -113,8 +119,9 @@ const PY = (() => {
     const fin = cf.length ? cf.map((e) => e.fin).sort().pop() : null;
     let i = es.findIndex((e) => num(e.avance) > 0 && num(e.avance) < 100);
     if (i < 0) i = es.findIndex((e) => num(e.avance) < 100);
-    const restan = fin ? (f > fin ? -dias(siguiente(fin, p.jornada), f, p.jornada) : dias(f, fin, p.jornada)) : null;
-    return { real, plan, dif: real - plan, inicio, fin, actual: i, etapa: i >= 0 ? es[i] : null, restan, hoy: f,
+    const abierto = es.some(porDefinir); // falta programar algo: no hay fecha de entrega
+    const restan = fin && !abierto ? (f > fin ? -dias(siguiente(fin, p.jornada), f, p.jornada) : dias(f, fin, p.jornada)) : null;
+    return { real, plan, dif: real - plan, inicio, fin, abierto, actual: i, etapa: i >= 0 ? es[i] : null, restan, hoy: f,
       hechas: es.filter((e) => num(e.avance) >= 100).length, total: es.length };
   }
   function presupuesto(q) {
@@ -243,7 +250,7 @@ const PY = (() => {
     es.forEach((e, i) => {
       const y = T + i * alto, st = estadoEtapa(e, r.hoy), col = st.k === 'ok' ? C.ok : st.k === 'tarde' ? C.tarde : C.azul;
       s += `<text x="0" y="${y + 18}" fill="${C.texto}">${esc(corto(e.nombre, Math.floor(L / 6.4)))}</text>`;
-      if (!esIso(e.inicio) || !esIso(e.fin)) return;
+      if (!esIso(e.inicio) || !esIso(e.fin)) { s += `<text x="${L + 4}" y="${y + 18}" fill="${C.suave}" font-style="italic">${porDefinir(e) ? 'Sin fecha prevista' : st.t}</text>`; return; }
       const x0 = x(ms(e.inicio)), an = Math.max(4, x(ms(e.fin) + DIA) - x0), av = lim(num(e.avance), 0, 100), d = dias(e.inicio, e.fin, p.jornada);
       const tip = `<b>${esc(e.nombre)}</b><br>${fLarga(e.inicio)} a ${fLarga(e.fin)}<br>Tiempo estimado: ${plural(d, 'día')}<br>${st.t} · ${pct(av)}`;
       s += `<g data-tip="${esc(tip)}"><rect x="${L}" y="${y}" width="${W - L}" height="${alto}" fill="transparent"/>
@@ -261,12 +268,12 @@ const PY = (() => {
     const r = resumen(p);
     const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     return `<ol class="py-ruta" style="--n:${r.total}">${etapasDe(p).map((e, i) => {
-      const st = estadoEtapa(e, r.hoy), av = lim(num(e.avance), 0, 100), d = dias(e.inicio, e.fin, p.jornada);
+      const st = estadoEtapa(e, r.hoy), av = lim(num(e.avance), 0, 100), d = diasEtapa(e, p.jornada);
       return `<li class="py-paso ${st.k}${i === r.actual ? ' actual' : ''}${i === sel ? ' sel' : ''}" style="--i:${i};--av:${av / 100}">
         <button type="button" data-etapa="${i}" aria-pressed="${i === sel}">
           <span class="py-punto"><i>${av >= 100 ? CHECK : av > 0 ? `${Math.round(av)}%` : i + 1}</i></span>
           <strong>${esc(e.nombre)}</strong>
-          <small>${esIso(e.inicio) ? `${fCorta(e.inicio)} – ${fCorta(e.fin)}` : 'Sin fecha'}</small>
+          <small>${esIso(e.inicio) ? `${fCorta(e.inicio)} – ${fCorta(e.fin)}` : porDefinir(e) ? 'Sin fecha prevista' : '--'}</small>
           <small class="py-est">${st.t}${d ? ` · ${plural(d, 'día')}` : ''}</small>
         </button></li>`;
     }).join('')}</ol>`;
@@ -337,13 +344,13 @@ const PY = (() => {
   const tam = (b) => b >= 1048576 ? `${(b / 1048576).toLocaleString('es-CO', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 
   // ------------------------------------------------------------ cartas y radicados
-  const SENTIDOS = { enviada: 'Enviada al operador', recibida: 'Respuesta del operador' };
+  const SENTIDOS = { enviada: 'Enviada al operador', recibida: 'Respuesta del operador', aprobacion: 'Documento de aprobación' };
   const esCarta = (x) => x.carta === true;
   const diaDe = (f) => { const d = f && f.toDate ? f.toDate() : null; return d ? iso(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) : ''; };
   // `acciones(carta)` devuelve los botones de cada fila (cambian entre panel y portal)
   const cartasHtml = (p, docs, acciones) => {
     const l = (docs || []).filter(esCarta), t = legal(p).etapas;
-    return l.length ? `<table class="pc-tabla"><thead><tr><th>Fecha</th><th>Radicado</th><th>Tipo</th><th>Asunto</th><th>Trámite</th><th>Cargado</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fLarga(x.fecha)}</td><td><b>${esc(x.radicado || '--')}</b></td><td><span class="py-chip ${x.sentido === 'recibida' ? 'ok' : 'curso'}">${SENTIDOS[x.sentido] || SENTIDOS.enviada}</span></td><td>${esc(x.nombre)}</td><td>${esc((t.find((e) => e.id === x.tramite) || {}).nombre || '--')}</td><td>${fLarga(diaDe(x.creado_en))}</td><td class="n">${acciones(x)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay cartas ni radicados cargados.</p>';
+    return l.length ? `<table class="pc-tabla"><thead><tr><th>Fecha</th><th>Radicado</th><th>Tipo</th><th>Asunto</th><th>Trámite</th><th>Cargado</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fLarga(x.fecha)}</td><td><b>${esc(x.radicado || '--')}</b></td><td><span class="py-chip ${x.sentido === 'recibida' || x.sentido === 'aprobacion' ? 'ok' : 'curso'}">${SENTIDOS[x.sentido] || SENTIDOS.enviada}</span></td><td>${esc(x.nombre)}</td><td>${esc((t.find((e) => e.id === x.tramite) || {}).nombre || '--')}</td><td>${fLarga(diaDe(x.creado_en))}</td><td class="n">${acciones(x)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay cartas ni radicados cargados.</p>';
   };
 
   // ------------------------------------------------------------ mensajes
@@ -375,7 +382,7 @@ const PY = (() => {
     bajar(new Blob(partes, { type: d.tipo || 'application/octet-stream' }), d.archivo || d.nombre);
   }
 
-  return { esc, num, lim, ms, iso, esIso, hoy, fCorta, fLarga, JORNADAS, ajustar, siguiente, finDesde, dias, festivos, pesos, avanceReal, avancePlan,
+  return { esc, num, lim, ms, iso, esIso, hoy, fCorta, fLarga, JORNADAS, ajustar, siguiente, finDesde, dias, diasEtapa, porDefinir, fechaDe, entrega, festivos, pesos, avanceReal, avancePlan,
     estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, PLANTILLA_LEGAL, legal, todas, CLARO, colores, curva, barras, gantt, recorrido,
     activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
 })();
