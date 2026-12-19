@@ -134,21 +134,30 @@ const PA = (() => {
       <td>${us.length ? E(us.join(', ')) : '<span class="pa-sub">Sin asignar</span>'}</td><td><span class="py-chip ${p.publicado ? 'ok' : ''}">${p.publicado ? 'Publicado' : 'Borrador'}</span></td></tr>`;
   }
 
-  async function nuevo(base) {
+  // semilla: {nombre, datos, rubros} de una propuesta aprobada
+  async function nuevo(base, semilla) {
     const ref = db().collection('proyectos').doc();
     const jornada = base ? base.jornada || 'lv' : 'lv';
     const etapas = base ? PY.etapasDe(base).map((e) => ({ ...e, id: uid(), avance: 0 })) : deplantilla(plantillas('obra')[0], PY.hoy(), jornada);
     const legal = base ? PY.legal(base).etapas.map((e) => ({ ...e, id: uid(), avance: 0, radicado: '' })) : deplantilla(plantillas('legal')[0], PY.hoy(), jornada);
-    const p = { nombre: base ? `${base.nombre} (copia)` : 'Proyecto nuevo', estado: 'planeacion', publicado: false, clientes: [], jornada, etapas, legal, historial: {}, mostrar: { presupuesto: true, avances: true, documentos: true, mensajes: true },
-      datos: base ? { ...(base.datos || {}) } : {}, creado_en: ahora(), creado_por: yo.nombre };
-    const rubros = base && A && A.q ? A.q.rubros.map((r) => ({ ...r, ejecutado: 0 })) : ['Diseño y trámites', 'Materiales', 'Mano de obra', 'Equipos y transporte'].map((nombre) => ({ nombre, valor: 0, ejecutado: 0 }));
+    const p = { nombre: base ? `${base.nombre} (copia)` : semilla ? semilla.nombre : 'Proyecto nuevo', estado: 'planeacion', publicado: false, clientes: [], jornada, etapas, legal, historial: {}, mostrar: { presupuesto: true, avances: true, documentos: true, mensajes: true },
+      datos: base ? { ...(base.datos || {}) } : semilla ? semilla.datos : {}, creado_en: ahora(), creado_por: yo.nombre };
+    const rubros = semilla ? semilla.rubros : base && A && A.q ? A.q.rubros.map((r) => ({ ...r, ejecutado: 0 })) : ['Diseño y trámites', 'Materiales', 'Mano de obra', 'Equipos y transporte'].map((nombre) => ({ nombre, valor: 0, ejecutado: 0 }));
     const lote = db().batch();
     lote.set(ref, p);
     lote.set(ref.collection('secciones').doc('presupuesto'), { rubros, pagos: [] });
     await lote.commit();
     tab = 'datos';
     await abrir(ref.id);
+    return ref.id;
   }
+  async function crearDesde(semilla) {
+    if (!salirSinGuardar()) return null;
+    if (A) A.sucio = false;
+    form = null;
+    return nuevo(null, semilla);
+  }
+  async function irA(id) { adminIrAModulo('proyectos-gestion'); if (!A || A.id !== id) { tab = 'datos'; await abrir(id); } }
   function deplantilla(pl, ini, jor) {
     let d = PY.ajustar(ini, jor);
     return pl.etapas.map((e) => {
@@ -664,5 +673,5 @@ const PA = (() => {
   // Al entrar al módulo las gráficas ya tienen ancho real
   function mostrar() { if (yo) { if (A) { if (tab === 'cronograma') previo(); if (tab === 'presupuesto') totales(); leer(); } } }
 
-  return { iniciar, detener, mostrar, anotarUsuarios, proyectos: () => lista };
+  return { iniciar, detener, mostrar, anotarUsuarios, crearDesde, irA, proyectos: () => lista };
 })();

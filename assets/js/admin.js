@@ -106,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!user) {
       ADMIN_USER = null;
       PA.detener();
+      PP.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
       return;
@@ -128,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('admin-panel').hidden = false;
     adminIniciarPanel();
     PA.iniciar(ADMIN_USER); // módulo Proyectos (admin-proyectos.js)
+    PP.iniciar(ADMIN_USER); // módulo Propuestas y presupuestos (admin-propuestas.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----
@@ -216,6 +218,7 @@ function adminIrAModulo(nombre) {
   const barraPublicar = document.querySelector('.admin-publish-bar');
   if (barraPublicar) barraPublicar.hidden = nombre !== 'parametrizacion';
   if (nombre === 'proyectos-gestion') PA.mostrar();
+  if (nombre === 'propuestas') PP.mostrar();
 }
 
 // ---------------------------------------------------------------- panel

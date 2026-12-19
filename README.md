@@ -100,3 +100,24 @@ repositorio de GitHub usando la API REST con un token personal.
 - **Permisos: `firestore.rules`**. GitHub no los publica: cada vez que cambie
   ese archivo hay que copiarlo en Firebase Console > Firestore Database >
   Reglas > Publicar.
+
+## Propuestas y presupuestos
+
+Módulo del panel privado (`admin-propuestas.js`, cálculos en
+`propuestas-core.js`, archivos en `propuestas-archivos.js`). Solo lo ve el
+equipo; los clientes no tienen acceso (regla `comercial/**` de
+`firestore.rules`, que se publica a mano en Firebase).
+
+- **Materiales y personal**: cinco listas de precios (materiales, personal,
+  equipos, EPP y dotación, transporte). Se editan en la tabla o se cargan
+  con la plantilla de Excel; antes de guardar se muestra qué es nuevo y qué
+  precios cambian. Lo que no viene en el archivo no se borra.
+- **Biblioteca de APUs**: materiales y EPP = precio x cantidad; personal,
+  equipos y transporte = tarifa x cantidad / rendimiento por día. Unidad
+  `%MO` = porcentaje de la mano de obra (herramienta menor).
+- **Propuestas**: capítulos y actividades con AIU e IVA, versiones, y
+  descarga en PDF (portada y membrete) o Excel con fórmulas, con la hoja
+  "Resumen general". Una aprobada se convierte en proyecto.
+- Cada propuesta guarda su copia de precios y APUs: cambiar la lista no la
+  mueve hasta usar "Actualizar precios".
+- Todo se redondea al peso línea por línea, igual en pantalla, PDF y Excel.

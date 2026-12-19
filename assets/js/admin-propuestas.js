@@ -1,0 +1,647 @@
+// DISMELEC -- módulo "Propuestas y presupuestos" del panel privado.
+// Cálculos: propuestas-core.js (PR). Archivos: propuestas-archivos.js.
+// En Firestore todo vive en "comercial" (solo equipo, ver firestore.rules):
+//   comercial/config                        valores por defecto y consecutivo
+//   comercial/insumos_{mat|mo|eq|epp|tra}   lista de precios (JSON en un texto)
+//   comercial/base/apus/{id}                biblioteca de APUs
+//   comercial/base/propuestas/{id}          ficha para el listado
+//     .../contenido/actual y v1, v2...      capítulos y textos (JSON)
+// Cada propuesta guarda su copia de los APUs y precios: cambiar un precio
+// de la lista no mueve una propuesta hasta usar "Actualizar precios".
+const PP = (() => {
+  const $ = (id) => document.getElementById(id);
+  const E = PY.esc, ahora = () => firebase.firestore.FieldValue.serverTimestamp();
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const com = () => dismelecDb.collection('comercial'), apusRef = () => com().doc('base').collection('apus'), propsRef = () => com().doc('base').collection('propuestas');
+  const raiz = () => $('modulo-propuestas');
+  const error = (e) => (e && e.code === 'permission-denied' ? 'La base de datos no dio permiso. Falta publicar las reglas nuevas (firestore.rules) en Firebase.' : e && e.code && window.authMensajeError ? authMensajeError(e) : (e && e.message) || 'No se pudo completar.');
+  const TABS = [['props', 'Propuestas'], ['apus', 'Biblioteca de APUs'], ['ins', 'Materiales y personal'], ['ajustes', 'Ajustes']];
+  const PTABS = [['presu', 'Presupuesto y APUs'], ['datos', 'Datos y cliente'], ['textos', 'Condiciones'], ['versiones', 'Versiones']];
+  const vacio = () => Object.fromEntries(PR.ORDEN.map((t) => [t, []]));
+  let yo = null, soltar = [], listo = false, faltan = null, fallo = '';
+  let cfg = {}, ins = vacio(), de = {}, apus = [], props = [];
+  let tab = 'props', ptab = 'presu', tipo = 'mat', tope = 150;
+  const f = { props: '', apus: '', ins: '', estado: '', grupo: '' };
+  // P: propuesta abierta; U: APU abierto de la biblioteca; G: ajustes en edición
+  let P = null, U = null, G = null, sel = '', cerrados = new Set(), ocupado = false;
+
+  // ------------------------------------------------------------ datos
+  function iniciar(usuario) {
+    detener();
+    yo = usuario;
+    if (!listo) { listo = true; enganchar(); }
+    if (!raiz().hidden) mostrar();
+  }
+  function detener() { soltar.forEach((x) => x()); soltar = []; faltan = null; fallo = ''; yo = null; P = U = G = null; ins = vacio(); de = {}; apus = []; props = []; cfg = {}; cerrarSug(); raiz().innerHTML = ''; }
+  function mostrar() {
+    if (!yo || faltan) return; // solo lee la base la primera vez que se abre el módulo
+    faltan = new Set(['cfg', 'apus', 'props', ...PR.ORDEN]);
+    raiz().innerHTML = '<div class="pa pp"><p class="py-vacio">Cargando…</p></div>';
+    const oir = (k, ref, fn) => soltar.push(ref.onSnapshot((s) => { fn(s); if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size) repintar(k); }, (e) => { fallo = error(e); if (faltan && faltan.size) pintarFallo(); }));
+    oir('cfg', com().doc('config'), (s) => { cfg = s.data() || {}; });
+    PR.ORDEN.forEach((t) => oir(t, com().doc(`insumos_${t}`), (s) => { ins[t] = abrirLista(s.data()); de = {}; PR.ORDEN.forEach((q) => ins[q].forEach((x) => { de[x.id] = { ...x, t: q }; })); }));
+    const docs = (s) => s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
+    oir('apus', apusRef(), (s) => { apus = docs(s).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true })); });
+    oir('props', propsRef(), (s) => { props = docs(s).sort((a, b) => String(b.numero).localeCompare(String(a.numero), 'es', { numeric: true })); });
+  }
+  function pintarFallo() { raiz().innerHTML = `<div class="pa pp"><div class="admin-card"><h2>No se pudo abrir el módulo</h2><p class="pa-sub">${E(fallo)}</p></div></div>`; faltan = null; soltar.forEach((x) => x()); soltar = []; }
+  // Lista de precios <-> texto compacto
+  const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant'];
+  function abrirLista(d) { try { return JSON.parse((d && d.datos) || '[]').map((v) => Object.fromEntries(CI.map((k, i) => [k, v[i]]))); } catch (e) { return []; } }
+  async function cambiarLista(t, fn) {
+    const ref = com().doc(`insumos_${t}`);
+    await dismelecDb.runTransaction(async (tx) => {
+      const l = fn(abrirLista((await tx.get(ref)).data())) , datos = JSON.stringify(l.map((x) => CI.map((k) => x[k] == null ? '' : x[k])));
+      if (new Blob([datos]).size > 950000) throw new Error(`La lista de ${PR.TIPOS[t].hoja} es demasiado grande (${l.length} filas). Deja solo los insumos que usas.`);
+      tx.set(ref, { datos, modificado_en: ahora(), modificado_por: yo.nombre });
+    });
+  }
+  const ajustes = () => ({ ...PR.AJUSTES, ...cfg, textos: { ...PR.AJUSTES.textos, ...(cfg.textos || {}) } });
+  // Línea de la biblioteca {t,id,cant,rend} -> línea completa con su precio actual
+  const completa = (l) => { const x = de[l.id]; return { t: l.t, id: l.id, cod: x ? x.cod : '', nombre: x ? x.nombre : 'Insumo eliminado de la lista', unidad: x ? x.unidad : '', precio: x ? x.precio : 0, cant: l.cant, rend: l.rend }; };
+  const costoApu = (a) => PR.apu((a.lineas || []).map(completa));
+  const usos = (id) => apus.filter((a) => (a.lineas || []).some((l) => l.id === id));
+
+  // ------------------------------------------------------------ piezas
+  const sucio = () => (P && P.sucio) || (U && U.sucio) || (G && G.sucio);
+  const salir = () => !sucio() || confirm('Hay cambios sin guardar. ¿Salir de todas formas?');
+  const opciones = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${E(k)}"${k === v ? ' selected' : ''}>${E(t)}</option>`).join('');
+  const seguro = (s) => encodeURIComponent(s);
+  // Campo numérico: $ con miles, cantidades sin miles. d = 'p' precio, 'c' cantidad
+  const campoN = (k, v, d, extra = '') => `<input type="text" inputmode="decimal" class="pp-n" data-k="${k}" data-n="${d}" value="${v === '' || v == null ? '' : d === 'p' ? PR.ver(v, 2) : PR.verCant(v)}" ${extra}>`;
+  function estado(txt, malo) {
+    const s = $('pp-estado'), b = $('pp-guardar');
+    if (s) { s.textContent = txt || (sucio() ? 'Cambios sin guardar' : ''); s.className = malo ? 'admin-status err' : !txt && sucio() ? 'pa-pend' : 'admin-status ok'; }
+    if (b) b.disabled = !sucio() || ocupado;
+  }
+  function ensuciar() { const x = P || U || G; if (x) x.sucio = true; estado(); }
+
+  function dialogo({ titulo, sub = '', cuerpo, ok = 'Aceptar', ancho = 520, alAbrir }) {
+    return new Promise((res) => {
+      const d = document.createElement('dialog');
+      d.className = 'admin-elegir pa pp pp-dlg'; d.style.width = `min(${ancho}px,94vw)`;
+      d.innerHTML = `<form method="dialog"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="admin-elegir-l">${cuerpo}</div><footer><p></p><button class="btn btn-outline-dark btn-sm" value="no" formnovalidate>Cancelar</button>${ok ? `<button class="btn btn-primary btn-sm" value="si">${ok}</button>` : ''}</footer></form>`;
+      document.body.append(d);
+      d.addEventListener('close', () => { const r = d.returnValue === 'si' ? Object.fromEntries(new FormData(d.querySelector('form'))) : null; d.remove(); res(r); });
+      if (ok) d.querySelector('form').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); d.querySelector('[value=si]').click(); } });
+      d.returnValue = 'no'; d.showModal();
+      const p = d.querySelector('.admin-elegir-l input,.admin-elegir-l select,.admin-elegir-l textarea');
+      if (p) { p.focus(); if (p.select) p.select(); }
+      if (alAbrir) alAbrir(d);
+    });
+  }
+  const campo = (n, t, v = '', x = '') => `<label>${t}<input name="${n}" value="${E(v)}" ${x}></label>`;
+
+  // Reparto del costo por grupo: barra y leyenda con valores
+  function barra(s) {
+    const g = PR.ORDEN.filter((t) => s[t] > 0);
+    if (!g.length) return '';
+    const tot = g.reduce((a, t) => a + s[t], 0);
+    return `<div class="pp-mezcla" aria-hidden="true">${g.map((t) => `<i class="t-${t}" style="flex:${s[t] / tot}" title="${PR.TIPOS[t].t}: ${PY.plata(s[t])} (${PY.pct(100 * s[t] / tot, 1)})"></i>`).join('')}</div>
+      <div class="pp-ley">${g.map((t) => `<span><i class="t-${t}"></i>${PR.TIPOS[t].corto} <b>${PY.pct(100 * s[t] / tot, s[t] / tot < 0.01 ? 1 : 0)}</b></span>`).join('')}</div>`;
+  }
+
+  // ------------------------------------------------------------ pintar
+  function pintar() {
+    cerrarSug();
+    if (!faltan || faltan.size) return;
+    if (P) { pintarPropuesta(); return; }
+    const acc = { props: '<button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
+      apus: '<button type="button" class="btn btn-primary btn-sm" data-a="apu-nuevo">Crear APU</button>',
+      ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
+      ajustes: '<button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="ajustes-guardar">Guardar</button>' }[tab];
+    raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><h1>Propuestas y presupuestos</h1><div class="der"><span id="pp-estado"></span>${acc}</div></div>
+      <div class="admin-tabs">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="pp-cuerpo"></div></div>`;
+    ({ props: pintarLista, apus: pintarApus, ins: pintarIns, ajustes: pintarAjustes })[tab]();
+    estado();
+  }
+  const C = (h) => { $('pp-cuerpo').innerHTML = h; };
+  // Llegó un cambio de la base: no tocar lo que se está escribiendo
+  function repintar(k) {
+    const a = document.activeElement, en = a && raiz().contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
+    if (P) return;
+    if (tab === 'props') { if (k === 'props') filasLista(); } else if (tab === 'apus') { if (!U || !U.sucio) { if (U && U.id && !en) { const x = apus.find((q) => q.id === U.id); U = x ? abrirApu(x) : null; pintarPanelApu(); } } filasApus(); } else if (tab === 'ins' && !(en && a.closest('#pp-ins'))) pintarIns();
+  }
+
+  // ------------------------------------------------------------ listado de propuestas
+  const vence = (p) => (p.estado === 'enviada' && PR.n0(p.vigencia) && PY.esIso(p.fecha) ? PY.iso(PY.ms(p.fecha) + PR.n0(p.vigencia) * 864e5) : '');
+  function pintarLista() {
+    const cuenta = (e) => props.filter((p) => p.estado === e);
+    C(`<div class="pp-kpis">${Object.entries(PR.ESTADOS).map(([k, t]) => { const l = cuenta(k); return `<button type="button" data-estado="${k}" aria-pressed="${f.estado === k}"><span>${t}${k === 'borrador' ? '' : 's'}</span><strong>${l.length}</strong><small>${PY.plataM(l.reduce((s, p) => s + PR.n0(p.total), 0))}</small></button>`; }).join('').replace('Borrador</span>', 'Borradores</span>')}</div>
+      <div class="admin-card pa-scroll"><input type="search" class="pa-buscar" data-filtro="props" placeholder="Buscar número, título o cliente" value="${E(f.props)}"><div id="pp-filas"></div></div>`);
+    filasLista();
+  }
+  function filasLista() {
+    const c = $('pp-filas'); if (!c) return;
+    const ver = props.filter((p) => (!f.estado || p.estado === f.estado) && PR.coincide(f.props, p.numero, p.titulo, p.cliente)), hoy = PY.hoy();
+    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Número</th><th>Propuesta</th><th>Fecha</th><th>Estado</th><th class="n">Costo directo</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${ver.map((p) => {
+      const v = vence(p), tarde = v && v < hoy;
+      return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.version > 1 ? `<small>Versión ${E(p.version)}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
+        <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button></td></tr>`;
+    }).join('')}</tbody></table>` : `<p class="py-vacio">${props.length ? 'Ninguna propuesta coincide.' : 'Todavía no hay propuestas. Crea la primera con «Nueva propuesta».'}</p>`;
+  }
+
+  async function numeroNuevo() {
+    const ref = com().doc('config'), anio = PY.hoy().slice(0, 4);
+    return dismelecDb.runTransaction(async (tx) => {
+      const d = (await tx.get(ref)).data() || {}, n = PR.n0((d.consecutivo || {})[anio]) + 1;
+      tx.set(ref, { consecutivo: { [anio]: n } }, { merge: true });
+      return `${d.prefijo || PR.AJUSTES.prefijo}-${anio}-${String(n).padStart(3, '0')}`;
+    });
+  }
+  const nombresClientes = () => [...new Set([...props.map((p) => p.cliente), ...PA.proyectos().map((p) => (p.datos || {}).cliente)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const listaClientes = () => `<datalist id="pp-clientes">${nombresClientes().map((n) => `<option value="${E(n)}">`).join('')}</datalist>`;
+  async function nueva() {
+    const r = await dialogo({ titulo: 'Nueva propuesta', ok: 'Crear', cuerpo: `<div class="pa-campos pp-uno">${campo('titulo', 'Nombre del proyecto u obra', '', 'required maxlength="200" placeholder="Subestación 112,5 kVA, Planta Norte"')}${campo('cliente', 'Cliente', '', 'maxlength="140" list="pp-clientes"')}${campo('municipio', 'Municipio', '', 'maxlength="80"')}</div>${listaClientes()}` });
+    if (!r || !r.titulo.trim()) return;
+    const a = ajustes(), ant = props.find((p) => p.cliente && p.cliente === r.cliente.trim());
+    const p = { titulo: r.titulo.trim(), cliente: { ...((ant && ant.contacto) || {}), nombre: r.cliente.trim(), municipio: r.municipio.trim() || ((ant && ant.contacto) || {}).municipio || '' }, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, caps: [{ nombre: 'Obras eléctricas', items: [] }], descarga: {} };
+    await crear(p);
+  }
+  async function crear(p) {
+    const ref = propsRef().doc();
+    P = { ...p, id: ref.id, numero: await numeroNuevo(), version: 1, estado: 'borrador', fecha: PY.hoy(), rev: 0, proyecto: '', sucio: true };
+    ptab = 'presu'; sel = ''; cerrados = new Set();
+    await guardar(); pintar();
+  }
+  const CUERPO = ['cliente', 'a', 'i', 'u', 'iva', 'ivaSobre', 'textos', 'caps', 'descarga'];
+  const cuerpoDe = (p) => JSON.stringify(Object.fromEntries(CUERPO.map((k) => [k, p[k]])));
+  async function traer(id) {
+    const ref = propsRef().doc(id), [a, b] = await Promise.all([ref.get(), ref.collection('contenido').doc('actual').get()]);
+    if (!a.exists) throw new Error('Esa propuesta ya no existe.');
+    const d = a.data();
+    return { vigencia: d.vigencia, textos: {}, caps: [], descarga: {}, cliente: {}, ...JSON.parse((b.data() || {}).datos || '{}'), id, titulo: d.titulo, numero: d.numero, version: d.version || 1, estado: d.estado, fecha: d.fecha, rev: d.rev || 0, proyecto: d.proyecto || '', sucio: false };
+  }
+  async function abrir(id) { if (!salir()) return; U = G = null; P = await traer(id); ptab = 'presu'; sel = ''; cerrados = new Set(); pintar(); raiz().scrollIntoView({ block: 'start' }); }
+  async function guardar() {
+    if (!String(P.titulo || '').trim()) { ptab = 'datos'; pintar(); estado('Escribe el nombre de la propuesta.', true); return false; }
+    const p = P, c = PR.propuesta(p), datos = cuerpoDe(p), ref = propsRef().doc(p.id);
+    if (new Blob([datos]).size > 950000) { estado('La propuesta es demasiado grande. Divídela en dos.', true); return false; }
+    ocupado = true; p.sucio = false; estado('Guardando...');
+    try {
+      const rev = await dismelecDb.runTransaction(async (tx) => {
+        const x = (await tx.get(ref)).data();
+        if (x && (x.rev || 0) !== p.rev) throw new Error('Otra persona guardó cambios en esta propuesta. Ciérrala y vuelve a abrirla.');
+        tx.set(ref, { numero: p.numero, titulo: p.titulo.trim(), cliente: (p.cliente.nombre || '').trim(), contacto: p.cliente, fecha: p.fecha, vigencia: PR.n0(p.vigencia), estado: p.estado, version: p.version, total: c.total, directo: c.directo, proyecto: p.proyecto || '', rev: p.rev + 1, modificado_en: ahora(), modificado_por: yo.nombre });
+        tx.set(ref.collection('contenido').doc('actual'), { datos });
+        return p.rev + 1;
+      });
+      p.rev = rev; ocupado = false; if (P === p) estado(p.sucio ? '' : 'Guardado');
+      return true;
+    } catch (e) { ocupado = false; p.sucio = true; if (P === p) estado(error(e), true); return false; }
+  }
+
+  // ------------------------------------------------------------ propuesta abierta
+  const item = (s = sel) => { const [i, j] = s.split('.').map(Number); return s && P && P.caps[i] ? P.caps[i].items[j] : null; };
+  const lineas = () => (P ? (item() || {}).lineas : U && U.lineas);
+  const rutaLineas = () => (P ? `P.caps.${sel.split('.').join('.items.')}.lineas` : 'U.lineas');
+  function pintarPropuesta() {
+    const e = P.estado;
+    raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Propuestas</button><h1 id="pp-titulo">${E(P.numero)} · ${E(P.titulo)}</h1>
+      <div class="der"><span id="pp-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="descargar">Descargar PDF o Excel</button><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="guardar">Guardar</button></div></div>
+      <div class="pp-franja"><div><span>Valor total</span><strong data-v="tot"></strong></div><div><span>Costo directo</span><strong data-v="dir"></strong></div><div><span data-v="aiut"></span><strong data-v="aiu"></strong></div><div><span>IVA</span><strong data-v="iva"></strong></div><div><span>Actividades</span><strong data-v="n"></strong></div>
+        <div><label>Estado<select data-k="P.estado">${opciones(PR.ESTADOS, e)}</select></label></div></div>
+      <div id="pp-nota"></div>
+      <div class="admin-tabs">${PTABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === ptab ? ' active' : ''}" data-ptab="${k}">${t}</button>`).join('')}</div><div id="pp-cuerpo"></div></div>`;
+    ({ presu: pintarPresu, datos: pintarDatos, textos: pintarTextos, versiones: pintarVersiones })[ptab]();
+    nota(); refrescar(); estado();
+  }
+  function nota() {
+    const h = P.estado === 'aprobada' ? (P.proyecto ? '<span>Ya tiene su proyecto creado.</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="ver-proyecto">Abrir el proyecto</button>' : '<span>Propuesta aprobada. Puedes pasarla a Proyectos con el cliente y el presupuesto ya cargados.</span><button type="button" class="btn btn-primary btn-sm" data-a="crear-proyecto">Crear proyecto</button>')
+      : P.estado === 'enviada' ? '<span>Esta versión ya se envió. Si el cliente pide cambios, crea una versión nueva para conservar la enviada.</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="version">Crear versión nueva</button>' : '';
+    $('pp-nota').innerHTML = h && `<div class="pp-nota">${h}</div>`;
+  }
+  // Estructura a la izquierda, desglose del APU a la derecha
+  function pintarPresu() {
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
+      <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div><table class="pp-totales"><tbody>
+        <tr><td>Costo directo</td><td></td><td class="n" data-v="dir"></td></tr>
+        ${[['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad']].map(([k, t]) => `<tr><td>${t}</td><td>${campoN(`P.${k}`, P[k], 'c', `aria-label="${t}, porcentaje"`)} %</td><td class="n" data-v="x${k}"></td></tr>`).join('')}
+        <tr><td><select data-k="P.ivaSobre" aria-label="Cómo se calcula el IVA">${opciones({ utilidad: 'IVA sobre la utilidad', total: 'IVA sobre el total', no: 'Sin IVA' }, P.ivaSobre)}</select></td><td>${campoN('P.iva', P.iva, 'c', 'aria-label="IVA, porcentaje"')} %</td><td class="n" data-v="iva"></td></tr></tbody>
+        <tfoot><tr><td colspan="2">Valor total</td><td class="n" data-v="tot"></td></tr></tfoot></table></div></div>
+      <div class="admin-card pp-der" id="pp-panel"></div></div>`);
+    pintarArbol(); pintarPanel();
+  }
+  function pintarArbol() {
+    $('pp-arbol').innerHTML = `<table class="pa-tabla pp-arbol"><thead><tr><th>Actividad</th><th style="width:54px">Unidad</th><th class="n" style="width:66px">Cantidad</th><th class="n" style="width:94px">Vr. unitario</th><th class="n" style="width:106px">Vr. total</th><th style="width:62px"></th></tr></thead>
+      ${P.caps.map((c, i) => { const cerrado = cerrados.has(c); return `<tbody data-cap="${i}"><tr class="cap"><td colspan="4"><div class="pp-cap"><button type="button" class="pp-flecha" data-plegar="${i}" aria-expanded="${!cerrado}" title="${cerrado ? 'Abrir' : 'Cerrar'} capítulo"></button><b>${i + 1}</b><textarea rows="1" data-k="P.caps.${i}.nombre" maxlength="200" placeholder="Nombre del capítulo" aria-label="Nombre del capítulo ${i + 1}">${E(c.nombre)}</textarea></div></td><td class="n" data-v="c${i}"></td><td class="n pp-acc">${flechas(`cap|${i}`, i > 0, i < P.caps.length - 1)}</td></tr>
+        ${cerrado ? '' : c.items.map((it, j) => `<tr data-sel="${i}.${j}" class="it${sel === `${i}.${j}` ? ' sel' : ''}"><td><div class="pp-cap"><b>${i + 1}.${j + 1}</b><textarea rows="1" data-k="P.caps.${i}.items.${j}.nombre" maxlength="300" aria-label="Actividad ${i + 1}.${j + 1}">${E(it.nombre)}</textarea></div></td><td><input type="text" data-k="P.caps.${i}.items.${j}.unidad" value="${E(it.unidad)}" maxlength="20" aria-label="Unidad"></td><td>${campoN(`P.caps.${i}.items.${j}.cant`, it.cant, 'c', 'aria-label="Cantidad"')}</td>
+          <td class="n" data-v="u${i}.${j}"></td><td class="n" data-v="v${i}.${j}"></td><td class="n pp-acc">${flechas(`it|${i}|${j}`, i + j > 0, i < P.caps.length - 1 || j < c.items.length - 1)}</td></tr>`).join('')
+        + `<tr class="mas"><td colspan="6"><input type="text" class="pp-bus" data-busca="apu|${i}" placeholder="Agregar actividad: busca un APU o escribe una nueva" autocomplete="off" aria-label="Agregar actividad al capítulo ${i + 1}"></td></tr>`}</tbody>`; }).join('')}</table>`;
+    refrescar();
+  }
+  const flechas = (k, sube, baja) => `<button type="button" class="pa-x mv" data-mover="${k}|-1" title="Subir"${sube ? '' : ' disabled'}>↑</button><button type="button" class="pa-x mv" data-mover="${k}|1" title="Bajar"${baja ? '' : ' disabled'}>↓</button><button type="button" class="pa-x" data-quitar="${k}" title="Quitar">×</button>`;
+  function elegir(s) {
+    if (s === sel) return;
+    sel = s;
+    document.querySelectorAll('#pp-arbol tr.it').forEach((r) => r.classList.toggle('sel', r.dataset.sel === s));
+    pintarPanel();
+  }
+  function pintarPanel() {
+    const it = item(), c = $('pp-panel');
+    if (!c) return;
+    if (!it) { c.innerHTML = `<div class="pp-vacio"><strong>Desglose del APU</strong><p>${P.caps.some((q) => q.items.length) ? 'Elige una actividad para ver y cambiar sus materiales, personal, equipos y rendimientos.' : 'Agrega la primera actividad: escribe en el campo del capítulo y elige un APU de la biblioteca, o escribe una nueva.'}</p></div>`; return; }
+    const r = `P.caps.${sel.split('.').join('.items.')}`, [i, j] = sel.split('.').map(Number), bib = apus.find((a) => a.id === it.apu);
+    const cab = `<div class="pp-dcab"><div><small>${i + 1}.${j + 1}${it.cod ? ` · ${E(it.cod)}` : ''}</small><strong data-v="nom"></strong></div><div><small>Por <span data-v="uni"></span></small><strong data-v="T"></strong></div></div>`;
+    c.innerHTML = it.lineas ? `${cab}${tablaLineas(true)}<div class="pp-pie">${bib ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-traer" title="Cambia esta copia por el APU de la biblioteca">Restaurar de la biblioteca</button>' : ''}<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-a-biblioteca">Guardar en la biblioteca</button></div><p class="pa-sub">Los cambios de aquí solo afectan esta propuesta.</p>`
+      : `${cab}<div class="pa-campos"><label>Valor unitario, costo directo${campoN(`${r}.precio`, it.precio, 'p')}</label></div><p class="pa-sub" style="margin:8px 0">Esta actividad tiene el valor escrito a mano. Puedes armar su APU para calcularlo con materiales, personal y equipos.</p><button type="button" class="btn btn-primary btn-sm" data-a="armar">Armar el APU</button>`;
+    refrescar();
+  }
+  // Tabla de insumos, la misma para una propuesta y para la biblioteca. En la
+  // biblioteca el precio viene de la lista y no se edita aquí.
+  function tablaLineas(conPrecio) {
+    const l = lineas(), r = rutaLineas();
+    return `<div data-h="barra"></div><div class="pa-scroll"><table class="pa-tabla pp-apu"><thead><tr><th>Insumo</th><th style="width:42px">Und</th><th class="n" style="width:82px">Precio</th><th class="n" style="width:58px">Cantidad</th><th class="n" style="width:58px" title="Cuántas unidades del APU se hacen en un día">Rend. día</th><th class="n" style="width:82px">Valor</th><th style="width:22px"></th></tr></thead>
+      ${PR.ORDEN.map((t) => { const T = PR.TIPOS[t]; return `<tbody><tr class="gr"><td colspan="5"><i class="t-${t}"></i>${T.t}</td><td class="n" data-v="S${t}"></td><td></td></tr>${l.map((x, k) => { if (x.t !== t) return ''; const pc = PR.esPct(x); return `<tr><td title="${E([x.cod, x.nombre].filter(Boolean).join(' · '))}">${E(x.nombre)}</td><td>${pc ? '%MO' : E(x.unidad)}</td>
+          <td class="n">${conPrecio ? campoN(`${r}.${k}.precio`, x.precio, 'p', 'aria-label="Precio"') : pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio)}</td><td class="n">${campoN(`${r}.${k}.cant`, x.cant, 'c', 'aria-label="Cantidad"')}</td><td class="n">${PR.porDia(t) && !pc ? campoN(`${r}.${k}.rend`, x.rend, 'c', 'aria-label="Rendimiento por día"') : ''}</td><td class="n" data-v="L${k}"></td><td><button type="button" class="pa-x" data-sin-linea="${k}" title="Quitar">×</button></td></tr>`; }).join('')}
+        <tr class="mas"><td colspan="7"><input type="text" class="pp-bus" data-busca="ins|${t}" placeholder="Agregar ${{ mat: 'material', mo: 'personal', eq: 'equipo o herramienta', epp: 'EPP o dotación', tra: 'transporte o viáticos' }[t]}" autocomplete="off" aria-label="Agregar ${T.t}"></td></tr></tbody>`; }).join('')}
+      <tfoot><tr><td colspan="5">Costo directo unitario</td><td class="n" data-v="T"></td><td></td></tr>${P ? '<tr class="fin"><td colspan="5" data-v="conaiu"></td><td class="n" data-v="TF"></td><td></td></tr>' : ''}</tfoot></table></div>`;
+  }
+
+  // Recalcula y escribe solo los números: el cursor nunca se pierde
+  function refrescar() {
+    const v = {}, h = {}, l = lineas();
+    if (l) {
+      const s = PR.apu(l);
+      l.forEach((x, k) => { v[`L${k}`] = PY.plata(PR.linea(x, s.mo)); });
+      PR.ORDEN.forEach((t) => { v[`S${t}`] = s[t] ? PY.plata(s[t]) : ''; });
+      v.T = PY.plata(s.total); h.barra = barra(s);
+    }
+    if (P) {
+      const c = PR.propuesta(P), it = item(), m = Object.fromEntries(PR.ORDEN.map((t) => [t, 0]));
+      c.caps.forEach((q, i) => { v[`c${i}`] = PY.plata(q.sub); q.items.forEach((x, j) => { v[`u${i}.${j}`] = PY.plata(x.u); v[`v${i}.${j}`] = PY.plata(x.v); const y = P.caps[i].items[j]; if (y.lineas) { const s = PR.apu(y.lineas); PR.ORDEN.forEach((t) => { m[t] += s[t] * PR.n0(y.cant); }); } }); });
+      const pct = PR.n0(P.a) + PR.n0(P.i) + PR.n0(P.u);
+      Object.assign(v, { dir: PY.plata(c.directo), tot: PY.plata(c.total), xa: PY.plata(c.a), xi: PY.plata(c.i), xu: PY.plata(c.u), aiu: PY.plata(c.a + c.i + c.u), aiut: `AIU (${PR.ver(pct, 2)} %)`, iva: PY.plata(c.iva), n: String(P.caps.reduce((s, q) => s + q.items.length, 0)) });
+      h.mezcla = barra(m) && `<p class="pa-sub">En qué se va el costo directo</p>${barra(m)}`;
+      if (it) { const u = PR.unitario(it); v.T = PY.plata(u); v.nom = it.nombre || 'Sin descripción'; v.uni = it.unidad || 'unidad'; v.conaiu = `Con AIU (${PR.ver(pct, 2)} %)`; v.TF = PY.plata(u * (1 + pct / 100)); }
+    }
+    raiz().querySelectorAll('[data-v]').forEach((e) => { const x = v[e.dataset.v] || ''; if (e.textContent !== x) e.textContent = x; });
+    raiz().querySelectorAll('[data-h]').forEach((e) => { const x = h[e.dataset.h] || ''; if (e._h !== x) { e.innerHTML = x; e._h = x; } });
+  }
+
+  function pintarDatos() {
+    const c = P.cliente, k = (n, t, x = 140) => `<label>${t}<input type="text" data-k="P.cliente.${n}" value="${E(c[n])}" maxlength="${x}"${n === 'nombre' ? ' list="pp-clientes"' : ''}></label>`;
+    C(`<div class="admin-card"><div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label></div></div>
+      <div class="admin-card"><h2>Cliente</h2><div class="pa-campos">${k('nombre', 'Cliente o empresa')}${k('nit', 'NIT o cédula', 40)}${k('contacto', 'Atención a')}${k('telefono', 'Teléfono', 40)}${k('correo', 'Correo')}${k('municipio', 'Municipio')}${k('direccion', 'Dirección')}</div>${listaClientes()}</div>
+      <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="duplicar">Duplicar propuesta</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="eliminar">Eliminar propuesta</button></div>`);
+  }
+  const cajasTexto = (r, o) => `<div class="pp-textos">${PR.TEXTOS.map(([k, t]) => `<label class="pa-lab">${t}<textarea data-k="${r}.${k}" maxlength="6000" rows="4">${E(o[k])}</textarea></label>`).join('')}</div>`;
+  function pintarTextos() { C(`<div class="admin-card">${cajasTexto('P.textos', P.textos)}<p class="pa-sub" style="margin-top:8px">Cada línea sale como una viñeta. Lo que dejes vacío no aparece en el documento.</p></div>`); }
+
+  // ---- versiones
+  async function pintarVersiones() {
+    const id = P.id;
+    C('<div class="admin-card" id="pp-vers"><p class="py-vacio">Cargando…</p></div>');
+    const l = (await propsRef().doc(id).collection('contenido').get()).docs.filter((d) => d.id !== 'actual').map((d) => d.data()).sort((a, b) => b.version - a.version);
+    if (!P || P.id !== id || !$('pp-vers')) return;
+    P.vers = l;
+    $('pp-vers').innerHTML = `<div class="pa-cab"><h2 style="margin:0">Versión actual: ${E(P.version)}</h2><div class="der"><button type="button" class="btn btn-primary btn-sm" data-a="version">Crear versión nueva</button></div></div>
+      ${l.length ? `<table class="pa-tabla"><thead><tr><th>Versión</th><th>Fecha</th><th>Estado</th><th>Guardada por</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${l.map((v) => `<tr><td>${E(v.version)}</td><td>${PY.fLarga(v.fecha)}</td><td>${PR.ESTADOS[v.estado] || ''}</td><td>${E(v.por)}</td><td class="n">${PY.plata(v.total)}</td><td class="n"><button type="button" class="pc-mini" data-ver-bajar="${E(v.version)}">Descargar</button> <button type="button" class="pc-mini" data-ver-usar="${E(v.version)}">Volver a esta</button></td></tr>`).join('')}</tbody></table>` : '<p class="pa-sub">Al crear una versión nueva, la actual queda guardada aquí tal como está.</p>'}`;
+  }
+  async function archivarVersion() {
+    const c = PR.propuesta(P);
+    await propsRef().doc(P.id).collection('contenido').doc(`v${P.version}`).set({ version: P.version, titulo: P.titulo, numero: P.numero, vigencia: PR.n0(P.vigencia), fecha: P.fecha, estado: P.estado, total: c.total, por: yo.nombre, datos: cuerpoDe(P), creado_en: ahora() });
+  }
+  const deVersion = (v) => ({ ...JSON.parse(v.datos), titulo: v.titulo, numero: v.numero, version: v.version, fecha: v.fecha, vigencia: v.vigencia });
+
+  // ------------------------------------------------------------ biblioteca de APUs
+  const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', lineas: (a.lineas || []).map(completa), sucio: false });
+  const grupos = () => [...new Set(apus.map((a) => a.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  function pintarApus() {
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
+    filasApus(); pintarPanelApu();
+  }
+  function filasApus() {
+    const c = $('pp-filas'); if (!c || tab !== 'apus') return;
+    const ver = apus.filter((a) => (!f.grupo || a.grupo === f.grupo) && PR.coincide(f.apus, a.codigo, a.nombre, a.grupo));
+    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Código</th><th>APU</th><th>Und</th><th class="n">Costo directo</th></tr></thead><tbody>${ver.slice(0, 400).map((a) => `<tr data-apu="${E(a.id)}" class="${U && U.id === a.id ? 'sel' : ''}"><td>${E(a.codigo)}</td><td><strong>${E(a.nombre)}</strong>${a.grupo ? `<small>${E(a.grupo)}</small>` : ''}</td><td>${E(a.unidad)}</td><td class="n">${PY.plata(costoApu(a).total)}</td></tr>`).join('')}</tbody></table>${ver.length > 400 ? `<p class="pa-sub">Se muestran 400 de ${ver.length}. Busca para ver los demás.</p>` : ''}`
+      : `<p class="py-vacio">${apus.length ? 'Ningún APU coincide.' : 'La biblioteca está vacía. Crea un APU o cárgalos con la plantilla de Excel, en Materiales y personal.'}</p>`;
+  }
+  function pintarPanelApu() {
+    const c = $('pp-panel'); if (!c) return;
+    if (!U) { c.innerHTML = '<div class="pp-vacio"><strong>Desglose del APU</strong><p>Elige un APU de la lista o crea uno nuevo.</p></div>'; return; }
+    const t = (k, n, m, x = '') => `<label${x}>${n}<input type="text" data-k="U.${k}" value="${E(U[k])}" maxlength="${m}"${k === 'grupo' ? ' list="pp-grupos"' : ''}></label>`;
+    c.innerHTML = `<div class="pp-dcab"><div><small>${U.id ? 'APU de la biblioteca' : 'APU nuevo'}</small><strong>${E(U.codigo)}</strong></div><div><small>Costo directo</small><strong data-v="T"></strong></div></div>
+      <div class="pp-ficha">${t('nombre', 'Nombre', 300, ' class="ancho"')}${t('codigo', 'Código', 40)}${t('unidad', 'Unidad', 20)}${t('grupo', 'Grupo', 80)}</div><datalist id="pp-grupos">${grupos().map((g) => `<option value="${E(g)}">`).join('')}</datalist>
+      ${tablaLineas(false)}<div class="pp-pie"><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="apu-guardar">Guardar APU</button>${U.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="apu-eliminar">Eliminar</button>' : ''}</div>
+      <p class="pa-sub">Los precios vienen de Materiales y personal. Al cambiarlos allá, este APU se actualiza.</p>`;
+    // un cambio llegado de la base repinta el panel sin borrar el «Guardado»
+    refrescar(); if (U.sucio) estado(); else $('pp-guardar').disabled = true;
+  }
+  const fichaApu = (u) => ({ codigo: String(u.codigo || '').trim() || PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: String(u.nombre || '').trim(), unidad: String(u.unidad || '').trim() || 'und', grupo: String(u.grupo || '').trim(), nota: u.nota || '', lineas: u.lineas.map((l) => ({ t: l.t, id: l.id, cant: PR.n0(l.cant), rend: PR.n0(l.rend) })), modificado_en: ahora(), modificado_por: yo.nombre });
+  async function guardarApu() {
+    const d = fichaApu(U);
+    if (!d.nombre) { estado('Escribe el nombre del APU.', true); return; }
+    const otro = apus.find((a) => a.id !== U.id && PR.norma(a.codigo) === PR.norma(d.codigo));
+    if (otro) { estado(`El código ${d.codigo} ya es de «${otro.nombre}».`, true); return; }
+    const ref = U.id ? apusRef().doc(U.id) : apusRef().doc();
+    U.sucio = false;
+    try { await ref.set(d); if (U) { U.id = ref.id; U.codigo = d.codigo; } pintarApus(); estado('Guardado'); } catch (e) { if (U) U.sucio = true; estado(error(e), true); }
+  }
+  // APU de la biblioteca -> actividad de una propuesta
+  const aItem = (a, cant) => ({ id: uid(), apu: a.id, cod: a.codigo, nombre: a.nombre, unidad: a.unidad, cant, lineas: (a.lineas || []).map(completa) });
+
+  // ------------------------------------------------------------ materiales y personal
+  function pintarIns() {
+    const T = PR.TIPOS[tipo], L = ins[tipo], ver = L.filter((x) => PR.coincide(f.ins, x.cod, x.nombre, x.prov)).sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'es', { numeric: true }));
+    const nUso = {}; apus.forEach((a) => new Set((a.lineas || []).map((l) => l.id)).forEach((id) => { nUso[id] = (nUso[id] || 0) + 1; }));
+    C(`<div class="admin-card" id="pp-ins"><div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="Buscar código, descripción o proveedor" value="${E(f.ins)}"></div>
+      ${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins"><thead><tr><th style="width:92px">Código</th><th>Descripción</th><th style="width:74px">Unidad</th><th class="n" style="width:124px">${T.precio}</th><th style="width:180px">Proveedor</th><th style="width:140px">Fecha del precio</th><th class="n">Cambio</th><th class="n" title="APUs de la biblioteca que lo usan">APUs</th><th></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => {
+        const d = x.ant > 0 && x.precio !== x.ant ? (x.precio / x.ant - 1) * 100 : 0, k = (n, v, m) => `<input type="text" data-i="${E(x.id)}|${n}" value="${E(v)}" maxlength="${m}" aria-label="${n}">`;
+        return `<tr><td>${k('cod', x.cod, 40)}</td><td>${k('nombre', x.nombre, 300)}</td><td>${k('unidad', x.unidad, 20)}</td><td><input type="text" inputmode="decimal" class="pp-n" data-i="${E(x.id)}|precio" value="${PR.ver(x.precio, 2)}" aria-label="Precio"></td><td>${k('prov', x.prov, 120)}</td><td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>
+          <td class="n" ${x.ant > 0 ? `title="Antes: ${PY.plata(x.ant)}"` : ''}>${d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`;
+      }).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
+        : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}</div>`);
+  }
+  async function guardarCelda(el) {
+    const [id, k] = el.dataset.i.split('|'), t = tipo, x = de[id];
+    let v = k === 'precio' ? PR.numero(el.value) : el.value.trim();
+    if (!x || (k === 'precio' && (v == null || v < 0)) || (!v && (k === 'nombre' || k === 'cod'))) { if (x) el.value = k === 'precio' ? PR.ver(x.precio, 2) : x[k]; return; }
+    if (k === 'precio') el.value = PR.ver(v, 2);
+    if (v === x[k]) return;
+    if (k === 'cod' && ins[t].some((q) => q.id !== id && PR.norma(q.cod) === PR.norma(v))) { estado(`El código ${v} ya existe en la lista.`, true); el.value = x.cod; return; }
+    estado('Guardando...');
+    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : { ...q, [k]: v, ...(k === 'precio' ? { ant: q.precio, fecha: PY.hoy() } : {}) }))); if (k === 'precio') { const g = el.closest('tr') && el.closest('tr').querySelector('[type=date]'); if (g) g.value = PY.hoy(); } estado('Guardado'); } catch (e) { el.value = k === 'precio' ? PR.ver(x.precio, 2) : x[k]; estado(error(e), true); }
+  }
+  async function insumoNuevo(t, nombre = '') {
+    const T = PR.TIPOS[t], r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campo('unidad', 'Unidad', T.und, 'maxlength="20"')}${campo('precio', T.precio, '', 'inputmode="decimal" required')}${campo('cod', 'Código', PR.siguiente(T.pre, ins[t].map((x) => x.cod)), 'maxlength="40"')}${campo('prov', 'Proveedor', '', 'maxlength="120"')}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en la tarifa (por ejemplo, 5).</p>' : ''}` });
+    if (!r || !r.nombre.trim()) return null;
+    const precio = PR.numero(r.precio);
+    if (precio == null || precio < 0) { alert('El precio no es un número válido.'); return null; }
+    const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad: r.unidad.trim() || T.und, precio, prov: r.prov.trim(), fecha: PY.hoy(), ant: 0 };
+    await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });
+    if (!de[x.id]) { ins[t].push(x); de[x.id] = { ...x, t }; }
+    return x;
+  }
+
+  // ---- Excel de precios
+  async function archivos() { if (typeof PYInforme === 'undefined') await PY.libreria('assets/js/proyectos-informes.js'); await PY.libreria('assets/js/propuestas-archivos.js'); return PPArchivos; }
+  async function cargarExcel(arch) {
+    estado('Leyendo el Excel...');
+    let plan;
+    try { plan = await (await archivos()).leer(arch, ins, apus); } catch (e) { estado(error(e), true); return; }
+    estado();
+    const cam = PR.ORDEN.flatMap((t) => plan.ins[t].map((o) => ({ ...o, t }))), nv = cam.filter((o) => o.nuevo), pr = cam.filter((o) => !o.nuevo && o.x.precio !== o.antes.precio), ot = cam.filter((o) => !o.nuevo && o.x.precio === o.antes.precio), an = plan.apus.filter((a) => !a.id), ac = plan.apus.filter((a) => a.id);
+    const n = cam.length + plan.apus.length, tabla = (t, cab, l, fila) => (l.length ? `<h3>${t} (${l.length})</h3><div class="pa-scroll"><table class="pa-tabla"><thead><tr>${cab}</tr></thead><tbody>${l.slice(0, 200).map(fila).join('')}</tbody></table></div>${l.length > 200 ? `<p class="pa-sub">Y ${l.length - 200} más.</p>` : ''}` : '');
+    const r = await dialogo({ titulo: 'Revisa antes de guardar', sub: E(arch.name), ancho: 820, ok: n ? 'Guardar cambios' : '', cuerpo: `<div class="pp-res"><span><b>${nv.length}</b> insumos nuevos</span><span><b>${pr.length}</b> cambian de precio</span><span><b>${plan.iguales}</b> quedan igual</span><span><b>${plan.apus.length}</b> APUs por cargar</span>${plan.errores.length ? `<span class="mal"><b>${plan.errores.length}</b> avisos</span>` : ''}</div>
+      ${plan.notas.map((x) => `<p class="pa-sub">${E(x)}</p>`).join('')}${plan.errores.length ? `<h3>Filas que no se cargan</h3><ul class="pp-err">${plan.errores.slice(0, 100).map((x) => `<li>${E(x)}</li>`).join('')}</ul>` : ''}
+      ${tabla('Cambian de precio', '<th>Insumo</th><th class="n">Antes</th><th class="n">Ahora</th><th class="n">Cambio</th>', pr, (o) => { const d = o.antes.precio ? (o.x.precio / o.antes.precio - 1) * 100 : 0; return `<tr><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td class="n">${PY.plata(o.antes.precio)}</td><td class="n"><strong>${PY.plata(o.x.precio)}</strong></td><td class="n">${d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''}</td></tr>`; })}
+      ${tabla('Nuevos', '<th>Lista</th><th>Insumo</th><th>Und</th><th class="n">Precio</th>', nv, (o) => `<tr><td>${PR.TIPOS[o.t].corto}</td><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td>${E(o.x.unidad)}</td><td class="n">${PR.esPct({ ...o.x, t: o.t }) ? `${PR.ver(o.x.precio)} %` : PY.plata(o.x.precio)}</td></tr>`)}
+      ${tabla('Cambian otros datos', '<th>Insumo</th><th>Und</th><th>Proveedor</th>', ot, (o) => `<tr><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td>${E(o.x.unidad)}</td><td>${E(o.x.prov)}</td></tr>`)}
+      ${tabla('APUs', '<th>APU</th><th>Und</th><th class="n">Insumos</th><th></th>', [...an, ...ac], (o) => `<tr><td>${E(o.a.codigo)} · ${E(o.a.nombre)}</td><td>${E(o.a.unidad)}</td><td class="n">${o.a.lineas.length}</td><td>${o.id ? 'Reemplaza el actual' : 'Nuevo'}</td></tr>`)}
+      ${n ? '' : '<p class="pa-sub">El archivo no trae nada distinto a lo que ya está guardado.</p>'}` });
+    if (!r) return;
+    estado('Guardando...');
+    try {
+      for (const t of PR.ORDEN.filter((q) => plan.ins[q].length)) {
+        await cambiarLista(t, (l) => { const m = new Map(l.map((x) => [x.id, x])); plan.ins[t].forEach((o) => m.set(o.x.id, o.x)); return [...m.values()]; });
+        if (!nv.some((o) => o.t === tipo)) { const o = nv[0] || cam[0]; if (o) tipo = o.t; }
+      }
+      for (let i = 0; i < plan.apus.length; i += 400) { const lote = dismelecDb.batch(); plan.apus.slice(i, i + 400).forEach((o) => lote.set(o.id ? apusRef().doc(o.id) : apusRef().doc(), { ...o.a, modificado_en: ahora(), modificado_por: yo.nombre })); await lote.commit(); }
+      if (tab === 'ins') pintarIns();
+      estado(`Listo: ${PY.plural(cam.length, 'insumo')}${plan.apus.length ? ` y ${PY.plural(plan.apus.length, 'APU')}` : ''}.`);
+    } catch (e) { estado(error(e), true); }
+  }
+
+  // ------------------------------------------------------------ ajustes
+  function pintarAjustes() {
+    if (!G) { const a = ajustes(), anio = PY.hoy().slice(0, 4); G = { prefijo: a.prefijo, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, sigue: PR.n0((a.consecutivo || {})[anio]) + 1, sucio: false }; G.sigue0 = G.sigue; }
+    C(`<div class="admin-card"><h2>Valores para las propuestas nuevas</h2><div class="pa-campos pp-chicos"><label>Prefijo del número<input type="text" data-k="G.prefijo" value="${E(G.prefijo)}" maxlength="12"></label><label>Siguiente número de ${PY.hoy().slice(0, 4)}${campoN('G.sigue', G.sigue, 'c')}</label><label>Vigencia (días)${campoN('G.vigencia', G.vigencia, 'c')}</label><label>Administración (%)${campoN('G.a', G.a, 'c')}</label><label>Imprevistos (%)${campoN('G.i', G.i, 'c')}</label><label>Utilidad (%)${campoN('G.u', G.u, 'c')}</label><label>IVA (%)${campoN('G.iva', G.iva, 'c')}</label><label>IVA<select data-k="G.ivaSobre">${opciones(PR.IVA, G.ivaSobre)}</select></label></div></div>
+      <div class="admin-card"><h2>Condiciones</h2>${cajasTexto('G.textos', G.textos)}</div>`);
+  }
+  async function guardarAjustes() {
+    const { sucio: _s, sigue, sigue0, ...d } = G, anio = PY.hoy().slice(0, 4);
+    const prefijo = String(d.prefijo || '').trim() || PR.AJUSTES.prefijo;
+    G.sucio = false;
+    try { await com().doc('config').set({ ...d, prefijo, ...(PR.n0(sigue) !== sigue0 ? { consecutivo: { [anio]: Math.max(0, Math.round(PR.n0(sigue)) - 1) } } : {}) }, { merge: true }); G.sigue0 = PR.n0(sigue); estado('Guardado'); } catch (e) { G.sucio = true; estado(error(e), true); }
+  }
+
+  // ------------------------------------------------------------ buscador con sugerencias
+  let sug = null; // {el, op: [{x, t}], i}
+  function cerrarSug() { if (sug) { sug.caja.remove(); sug.el.removeAttribute('aria-expanded'); sug = null; } }
+  function sugerir(el) {
+    cerrarSug();
+    const [que, k] = el.dataset.busca.split('|'), q = el.value.trim();
+    const l = que === 'apu' ? apus.map((a) => ({ x: a, cod: a.codigo, t: a.nombre, g: a.grupo || '', u: a.unidad, v: null })) : ins[k].map((x) => ({ x, cod: x.cod, t: x.nombre, g: x.prov || '', u: x.unidad, v: x.precio }));
+    const n = PR.norma(q), op = l.filter((o) => PR.coincide(q, o.cod, o.t, o.g)).sort((a, b) => (PR.norma(b.t).startsWith(n) - PR.norma(a.t).startsWith(n)) || a.t.localeCompare(b.t, 'es')).slice(0, 40);
+    if (q) op.push({ nuevo: q });
+    const caja = document.createElement('div');
+    caja.className = 'pp-sug'; caja.setAttribute('role', 'listbox');
+    caja.innerHTML = op.length ? op.map((o, i) => `<button type="button" role="option" tabindex="-1" data-op="${i}">${o.nuevo ? `<span>${que === 'apu' ? 'Crear la actividad' : 'Agregar a la lista'} «${E(o.nuevo)}»</span>` : `<span>${E(o.t)}<small>${E([o.cod, o.g].filter(Boolean).join(' · '))}</small></span><b>${que === 'apu' ? PY.plata(costoApu(o.x).total) : /%/.test(o.u) ? `${PR.ver(o.v)} %` : PY.plata(o.v)}<small>${E(o.u)}</small></b>`}</button>`).join('') : `<p>${que === 'apu' ? 'La biblioteca está vacía. Escribe el nombre de la actividad.' : 'La lista está vacía. Escribe el nombre para agregarlo.'}</p>`;
+    document.body.append(caja);
+    sug = { el, op, caja, i: -1, que, k };
+    ubicar();
+    el.setAttribute('aria-expanded', 'true');
+    caja.addEventListener('mousedown', (ev) => { ev.preventDefault(); const b = ev.target.closest('[data-op]'); if (b) tomar(+b.dataset.op).catch((e) => estado(error(e), true)); });
+    marcar(q && op.length ? 0 : -1);
+  }
+  function ubicar() {
+    const { el, caja } = sug, r = el.getBoundingClientRect(), bajo = innerHeight - r.bottom - 10, alto = Math.min(300, Math.max(bajo, r.top - 10));
+    caja.style.cssText = `left:${Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 340) - 8))}px;width:${Math.max(r.width, 340)}px;max-height:${alto}px;${bajo >= Math.min(220, caja.scrollHeight) || bajo > r.top ? `top:${r.bottom + 3}px` : `bottom:${innerHeight - r.top + 3}px`}`;
+  }
+  function marcar(i) { sug.i = i; [...sug.caja.querySelectorAll('[data-op]')].forEach((b, k) => { b.classList.toggle('act', k === i); if (k === i) b.scrollIntoView({ block: 'nearest' }); }); }
+  async function tomar(i) {
+    const { op, que, k } = sug, o = op[i];
+    cerrarSug();
+    if (!o) return;
+    if (que === 'apu') {
+      const c = P.caps[+k];
+      c.items.push(o.nuevo ? { id: uid(), apu: '', cod: '', nombre: o.nuevo, unidad: 'und', cant: 1, precio: 0 } : aItem(o.x, 1));
+      ensuciar(); sel = `${k}.${c.items.length - 1}`; pintarArbol(); pintarPanel();
+      foco(`P.caps.${k}.items.${c.items.length - 1}.cant`);
+      return;
+    }
+    const l = lineas(), x = o.nuevo ? await insumoNuevo(k, o.nuevo) : o.x;
+    if (!x || lineas() !== l) return;
+    if (l.some((q) => q.id === x.id && !PR.esPct(q)) && !confirm(`«${x.nombre}» ya está en este APU. ¿Agregarlo otra vez?`)) return;
+    l.push({ ...completa({ t: k, id: x.id, cant: 1, rend: 1 }), nombre: x.nombre, unidad: x.unidad, precio: x.precio, cod: x.cod });
+    ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); refrescar(); estado();
+    foco(`${rutaLineas()}.${l.length - 1}.cant`);
+  }
+  function foco(k) { const e = raiz().querySelector(`[data-k="${k}"]`); if (e) { e.focus(); if (e.select) e.select(); } }
+
+  // ------------------------------------------------------------ acciones
+  async function bajarPropuesta(p) {
+    const avisos = PR.revisar(p), d = p.descarga || {};
+    const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`;
+    const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'pdf', 'PDF con portada y membrete', d.tipo !== 'excel')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
+      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Todas las actividades', d.detalle !== 'caps')}${radio('detalle', 'caps', 'Solo el valor de cada capítulo', d.detalle === 'caps')}
+      <h3>Costos</h3><label><input type="checkbox" name="apus"${d.apus ? ' checked' : ''}> Incluir los APUs (materiales, personal, equipos y precios)</label><p class="pa-sub">Sin esta opción, el cliente no ve cómo se compone cada valor unitario.</p></div>
+      ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}` });
+    if (!r) return;
+    const op = { tipo: r.tipo, detalle: r.detalle, apus: !!r.apus };
+    if (P && p === P && JSON.stringify(op) !== JSON.stringify(P.descarga)) { P.descarga = op; ensuciar(); }
+    estado('Generando el archivo...');
+    try { await (await archivos())[r.tipo]({ ...p, descarga: op }); estado(); } catch (e) { estado(error(e), true); }
+  }
+  async function actualizarPrecios() {
+    const cambios = new Map(), nuevo = JSON.parse(JSON.stringify(P.caps));
+    nuevo.forEach((c) => c.items.forEach((it) => (it.lineas || []).forEach((l) => { const x = de[l.id]; if (x && x.precio !== PR.n0(l.precio)) { cambios.set(`${l.id}|${l.precio}`, { x, antes: PR.n0(l.precio) }); l.precio = x.precio; } })));
+    if (!cambios.size) { estado('Los precios ya están al día.'); return; }
+    const a = PR.propuesta(P).total, b = PR.propuesta({ ...P, caps: nuevo }).total;
+    const r = await dialogo({ titulo: 'Actualizar precios', ancho: 680, ok: 'Actualizar', sub: `El valor total pasa de ${PY.plata(a)} a <strong>${PY.plata(b)}</strong>.`, cuerpo: `<table class="pa-tabla"><thead><tr><th>Insumo</th><th class="n">En la propuesta</th><th class="n">En la lista</th></tr></thead><tbody>${[...cambios.values()].map((c) => `<tr><td>${E(c.x.nombre)}</td><td class="n">${PY.plata(c.antes)}</td><td class="n"><strong>${PY.plata(c.x.precio)}</strong></td></tr>`).join('')}</tbody></table>` });
+    if (!r) return;
+    P.caps = nuevo; cerrados = new Set(); ensuciar(); pintar();
+  }
+  async function crearProyecto() {
+    if (P.sucio && !(await guardar())) return;
+    const c = PR.propuesta(P), cl = P.cliente, aiu = c.a + c.i + c.u;
+    const rubros = [...P.caps.map((q, i) => ({ nombre: q.nombre || `Capítulo ${i + 1}`, valor: c.caps[i].sub, ejecutado: 0 })), ...(aiu ? [{ nombre: 'Administración, imprevistos y utilidad', valor: aiu, ejecutado: 0 }] : []), ...(c.iva ? [{ nombre: 'IVA', valor: c.iva, ejecutado: 0 }] : [])];
+    const datos = Object.fromEntries(Object.entries({ cliente: cl.nombre, municipio: cl.municipio, direccion: cl.direccion, contrato: `Propuesta ${P.numero}`, alcance: P.textos.alcance }).filter(([, v]) => v));
+    const p = P, id = await PA.crearDesde({ nombre: P.titulo, datos, rubros });
+    if (!id) return;
+    p.proyecto = id; p.sucio = true; await guardar();
+    if (P === p) nota();
+    adminIrAModulo('proyectos-gestion');
+  }
+  const ACC = {
+    nueva, guardar, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
+    'ver-proyecto': () => PA.irA(P.proyecto),
+    volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
+    descargar: () => bajarPropuesta(P),
+    cap: () => { P.caps.push({ nombre: '', items: [] }); ensuciar(); pintarArbol(); foco(`P.caps.${P.caps.length - 1}.nombre`); },
+    armar: () => { const it = item(); it.lineas = []; it.manual = it.precio; delete it.precio; ensuciar(); pintarPanel(); },
+    'apu-traer': () => { const it = item(), a = apus.find((q) => q.id === it.apu); if (!a || !confirm('Se reemplazan los insumos, rendimientos y precios de esta actividad por los de la biblioteca. ¿Continuar?')) return; it.lineas = a.lineas.map(completa); ensuciar(); pintarPanel(); },
+    'apu-a-biblioteca': async () => {
+      const it = item(), a = apus.find((q) => q.id === it.apu);
+      const r = await dialogo({ titulo: 'Guardar en la biblioteca', sub: 'Los precios de la biblioteca son los de Materiales y personal.', ok: 'Guardar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', 'Nombre', it.nombre, 'required maxlength="300"')}${campo('grupo', 'Grupo', a ? a.grupo : '', 'maxlength="80"')}${a ? `<div class="pp-op"><label><input type="radio" name="como" value="nuevo" checked> Guardar como APU nuevo</label><label><input type="radio" name="como" value="mismo"> Reemplazar ${E(a.codigo)}</label></div>` : ''}</div>` });
+      if (!r) return;
+      const mismo = a && r.como === 'mismo', ref = mismo ? apusRef().doc(a.id) : apusRef().doc(), d = fichaApu({ codigo: mismo ? a.codigo : '', nombre: r.nombre, unidad: it.unidad, grupo: r.grupo, nota: a ? a.nota : '', lineas: it.lineas.filter((l) => de[l.id]) });
+      await ref.set(d); it.apu = ref.id; it.cod = d.codigo; ensuciar(); pintarPanel(); estado(`Guardado como ${d.codigo}.`);
+    },
+    version: async () => {
+      if (!confirm(`La versión ${P.version} queda guardada como está y sigues trabajando en la ${P.version + 1}. ¿Crear la versión nueva?`)) return;
+      if (!(await guardar())) return;
+      await archivarVersion();
+      P.version += 1; P.estado = 'borrador'; P.fecha = PY.hoy(); P.sucio = true;
+      await guardar(); pintar(); estado(`Versión ${P.version} lista para editar.`);
+    },
+    duplicar: async () => { if (!salir()) return; P.sucio = false; await copiar(P); },
+    eliminar: async () => {
+      if (!confirm(`¿Eliminar la propuesta ${P.numero} y sus versiones? No se puede deshacer.`)) return;
+      const ref = propsRef().doc(P.id), lote = dismelecDb.batch();
+      (await ref.collection('contenido').get()).docs.forEach((d) => lote.delete(d.ref));
+      lote.delete(ref); await lote.commit(); P = null; tab = 'props'; pintar();
+    },
+    'apu-nuevo': () => { if (!salir()) return; U = { id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: '', unidad: 'und', grupo: f.grupo, nota: '', lineas: [], sucio: false }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
+    'apu-guardar': guardarApu,
+    'apu-duplicar': () => { if (!salir()) return; U = { ...U, id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: `${U.nombre} (copia)`, lineas: U.lineas.map((l) => ({ ...l })), sucio: true }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
+    'apu-eliminar': async () => { if (!confirm(`¿Eliminar ${U.codigo} de la biblioteca? Las propuestas que ya lo usan conservan su copia.`)) return; const id = U.id; U = null; await apusRef().doc(id).delete(); apus = apus.filter((a) => a.id !== id); pintarApus(); },
+    plantilla: async () => { estado('Generando la plantilla...'); try { await (await archivos()).plantilla(ins, apus); estado(); } catch (e) { estado(error(e), true); } },
+    'ins-nuevo': async () => { if (await insumoNuevo(tipo)) { pintarIns(); estado('Guardado'); } },
+    mas: () => { tope += 300; pintarIns(); },
+    'ajustes-guardar': guardarAjustes,
+  };
+  async function copiar(p) { const { id: _i, numero: _n, ...d } = JSON.parse(JSON.stringify({ ...p, vers: undefined })); await crear({ ...d, titulo: `${p.titulo} (copia)` }); }
+  function mover(k) {
+    const p = k.split('|'), n = +p.pop(), [que, i, j] = [p[0], +p[1], +p[2]], caps = P.caps, it = item();
+    if (que === 'cap') { if (!caps[i + n]) return; [caps[i], caps[i + n]] = [caps[i + n], caps[i]]; } else { // al llegar al borde pasa al capítulo vecino
+      const l = caps[i].items;
+      if (l[j + n]) [l[j], l[j + n]] = [l[j + n], l[j]]; else if (caps[i + n]) { const [x] = l.splice(j, 1); cerrados.delete(caps[i + n]); if (n < 0) caps[i + n].items.push(x); else caps[i + n].items.unshift(x); } else return;
+    }
+    sel = ''; caps.forEach((c, a) => c.items.forEach((x, b) => { if (x === it) sel = `${a}.${b}`; }));
+    ensuciar(); pintarArbol(); pintarPanel();
+  }
+  function quitar(k) {
+    const [que, i, j] = k.split('|'), c = P.caps[+i], it = item();
+    if (que === 'cap') { if (c.items.length && !confirm(`¿Quitar el capítulo «${c.nombre}» con ${PY.plural(c.items.length, 'actividad').replace('actividads', 'actividades')}?`)) return; P.caps.splice(+i, 1); } else { if (c.items[+j].lineas && c.items[+j].lineas.length && !confirm(`¿Quitar «${c.items[+j].nombre}»?`)) return; c.items.splice(+j, 1); }
+    sel = ''; P.caps.forEach((q, a) => q.items.forEach((x, b) => { if (x === it) sel = `${a}.${b}`; }));
+    ensuciar(); pintarArbol(); pintarPanel();
+  }
+
+  function poner(ruta, v) { const k = ruta.split('.'), u = k.pop(); let o = { P, U, G }; for (const q of k) { o = o && o[q]; } if (o) o[u] = v; }
+  function escribir(el) {
+    const k = el.dataset.k;
+    poner(k, el.dataset.n ? (PR.numero(el.value, el.dataset.n === 'c') == null ? 0 : Math.max(0, PR.numero(el.value, el.dataset.n === 'c'))) : el.value);
+    ensuciar();
+    if (k === 'P.estado') nota();
+    if (k === 'P.titulo' || k === 'P.numero') $('pp-titulo').textContent = `${P.numero} · ${P.titulo}`;
+    if (P || U) refrescar();
+  }
+  function enganchar() {
+    const m = raiz();
+    const mal = (e) => { console.error(e); estado(error(e), true); };
+    m.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('button'), tr = ev.target.closest('tr'), x = b ? b.dataset : {};
+      try {
+        if (b) {
+          if (x.a) { if (b.disabled) return; b.disabled = true; try { await ACC[x.a](b); } finally { b.disabled = false; if (b.id === 'pp-guardar') estado($('pp-estado') && $('pp-estado').textContent, $('pp-estado') && $('pp-estado').classList.contains('err')); } return; }
+          if (x.tab) { if (x.tab === tab || !salir()) return; U = G = null; tab = x.tab; tope = 150; pintar(); return; }
+          if (x.ptab) { ptab = x.ptab; pintar(); return; }
+          if (x.estado) { f.estado = f.estado === x.estado ? '' : x.estado; pintarLista(); return; }
+          if (x.duplicar) { b.disabled = true; await copiar(await traer(x.duplicar)); return; }
+          if (x.plegar) { const c = P.caps[+x.plegar]; if (!cerrados.delete(c)) cerrados.add(c); pintarArbol(); return; }
+          if (x.mover) { mover(x.mover); return; }
+          if (x.quitar) { quitar(x.quitar); return; }
+          if (x.sinLinea) { lineas().splice(+x.sinLinea, 1); ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); return; }
+          if (x.tipo) { tipo = x.tipo; tope = 150; pintarIns(); return; }
+          if (x.insBorrar) {
+            const q = de[x.insBorrar], u = usos(q.id);
+            if (u.length) { alert(`«${q.nombre}» está en ${PY.plural(u.length, 'APU')} (${u.slice(0, 4).map((a) => a.codigo).join(', ')}${u.length > 4 ? '…' : ''}). Quítalo de ahí primero.`); return; }
+            if (!confirm(`¿Eliminar «${q.nombre}» de la lista?`)) return;
+            await cambiarLista(q.t, (l) => l.filter((y) => y.id !== q.id)); pintarIns(); return;
+          }
+          if (x.verBajar) { await bajarPropuesta(deVersion(P.vers.find((v) => String(v.version) === x.verBajar))); return; }
+          if (x.verUsar) {
+            const v = P.vers.find((q) => String(q.version) === x.verUsar);
+            if (!confirm(`La versión ${P.version} queda guardada y la ${P.version + 1} empieza con el contenido de la ${v.version}. ¿Continuar?`) || !(await guardar())) return;
+            await archivarVersion();
+            Object.assign(P, JSON.parse(v.datos), { titulo: v.titulo, vigencia: v.vigencia, version: P.version + 1, estado: 'borrador', fecha: PY.hoy(), sucio: true });
+            sel = ''; await guardar(); pintar();
+          }
+          return;
+        }
+        if (!tr || ev.target.closest('a')) return;
+        if (tr.dataset.abrir) await abrir(tr.dataset.abrir);
+        else if (tr.dataset.sel) elegir(tr.dataset.sel);
+        else if (tr.dataset.apu) { if (U && U.id === tr.dataset.apu) return; if (!salir()) return; U = abrirApu(apus.find((a) => a.id === tr.dataset.apu)); filasApus(); pintarPanelApu(); estado(); }
+      } catch (e) { mal(e); }
+    });
+    m.addEventListener('input', (ev) => {
+      const el = ev.target, x = el.dataset;
+      if (x.k) escribir(el);
+      else if (x.busca) sugerir(el);
+      else if (x.filtro) { f[x.filtro] = el.value; if (x.filtro === 'props') filasLista(); else if (x.filtro === 'apus') filasApus(); else { tope = 150; pintarIns(); const n = m.querySelector('[data-filtro=ins]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
+    });
+    m.addEventListener('change', (ev) => {
+      const el = ev.target, x = el.dataset;
+      if (x.n) el.value = x.n === 'p' ? PR.ver(PR.numero(el.value) || 0, 2) : PR.verCant(PR.numero(el.value, true) || 0);
+      else if (x.i) guardarCelda(el).catch(mal);
+      else if ('grupo' in x && el.tagName === 'SELECT') { f.grupo = el.value; filasApus(); }
+      else if (x.k === 'P.cliente.nombre') { // cliente conocido: trae sus datos
+        const a = props.find((p) => p.cliente === el.value.trim() && p.contacto), c = P.cliente;
+        if (a && !['nit', 'contacto', 'telefono', 'correo'].some((k) => c[k])) { P.cliente = { ...a.contacto, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) }; pintarDatos(); }
+      } else if (el.id === 'pp-excel' && el.files[0]) { const a = el.files[0]; el.value = ''; cargarExcel(a).catch(mal); }
+    });
+    m.addEventListener('focusin', (ev) => {
+      const el = ev.target, tr = el.closest('tr[data-sel]');
+      if (el.dataset.busca) sugerir(el); else cerrarSug();
+      if (tr && /INPUT|TEXTAREA/.test(el.tagName)) elegir(tr.dataset.sel);
+      if (el.classList.contains('pp-n')) setTimeout(() => { if (document.activeElement === el) el.select(); }, 0);
+    });
+    m.addEventListener('focusout', (ev) => { if (sug && ev.target === sug.el) { ev.target.value = ''; cerrarSug(); } });
+    m.addEventListener('keydown', (ev) => {
+      const el = ev.target;
+      if (!sug && el.dataset.busca && (ev.key === 'Enter' || ev.key === 'ArrowDown')) sugerir(el);
+      if (sug && el === sug.el) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); const n = sug.op.length; if (n) marcar((sug.i + (ev.key === 'ArrowDown' ? 1 : -1) + n) % n); } else if (ev.key === 'Enter') { ev.preventDefault(); if (sug.i >= 0) tomar(sug.i).catch(mal); } else if (ev.key === 'Escape') { ev.preventDefault(); el.value = ''; cerrarSug(); }
+        return;
+      }
+      // Enter y flechas bajan o suben por la misma columna, como en Excel
+      if ((ev.key === 'Enter' || ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && (el.type === 'text' || (el.tagName === 'TEXTAREA' && ev.key === 'Enter')) && el.closest('.pa-tabla') && (el.dataset.k || el.dataset.i)) {
+        const campoDe = (e) => (e.dataset.k || e.dataset.i).split(/[.|]/).pop(), l = [...el.closest('table').querySelectorAll('[data-k],[data-i]')].filter((e) => campoDe(e) === campoDe(el)), q = l[l.indexOf(el) + (ev.key === 'ArrowUp' ? -1 : 1)];
+        ev.preventDefault(); if (q) q.focus(); else if (ev.key === 'Enter') el.blur();
+      }
+    });
+    // Soltar el Excel sobre la pestaña de precios
+    m.addEventListener('dragover', (ev) => { if (tab === 'ins' && !P && [...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); m.classList.add('pp-suelta'); } });
+    m.addEventListener('dragleave', (ev) => { if (!m.contains(ev.relatedTarget)) m.classList.remove('pp-suelta'); });
+    m.addEventListener('drop', (ev) => { m.classList.remove('pp-suelta'); if (tab !== 'ins' || P || !ev.dataTransfer.files[0]) return; ev.preventDefault(); cargarExcel(ev.dataTransfer.files[0]).catch(mal); });
+    addEventListener('scroll', (ev) => { if (sug && !sug.caja.contains(ev.target)) ubicar(); }, true);
+    addEventListener('keydown', (ev) => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && !m.hidden && $('pp-guardar')) { ev.preventDefault(); if (document.activeElement) document.activeElement.blur(); $('pp-guardar').click(); } });
+    addEventListener('beforeunload', (ev) => { if (sucio()) ev.preventDefault(); });
+  }
+
+  return { iniciar, detener, mostrar };
+})();

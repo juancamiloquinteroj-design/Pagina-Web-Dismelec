@@ -76,6 +76,11 @@ service cloud.firestore {
       }
     }
 
+    // Propuestas, presupuestos, APUs y precios: solo el equipo DISMELEC.
+    match /comercial/{resto=**} {
+      allow read, write: if esAdmin();
+    }
+
     // Avisos de mensajes sin leer. Campos del cliente: cu = último mensaje
     // del cliente, ct = extracto, cl = hasta dónde leyó el cliente.
     match /buzon/{pid} {

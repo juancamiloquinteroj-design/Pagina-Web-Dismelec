@@ -379,5 +379,6 @@ const PYInforme = (() => {
     PY.bajar(doc.output('blob'), `${PY.archivo(`Album ${p.nombre}`)}.pdf`);
   }
 
-  return { pdf, excel, album };
+  // base: la misma portada y el mismo membrete para otros módulos (propuestas)
+  return { pdf, excel, album, base: { documento, mayus, imagen, M, ARR, ABA, MARINO, CELESTE, TINTA, TEXTO, GRIS } };
 })();
