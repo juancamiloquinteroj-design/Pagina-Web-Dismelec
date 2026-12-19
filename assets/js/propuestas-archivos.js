@@ -54,7 +54,7 @@ const PPArchivos = (() => {
       ['EPP y dotación', 'Lo mismo: valor mes o valor día de uso.'],
       ['Transporte', 'Valor mes o valor día. Si se paga por viaje, escribe viaje en Unidad y el precio en Valor día. Los viáticos también van aquí.'],
       ['Fecha del precio', 'Si la dejas vacía y el precio cambió, queda la fecha de hoy.'],
-      ['Rendimiento por día', 'Solo en APUs, para personal, equipos, EPP y transporte: cuántas unidades del APU se hacen en un día. En materiales se deja vacío.'],
+      ['Rendimiento por día', 'Solo en APUs, para personal, equipos, EPP y transporte: cuántas unidades del APU se hacen en un día. Es uno por actividad: basta escribirlo en la primera fila que lo use. En materiales se deja vacío.'],
       ['Dedicación %', 'Solo en APUs, para personal: qué parte de su tiempo le dedica la persona a la actividad (100 = todo, 6,25 = un dieciseisavo). Vacío es 100. Valor = valor día x personas x dedicación / rendimiento.'],
       ['Lo que no está en el Excel', 'No se borra. Solo se actualiza o se agrega lo que venga en el archivo.'],
     ]);
@@ -188,13 +188,14 @@ const PPArchivos = (() => {
           if (!ult) grupos.set(k, ult = { codigo: acod.slice(0, 40), nombre: anom.slice(0, 300), unidad: texto(v('auni')).slice(0, 20), grupo: texto(v('grupo')).slice(0, 80), lineas: [], mal: false });
           if (!ult.nombre) ult.nombre = anom;
         }
+        if (ult && PR.numero(v('rend'), true) > 0) ult.rend = PR.numero(v('rend'), true);
         if (!icod && !inom) continue;
         const mal = (m) => { plan.errores.push(`${ha.h.name}, fila ${i}: ${m}`); if (ult) ult.mal = true; };
         if (!ult) { mal('falta el nombre del APU.'); continue; }
         const busca = (t) => (icod && queda[t].find((x) => PR.norma(x.cod) === PR.norma(icod))) || (inom && queda[t].find((x) => PR.norma(x.nombre) === PR.norma(inom)));
         const t = tipoDe(texto(v('tipo')), HOJAS) || PR.ORDEN.find(busca), x = t && t !== 'apu' && busca(t);
         if (!x) { mal(`«${inom || icod}» no está en la lista${PR.TIPOS[t] ? ` de ${PR.TIPOS[t].hoja}` : ' de insumos'}.`); continue; }
-        const cant = PR.numero(v('cant'), true), rend = PR.numero(v('rend'), true);
+        const cant = PR.numero(v('cant'), true), rend = PR.numero(v('rend'), true) || PR.rendimiento(ult.lineas.slice(-1)) || ult.rend;
         // 6,25 o una celda con formato de porcentaje (0,0625)
         const cd = c.ded && f.getCell(c.ded), nd = cd ? PR.numero(valor(cd), true) : null, ded = nd > 0 ? (/%/.test(cd.numFmt || '') && typeof valor(cd) === 'number' ? Math.round(nd * 1e8) / 1e6 : nd) : 100;
         if (!(cant > 0)) { mal(`falta la cantidad de «${x.nombre}».`); continue; }
@@ -290,16 +291,16 @@ const PPArchivos = (() => {
       doc.addPage(); y = ARR; ind.filas[secs.length].pag = doc.getNumberOfPages();
       y = titulo(nombres[secs.length], y);
       anexo.forEach(({ it, n }) => {
-        const s = PR.apu(it.lineas);
+        const s = PR.apu(it.lineas), re = PR.rendimiento(it.lineas), k5 = re === '' ? 5 : 4, fila = (l) => (re === '' ? l : l.filter((_, i) => i !== 4)); // con un solo rendimiento, va en el título
         const body = PR.ORDEN.flatMap((t) => {
           const l = it.lineas.filter((x) => x.t === t);
           if (!l.length) return [];
-          return [[...(t === 'mo' ? [PR.TIPOS.mo.t, 'Dedicación', 'Valor día', 'Personas', 'Rend./día'].map((x, k) => ({ content: x, styles: { ...grupo, halign: k > 1 ? 'right' : 'left' } })) : [{ content: PR.TIPOS[t].t, colSpan: 5, styles: { ...grupo, halign: 'left' } }]), { content: PY.plata(s[t]), styles: { ...grupo, ...der } }],
-            ...l.map((x) => { const pc = PR.esPct(x); return [x.nombre, t === 'mo' ? pctTxt(PR.dedicacion(x)) : pc ? '% M. de obra' : x.unidad, pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio), PR.verCant(x.cant), !PR.porDia(t) || pc ? '' : PR.verCant(x.rend), PY.plata(PR.linea(x, s.mo))]; })];
+          return [[...(t === 'mo' ? fila([PR.TIPOS.mo.t, 'Dedicación', 'Valor día', 'Personas', 'Rend./día']).map((x, k) => ({ content: x, styles: { ...grupo, halign: k > 1 ? 'right' : 'left' } })) : [{ content: PR.TIPOS[t].t, colSpan: k5, styles: { ...grupo, halign: 'left' } }]), { content: PY.plata(s[t]), styles: { ...grupo, ...der } }],
+            ...l.map((x) => { const pc = PR.esPct(x); return fila([x.nombre, t === 'mo' ? pctTxt(PR.dedicacion(x)) : pc ? '% M. de obra' : x.unidad, pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio), PR.verCant(x.cant), !PR.porDia(t) || pc ? '' : PR.verCant(x.rend), PY.plata(PR.linea(x, s.mo))]); })];
         });
-        tabla({ head: [[{ content: `${n}  ${it.nombre}`, colSpan: 5 }, { content: it.unidad, styles: der }], ['Insumo', 'Und', ...['Precio', 'Cant.', 'Rend./día', 'Valor'].map((x) => ({ content: x, styles: der }))]], body,
-          foot: [[{ content: 'Costo directo unitario', colSpan: 5 }, { content: PY.plata(s.total), styles: der }], ...cierreApu(s.total, p).map(([a, , v, f]) => [{ content: a, colSpan: 5, styles: f ? {} : liso }, { content: PY.plata(v), styles: { ...(f ? {} : liso), ...der } }])], pageBreak: 'avoid', showFoot: 'lastPage', footStyles: { fillColor: CELESTE, textColor: TINTA },
-          columnStyles: { 1: { cellWidth: 20 }, 2: { ...der, cellWidth: 25 }, 3: { ...der, cellWidth: 16 }, 4: { ...der, cellWidth: 18 }, 5: { ...der, cellWidth: 27 } } });
+        tabla({ head: [[{ content: `${n}  ${it.nombre}${re === '' ? '' : `\nRendimiento: ${PR.verCant(re)} ${it.unidad} por día`}`, colSpan: k5 }, { content: it.unidad, styles: der }], ['Insumo', 'Und', ...fila(['', '', 'Precio', 'Cant.', 'Rend./día', 'Valor']).slice(2).map((x) => ({ content: x, styles: der }))]], body,
+          foot: [[{ content: 'Costo directo unitario', colSpan: k5 }, { content: PY.plata(s.total), styles: der }], ...cierreApu(s.total, p).map(([a, , v, f]) => [{ content: a, colSpan: k5, styles: f ? {} : liso }, { content: PY.plata(v), styles: { ...(f ? {} : liso), ...der } }])], pageBreak: 'avoid', showFoot: 'lastPage', footStyles: { fillColor: CELESTE, textColor: TINTA },
+          columnStyles: { 1: { cellWidth: 20 }, 2: { ...der, cellWidth: 25 }, 3: { ...der, cellWidth: 16 }, ...(re === '' ? { 4: { ...der, cellWidth: 18 }, 5: { ...der, cellWidth: 27 } } : { 4: { ...der, cellWidth: 27 } }) } });
         y += 6;
       });
     }
@@ -516,17 +517,18 @@ const PPArchivos = (() => {
         if (!fin) return;
         const z = PR.apu(it.lineas), tipos = tiposDe(it), f = fin - 2 - tipos.length - it.lineas.length, fs = {}; // fs: fila del subtotal de cada tipo
         let g = f + 2; tipos.forEach((t) => { fs[t] = g; g += 1 + it.lineas.filter((l) => l.t === t).length; });
-        a.getRow(f).values = [`${i + 1}.${j + 1}  ${it.nombre}`, it.unidad, '', '', '', '']; encabezar(a.getRow(f));
-        a.getRow(f + 1).values = ['Insumo', 'Unidad', 'Precio', 'Cantidad', 'Rendimiento', 'Valor']; a.getRow(f + 1).font = F({ bold: true, color: { argb: GRIS } }); aDerecha(a.getRow(f + 1), [3, 4, 5, 6]);
+        const re = PR.rendimiento(it.lineas), uno = re !== ''; // un solo rendimiento: en el título, y de ahí lo toman las filas
+        a.getRow(f).values = [`${i + 1}.${j + 1}  ${it.nombre}`, it.unidad, '', uno ? 'Rend./día' : '', uno ? re : '', '']; encabezar(a.getRow(f));
+        a.getRow(f + 1).values = ['Insumo', 'Unidad', 'Precio', 'Cantidad', uno ? '' : 'Rendimiento', 'Valor']; a.getRow(f + 1).font = F({ bold: true, color: { argb: GRIS } }); aDerecha(a.getRow(f + 1), [3, 4, 5, 6]);
         tipos.forEach((t) => {
           const l = it.lineas.filter((x) => x.t === t);
           let r = a.getRow(fs[t]);
-          r.values = [PR.TIPOS[t].t, ...(t === 'mo' ? ['Dedicación', 'Valor día', 'Personas', 'Rend./día'] : ['', '', '', '']), { formula: `SUM(F${fs[t] + 1}:F${fs[t] + l.length})`, result: z[t] }]; r.font = F({ bold: true }); pintar(r, SUAVE); r.getCell(6).numFmt = COP; aDerecha(r, [3, 4, 5]);
+          r.values = [PR.TIPOS[t].t, ...(t === 'mo' ? ['Dedicación', 'Valor día', 'Personas', uno ? '' : 'Rend./día'] : ['', '', '', '']), { formula: `SUM(F${fs[t] + 1}:F${fs[t] + l.length})`, result: z[t] }]; r.font = F({ bold: true }); pintar(r, SUAVE); r.getCell(6).numFmt = COP; aDerecha(r, [3, 4, 5]);
           l.forEach((x, w) => {
             const m = fs[t] + 1 + w, pc = PR.esPct(x);
-            const formula = pc ? (fs.mo ? `ROUND(F${fs.mo}*C${m}*D${m}/100,0)` : '0') : !PR.porDia(t) ? `ROUND(C${m}*D${m},0)` : `IF(E${m}=0,0,ROUND(C${m}*D${m}${t === 'mo' ? `*B${m}` : ''}/E${m},0))`;
+            const formula = pc ? (fs.mo ? `ROUND(F${fs.mo}*C${m}*D${m}/100,0)` : '0') : !PR.porDia(t) ? `ROUND(C${m}*D${m},0)` : `IF(${uno ? `E$${f}` : `E${m}`}=0,0,ROUND(C${m}*D${m}${t === 'mo' ? `*B${m}` : ''}/${uno ? `E$${f}` : `E${m}`},0))`;
             r = a.getRow(m);
-            r.values = [x.nombre, t === 'mo' ? PR.dedicacion(x) / 100 : x.unidad, { formula: `Insumos!D${uso.get(clave(x)).f}`, result: PR.n0(x.precio) }, PR.n0(x.cant), !PR.porDia(t) || pc ? '' : PR.n0(x.rend), { formula, result: PR.linea(x, z.mo) }];
+            r.values = [x.nombre, t === 'mo' ? PR.dedicacion(x) / 100 : x.unidad, { formula: `Insumos!D${uso.get(clave(x)).f}`, result: PR.n0(x.precio) }, PR.n0(x.cant), uno || !PR.porDia(t) || pc ? '' : PR.n0(x.rend), { formula, result: PR.linea(x, z.mo) }];
             r.font = F(); if (t === 'mo') { r.getCell(2).numFmt = '0.00%'; r.getCell(2).alignment = { horizontal: 'left' }; } r.getCell(1).alignment = { wrapText: true }; r.getCell(3).numFmt = pc ? 'General' : COP; r.getCell(6).numFmt = COP; borde(r);
           });
         });

@@ -115,7 +115,8 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
   mes o por día. Se editan en la tabla o se cargan
   con la plantilla de Excel; antes de guardar se muestra qué es nuevo y qué
   precios cambian. Lo que no viene en el archivo no se borra.
-- **Biblioteca de APUs**: materiales = precio x cantidad; equipos,
+- **Biblioteca de APUs**: cada actividad tiene un solo rendimiento por día,
+  con la opción de uno distinto por fila. Materiales = precio x cantidad; equipos,
   EPP y transporte = valor día x cantidad / rendimiento por día; personal =
   valor día x personas x dedicación % / rendimiento. Unidad
   `%MO` = porcentaje de la mano de obra (herramienta menor).
@@ -126,3 +127,20 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
 - Cada propuesta guarda su copia de precios y APUs: cambiar la lista no la
   mueve hasta usar "Actualizar precios".
 - Todo se redondea al peso línea por línea, igual en pantalla, PDF y Excel.
+
+## Dimensionamiento solar
+
+Cálculo técnico y proyección de energía, sin costos ni tarifas. El panel edita
+(`admin-solar.js`) y el portal de clientes solo muestra y descarga.
+
+- `solar-core.js`: cálculo puro, sin pantalla. Pruebas:
+  `node tests/solar-core.test.js`.
+- `solar-vista.js`: indicadores, gráficas y tablas, iguales en panel y portal.
+- `solar-archivos.js`: Excel con fórmulas, en tres hojas.
+- `solar-datos.js`: radiación y temperatura mensual de los 1.122 municipios
+  (PVGIS 5.2, base NSRDB 2005-2015; coordenadas DIVIPOLA de datos.gov.co).
+- Los estudios se guardan en `comercial/base/solar`, que el cliente no puede
+  leer. Los escenarios marcados "El cliente lo ve" se copian al campo `solar`
+  del proyecto al guardar.
+- El factor de CO2 por defecto (0,22 t/MWh) se actualiza en la tarjeta
+  Proyección cuando la UPME publique uno nuevo.

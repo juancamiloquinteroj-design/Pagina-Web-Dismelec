@@ -419,5 +419,5 @@ const PY = (() => {
 
   return { esc, num, lim, ms, iso, esIso, hoy, fCorta, fLarga, JORNADAS, ajustar, siguiente, finDesde, dias, diasEtapa, porDefinir, fechaDe, entrega, festivos, pesos, avanceReal, avancePlan,
     estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, PLANTILLA_LEGAL, legal, todas, CLARO, colores, serieReal, curva, barras, gantt, recorrido,
-    activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, borrarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
+    svg, activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, borrarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
 })();

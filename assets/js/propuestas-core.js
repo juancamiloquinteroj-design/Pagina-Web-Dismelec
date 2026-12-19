@@ -71,6 +71,9 @@ const PR = (() => {
   const esPct = (l) => l.t === 'eq' && /^%\s*(mo|m\.o\.?|mano de obra)?$/i.test(String(l.unidad || '').trim());
   // Del personal: qué parte de su tiempo le dedica a la actividad (100 = todo)
   const dedicacion = (l) => (l.t !== 'mo' || l.ded == null || l.ded === '' ? 100 : n0(l.ded));
+  // Rendimiento de la actividad: uno para todas sus filas ('' si alguna va distinta)
+  const conRend = (l) => (l || []).filter((x) => porDia(x.t) && !esPct(x));
+  const rendimiento = (l) => { const r = [...new Set(conRend(l).map((x) => n0(x.rend)))]; return r.length === 1 ? r[0] : ''; };
   function linea(l, mo) {
     const p = n0(l.precio), c = n0(l.cant), r = n0(l.rend);
     if (esPct(l)) return peso(mo * p * c / 100);
@@ -132,5 +135,5 @@ const PR = (() => {
     return `${pre}-${String(m + 1).padStart(3, '0')}`;
   }
 
-  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, dedicacion, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
+  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, dedicacion, conRend, rendimiento, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
 })();

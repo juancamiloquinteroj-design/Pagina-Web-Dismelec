@@ -107,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ADMIN_USER = null;
       PA.detener();
       PP.detener();
+      PS.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
       return;
@@ -130,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     adminIniciarPanel();
     PA.iniciar(ADMIN_USER); // módulo Proyectos (admin-proyectos.js)
     PP.iniciar(ADMIN_USER); // módulo Propuestas y presupuestos (admin-propuestas.js)
+    PS.iniciar(ADMIN_USER); // módulo Dimensionamiento solar (admin-solar.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----
@@ -219,6 +221,7 @@ function adminIrAModulo(nombre) {
   if (barraPublicar) barraPublicar.hidden = nombre !== 'parametrizacion';
   if (nombre === 'proyectos-gestion') PA.mostrar();
   if (nombre === 'propuestas') PP.mostrar();
+  if (nombre === 'solar') PS.mostrar();
 }
 
 // ---------------------------------------------------------------- panel

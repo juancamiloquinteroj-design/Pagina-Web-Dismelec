@@ -240,13 +240,15 @@ document.addEventListener('DOMContentLoaded', () => {
     ['legal', 'Legalización', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['presupuesto', 'Presupuesto', '<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M6 10v.01M18 15v.01"/>', 'presupuesto'],
     ['avances', 'Avance de obra', '<path d="M3 8a2 2 0 012-2h2l2-2.5h6L17 6h2a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="12" cy="13" r="3.8"/>', 'avances'],
+    ['solar', 'Sistema solar', '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'],
     ['documentos', 'Documentos', '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 14h8M8 17.5h5"/>', 'documentos'],
     ['mensajes', 'Mensajes', '<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>', 'mensajes'],
     ['informes', 'Descargar informes', '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'],
   ];
   const ESTADOS = { ejecucion: ['curso', 'En ejecución'], pausa: ['tarde', 'En pausa'], finalizado: ['ok', 'Finalizado'], planeacion: ['', 'En planeación'] };
   const hayLegal = () => PY.legal(actual()).etapas.length > 0;
-  const paginas = () => PAGINAS.filter((x) => (x[0] === 'legal' ? hayLegal() : !x[3] || PY.ve(actual(), x[3])));
+  const solares = () => actual().solar || []; // escenarios publicados en el panel
+  const paginas = () => PAGINAS.filter((x) => (x[0] === 'legal' ? hayLegal() : x[0] === 'solar' ? solares().length : !x[3] || PY.ve(actual(), x[3])));
   const tarjeta = (titulo, cuerpoHtml, o = {}) => `<section class="pc-card ${o.clase || ''}"${o.id ? ` id="${o.id}"` : ''}><header><h2>${titulo}</h2>${o.ley || ''}${o.acc ? `<div class="pc-acc">${o.acc}</div>` : ''}</header>${cuerpoHtml}</section>`;
   const png = (c, t) => `<button type="button" class="pc-mini" data-png="${c}">${BAJAR}${t || 'Imagen'}</button>`;
   const ir = (p, t) => `<button type="button" class="pc-mini" data-ir="${p}">${t}</button>`;
@@ -276,6 +278,13 @@ document.addEventListener('DOMContentLoaded', () => {
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
       ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
     avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
+    solar: () => `<div class="so-pc">${solares().length > 1 ? `<div class="pc-seg">${solares().map((x) => `<button type="button" data-solar="${PY.esc(x.id)}" aria-pressed="${x.id === solarDe().id}">${PY.esc(x.nombre)}</button>`).join('')}</div>` : ''}<p>${PY.esc(solarDe().nombre)}, versión ${PY.esc(solarDe().version)}, publicado el ${PY.fLarga(solarDe().fecha)}</p><button type="button" class="pc-mini" data-solar-excel>Descargar Excel</button></div>
+      <div class="pc-kpis so-kpis" data-so="kpis"></div>
+      ${tarjeta('Consumo y generación por mes', '<div data-so="mensual"></div><details><summary>Ver la tabla mes a mes</summary><div class="pa-scroll" data-so="tablaMeses"></div></details>', { ley: SOLV.LEY.mes })}
+      ${tarjeta('Sistema propuesto', '<div data-so="sistema"></div>')}
+      ${tarjeta('Día promedio', '<div data-so="diaria"></div>', { clase: 'pc-6', ley: SOLV.LEY.dia })}
+      ${tarjeta('Generación año a año', '<div data-so="anual"></div>', { clase: 'pc-6' })}
+      ${tarjeta('Balance de energía', '<div data-so="balance"></div><details><summary>Ver la tabla año a año</summary><div class="pa-scroll" data-so="tablaAnios"></div></details><p class="so-gris" style="font-size:12px;margin:6px 0 0">Valores estimados con la radiación promedio de varios años. La producción real cambia con el clima, las sombras y el mantenimiento.</p>')}`,
     documentos: () => tarjeta('Documentos del proyecto', '<div id="pc-docs"></div>'),
     mensajes: () => tarjeta('Mensajes con DISMELEC', '<div class="py-chat" id="pc-chat"></div><form class="py-escribir" id="pc-form"><textarea id="pc-texto" maxlength="2000" placeholder="Escribe tu mensaje" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pc-msj-error"></p>', { clase: 'pc-chat-card' }),
     informes: (v) => tarjeta('Descargar informes y gráficas', `<ul class="pc-docs">${[
@@ -289,8 +298,26 @@ document.addEventListener('DOMContentLoaded', () => {
     ].filter(Boolean).map(([t, s, f, a]) => `<li><div><strong>${t}</strong><small>${s}</small></div><button type="button" class="pc-mini" ${a}>${BAJAR}${f}</button></li>`).join('')}</ul>`),
   };
 
+  // ---- dimensionamiento solar: se calcula aquí con los datos publicados
+  let solarId = '', solarFirma = '', solarR = null;
+  const solarDe = () => solares().find((x) => x.id === solarId) || solares()[0];
+  function pintarSolar() {
+    if (pagina !== 'solar') return;
+    solarR = SOL.calcular(JSON.parse(solarDe().datos));
+    SOLV.pintar(cuerpo, solarR);
+  }
+  cuerpo.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-solar],[data-solar-excel]');
+    if (!b) return;
+    if (b.dataset.solar) { solarId = b.dataset.solar; pintar(true); return; }
+    b.disabled = true;
+    try { await PY.libreria('assets/js/solar-archivos.js'); const x = solarDe(); await SOLX.excel(solarR, { titulo: actual().nombre, cliente: (actual().datos || {}).cliente || '', escenario: x.nombre, version: x.version }); } catch (e) { alert(e.message || 'No se pudo generar el Excel.'); }
+    b.disabled = false;
+  });
+
   function pintar(nuevo) {
-    const p = actual();
+    const p = actual(), fs = JSON.stringify(p.solar || []);
+    if (fs !== solarFirma) { solarFirma = fs; nuevo = true; }
     if (!nuevo && JSON.stringify(p.mostrar || {}) !== firmaMostrar) { d = {}; escuchar(); nuevo = true; }
     if (!paginas().some((x) => x[0] === pagina)) { pagina = 'resumen'; nuevo = true; }
     if (hayLegal() !== !!document.querySelector('#pc-menu [data-ir=legal]')) nuevo = true;
@@ -309,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const animados = [...cuerpo.querySelectorAll('.anim')];
     setTimeout(() => animados.forEach((x) => x.classList.remove('anim')), 3500);
   }
-  function pintarDatos() { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarAvances(); pintarDocs(); pintarFicha(); }
+  function pintarDatos() { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarAvances(); pintarDocs(); pintarFicha(); pintarSolar(); }
 
   function pintarMenu() {
     const varios = proyectos.length > 1;
@@ -594,7 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   escalar();
   let reloj = null;
-  const redibujar = () => { if (yo && !pid && proyectos.length > 1) pintarInicio(); else if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
+  const redibujar = () => { if (yo && !pid && proyectos.length > 1) pintarInicio(); else if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarSolar(); } };
   addEventListener('resize', () => { escalar(); clearTimeout(reloj); reloj = setTimeout(redibujar, 150); });
   document.querySelectorAll('#portal-dashboard [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setTimeout(redibujar, 0)));
 });

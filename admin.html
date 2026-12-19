@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="assets/css/auth.css">
 <link rel="stylesheet" href="assets/css/proyectos.css">
 <link rel="stylesheet" href="assets/css/propuestas.css">
+<link rel="stylesheet" href="assets/css/solar.css">
 <script src="assets/js/theme.js"></script>
 </head>
 <body data-page="admin">
@@ -113,6 +114,11 @@
           Propuestas y presupuestos
         </button>
 
+        <button type="button" class="admin-sidebar-link" data-module="solar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="2.5"/><path d="M3 11h14l3 10H6z"/><path d="M4.5 16h14M9.5 11l2 10M13.5 11l2 10"/></svg>
+          Dimensionamiento solar
+        </button>
+
         <div class="admin-sidebar-title" style="margin-top:16px">Gestión <span class="admin-sidebar-soon">próximamente</span></div>
         <button type="button" class="admin-sidebar-link" data-module="clientes">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
@@ -166,6 +172,11 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></svg>
               <strong>Propuestas y presupuestos</strong>
               <span>Cotizar, APUs, y precios de materiales y personal</span>
+            </button>
+            <button type="button" class="admin-quicklink" data-ir="solar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="2.5"/><path d="M3 11h14l3 10H6z"/><path d="M4.5 16h14M9.5 11l2 10M13.5 11l2 10"/></svg>
+              <strong>Dimensionamiento solar</strong>
+              <span>Paneles, inversores y energía a partir de los recibos</span>
             </button>
             <button type="button" class="admin-quicklink" data-ir="parametrizacion">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 01-4 0v-.09A1.7 1.7 0 008.5 19a1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.14 15 1.7 1.7 0 002.6 14H2.5a2 2 0 010-4h.09A1.7 1.7 0 004 8.6a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 008.5 4.14 1.7 1.7 0 009.5 2.6V2.5a2 2 0 014 0v.09A1.7 1.7 0 0014.5 4a1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.86 8.5a1.7 1.7 0 001.55 1H21.5a2 2 0 010 4h-.09a1.7 1.7 0 00-1.55 1z"/></svg>
@@ -305,6 +316,9 @@
         </section>
         <!-- Lo pinta assets/js/admin-propuestas.js -->
         <section class="admin-module" id="modulo-propuestas" hidden></section>
+
+        <!-- Lo pinta assets/js/admin-solar.js -->
+        <section class="admin-module" id="modulo-solar" hidden></section>
         <!-- Lo pinta assets/js/admin-proyectos.js -->
         <section class="admin-module" id="modulo-proyectos-gestion" hidden></section>
         <section class="admin-module admin-module-proximamente" id="modulo-documentos" hidden>
@@ -349,6 +363,9 @@
 <script src="assets/js/admin-proyectos.js"></script>
 <script src="assets/js/propuestas-core.js"></script>
 <script src="assets/js/admin-propuestas.js"></script>
+<script src="assets/js/solar-core.js"></script>
+<script src="assets/js/solar-vista.js"></script>
+<script src="assets/js/admin-solar.js"></script>
 <script src="assets/js/admin.js"></script>
 </body>
 </html>

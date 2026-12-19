@@ -1,0 +1,51 @@
+/* DISMELEC -- dimensionamiento solar (panel privado y portal de clientes) */
+.so-sol i,.so-sol .c{border-top-color:#e8890c}:root[data-theme="dark"] .so-sol i{border-top-color:#f0a13a}
+.so-est i{opacity:.3}
+.so-datos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:7px 16px;margin:0}@media (max-width:560px){.so-datos{grid-template-columns:1fr 1fr}}
+.so-datos dt{font-size:11.5px;color:var(--muted)}.so-datos dd{margin:0;font-size:13px;font-weight:600;color:var(--ink);line-height:1.35}
+.so-alertas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}.so-alertas:empty{display:none}
+.so-alertas li{font-size:12.5px;line-height:1.4;padding:6px 12px;border-radius:8px;background:var(--blue-100);color:var(--ink)}
+.so-alertas .alerta{background:#fdecd6}.so-alertas .alerta::before{content:"Revisar: ";font-weight:700}
+:root[data-theme="dark"] .so-alertas .alerta{background:#4a3212}
+.so-gris{color:var(--muted)}
+.pc-card details{margin-top:4px;font-size:12.5px}.pc-card summary{cursor:pointer;font-weight:600;color:var(--blue-600);padding:2px 0}:root[data-theme="dark"] .pc-card summary{color:var(--blue-400)}
+[data-so] svg{display:block;max-width:100%}
+
+/* Panel privado */
+.so{display:flex;flex-direction:column;gap:10px}.so .pa-cab{margin:0}
+.so .pa-buscar{width:230px !important}
+.so .so-titulo{flex:1;min-width:200px;max-width:520px;font:700 16px/1.3 "Poppins","Inter",sans-serif !important;color:var(--ink);border:1px solid transparent !important;background:transparent !important;padding:5px 8px !important;border-radius:7px}
+.so .so-titulo:hover{border-color:var(--border) !important}.so .so-titulo:focus{border-color:var(--blue-500) !important;background:var(--surface) !important}
+.so-barra,#so-esc{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.so-barra{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 12px}
+.so-barra label{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.so .so-barra :is(input[type=text],select){width:170px !important;padding:5px 8px !important}.so .so-barra [data-x=nombre]{width:130px !important}.so .so-barra [data-hist]{width:112px !important}
+.so .pc-card>header{flex-wrap:wrap}.so .pc-card h2{white-space:nowrap}
+.so-tabs button{padding:6px 12px}.so-tabs i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#35b877;margin-left:4px;vertical-align:middle}
+.so-version{font-size:12px;color:var(--body)}
+.so .so-ver{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:400;color:var(--ink);cursor:pointer;margin:4px 0}
+.so .so-ver input{width:auto !important;margin:0 !important;accent-color:var(--blue-600)}
+.so-kpis{grid-template-columns:repeat(auto-fit,minmax(165px,1fr)) !important}
+.so-dos{display:grid;grid-template-columns:minmax(330px,390px) minmax(0,1fr);gap:10px;align-items:start}
+.so-izq,.so-der{display:flex;flex-direction:column;gap:10px;min-width:0}
+.so-f .pc-card{gap:6px}.so-f .pc-card>header{margin:0}.so-f .pc-acc{margin-left:auto}
+.so-f .pc-seg button{padding:5px 10px;font-size:12px}.so-izq>.pc-mini{align-self:flex-start}
+.so-campos{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-items:end}.so-campos.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+.so-campos label,.so-campos>.pa-lab{font-size:11.5px;font-weight:600;color:var(--muted);display:block;min-width:0}
+.so-campos label>*,.so-campos>.pa-lab>*{margin-top:3px}
+.so-campos output{display:block;font-size:13px;font-weight:700;color:var(--ink);padding:6px 0;font-variant-numeric:tabular-nums}
+.so-in{display:flex;align-items:center;position:relative}.so-in em{position:absolute;right:8px;font-style:normal;font-weight:400;font-size:11px;color:var(--muted);pointer-events:none}
+.so .so-f :is(input[type=text],select,textarea){width:100% !important;padding:5px 8px !important}
+.so .so-f .so-in.u1 input[type=text]{padding-right:24px !important}.so .so-f .so-in.u2 input[type=text]{padding-right:34px !important}.so .so-f .so-in.u3 input[type=text]{padding-right:56px !important}
+.so .pp-n{text-align:right;font-variant-numeric:tabular-nums}
+.so-doce{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.so-doce label{font-size:11px;font-weight:600;color:var(--muted)}
+.so .so-f .so-doce input[type=text]{padding:5px !important;font-size:12px !important}.so-doce input::placeholder{color:var(--muted);opacity:.75;font-style:italic}
+.so input[type=range]{width:100%;accent-color:var(--blue-600);padding:0 !important;margin:4px 0 0;display:block}
+.so .pa-sub{margin:0}.so-par{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.so .pa-lista tr.sel td{background:var(--blue-100)}
+.so textarea{min-height:0}
+@media (max-width:1180px){.so-dos{grid-template-columns:1fr}.so-par{grid-template-columns:1fr}}
+
+/* Portal: el escenario elegido */
+.so-pc{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.so-pc p{margin:0;font-size:12.5px;color:var(--body)}.so-pc .pc-mini{margin-left:auto}
+@media (max-width:560px){.so-campos.tres{grid-template-columns:1fr 1fr}.so-doce{grid-template-columns:repeat(4,1fr)}}

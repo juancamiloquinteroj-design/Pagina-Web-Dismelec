@@ -253,18 +253,18 @@ const PP = (() => {
   }
   // Tabla de insumos, la misma para una propuesta y para la biblioteca. En la
   // biblioteca el precio viene de la lista y no se edita aquí.
+  let rendFila = null; // lista de líneas que se está editando con rendimiento por fila
   function tablaLineas(conPrecio) {
-    const l = lineas(), r = rutaLineas();
-    return `<div data-h="barra"></div><label class="pp-rend" title="Lo cambia en todas las filas por día">Rendimiento del APU <input type="text" inputmode="decimal" class="pp-n" data-rend data-n="c"> por día</label><div class="pa-scroll"><table class="pa-tabla pp-apu"><thead><tr><th>Insumo</th><th style="width:54px">Und</th><th class="n" style="width:82px">Precio</th><th class="n" style="width:58px">Cantidad</th><th class="n" style="width:58px" title="Cuántas unidades del APU se hacen en un día">Rend. día</th><th class="n" style="width:82px">Valor</th><th style="width:22px"></th></tr></thead>
-      ${PR.ORDEN.map((t) => { const T = PR.TIPOS[t]; return `<tbody><tr class="gr">${t === 'mo' ? `<td><i class="t-mo"></i>${T.t}</td><td class="n" title="Qué parte de su tiempo le dedica cada persona a esta actividad">Dedic. %</td><td class="n">Valor día</td><td class="n">Personas</td><td class="n">Rend. día</td>` : `<td colspan="5"><i class="t-${t}"></i>${T.t}</td>`}<td class="n" data-v="S${t}"></td><td></td></tr>${l.map((x, k) => { if (x.t !== t) return ''; const pc = PR.esPct(x); return `<tr><td title="${E([x.cod, x.nombre].filter(Boolean).join(' · '))}">${E(x.nombre)}</td><td${t === 'mo' ? ' class="n"' : ''}>${t === 'mo' ? campoN(`${r}.${k}.ded`, PR.dedicacion(x), 'c', 'aria-label="Dedicación, porcentaje"') : pc ? '%MO' : E(x.unidad)}</td>
-          <td class="n">${conPrecio ? campoN(`${r}.${k}.precio`, x.precio, 'p', 'aria-label="Precio"') : pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio)}</td><td class="n">${campoN(`${r}.${k}.cant`, x.cant, 'c', 'aria-label="Cantidad"')}</td><td class="n">${PR.porDia(t) && !pc ? campoN(`${r}.${k}.rend`, x.rend, 'c', 'aria-label="Rendimiento por día"') : ''}</td><td class="n" data-v="L${k}"></td><td><button type="button" class="pa-x" data-sin-linea="${k}" title="Quitar">×</button></td></tr>`; }).join('')}
-        <tr class="mas"><td colspan="7"><input type="text" class="pp-bus" data-busca="ins|${t}" placeholder="Agregar ${{ mat: 'material', mo: 'personal', eq: 'equipo o herramienta', epp: 'EPP o dotación', tra: 'transporte o viáticos' }[t]}" autocomplete="off" aria-label="Agregar ${T.t}"></td></tr></tbody>`; }).join('')}
-      <tfoot><tr><td colspan="5">Costo directo unitario</td><td class="n" data-v="T"></td><td></td></tr>${['a', 'i', 'u', 's', 'v', 't'].map((q) => `<tr class="${q === 's' || q === 't' ? 'fuerte' : 'fin'}"><td colspan="5" data-v="tz${q}"></td><td class="n" data-v="z${q}"></td><td></td></tr>`).join('')}</tfoot></table></div>`;
+    const l = lineas(), r = rutaLineas(), porFila = rendFila === l || (comun(l) === '' && conRend(l).length > 0), c5 = porFila ? 5 : 4;
+    return `<div data-h="barra"></div><div class="pp-rend"><label title="Cuántas unidades de esta actividad se hacen en un día. Vale para todo el personal, los equipos y el transporte">Rendimiento <input type="text" inputmode="decimal" class="pp-n" data-rend data-n="c"> <span data-v="uni"></span> por día</label><label class="der"><input type="checkbox" data-rendfila${porFila ? ' checked' : ''}> Distinto por fila</label></div><div class="pa-scroll"><table class="pa-tabla pp-apu"><thead><tr><th>Insumo</th><th style="width:54px">Und</th><th class="n" style="width:82px">Precio</th><th class="n" style="width:58px">Cantidad</th>${porFila ? '<th class="n" style="width:58px">Rend.</th>' : ''}<th class="n" style="width:82px">Valor</th><th style="width:22px"></th></tr></thead>
+      ${PR.ORDEN.map((t) => { const T = PR.TIPOS[t]; return `<tbody><tr class="gr">${t === 'mo' ? `<td><i class="t-mo"></i>${T.t}</td><td class="n" title="Qué parte de su tiempo le dedica cada persona a esta actividad">Dedic. %</td><td class="n">Valor día</td><td class="n">Personas</td>${porFila ? '<td class="n">Rend.</td>' : ''}` : `<td colspan="${c5}"><i class="t-${t}"></i>${T.t}</td>`}<td class="n" data-v="S${t}"></td><td></td></tr>${l.map((x, k) => { if (x.t !== t) return ''; const pc = PR.esPct(x); return `<tr><td title="${E([x.cod, x.nombre].filter(Boolean).join(' · '))}">${E(x.nombre)}</td><td${t === 'mo' ? ' class="n"' : ''}>${t === 'mo' ? campoN(`${r}.${k}.ded`, PR.dedicacion(x), 'c', 'aria-label="Dedicación, porcentaje"') : pc ? '%MO' : E(x.unidad)}</td>
+          <td class="n">${conPrecio ? campoN(`${r}.${k}.precio`, x.precio, 'p', 'aria-label="Precio"') : pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio)}</td><td class="n">${campoN(`${r}.${k}.cant`, x.cant, 'c', 'aria-label="Cantidad"')}</td>${porFila ? `<td class="n">${PR.porDia(t) && !pc ? campoN(`${r}.${k}.rend`, x.rend, 'c', 'aria-label="Rendimiento por día"') : ''}</td>` : ''}<td class="n" data-v="L${k}"></td><td><button type="button" class="pa-x" data-sin-linea="${k}" title="Quitar">×</button></td></tr>`; }).join('')}
+        <tr class="mas"><td colspan="${c5 + 2}"><input type="text" class="pp-bus" data-busca="ins|${t}" placeholder="Agregar ${{ mat: 'material', mo: 'personal', eq: 'equipo o herramienta', epp: 'EPP o dotación', tra: 'transporte o viáticos' }[t]}" autocomplete="off" aria-label="Agregar ${T.t}"></td></tr></tbody>`; }).join('')}
+      <tfoot><tr><td colspan="${c5}">Costo directo unitario</td><td class="n" data-v="T"></td><td></td></tr>${['a', 'i', 'u', 's', 'v', 't'].map((q) => `<tr class="${q === 's' || q === 't' ? 'fuerte' : 'fin'}"><td colspan="${c5}" data-v="tz${q}"></td><td class="n" data-v="z${q}"></td><td></td></tr>`).join('')}</tfoot></table></div>`;
   }
 
   // Rendimiento común de las filas por día ('' si hay varios)
-  const conRend = (l) => l.filter((x) => PR.porDia(x.t) && !PR.esPct(x));
-  const comun = (l) => { const r = [...new Set(conRend(l).map((x) => PR.n0(x.rend)))]; return r.length === 1 ? r[0] : ''; };
+  const conRend = PR.conRend, comun = PR.rendimiento;
   function rendTodo(v) {
     conRend(lineas()).forEach((x) => { x.rend = v; });
     raiz().querySelectorAll('#pp-panel [data-k$=".rend"]').forEach((e) => { e.value = PR.verCant(v); });
@@ -277,7 +277,7 @@ const PP = (() => {
       const s = PR.apu(l);
       l.forEach((x, k) => { v[`L${k}`] = PY.plata(PR.linea(x, s.mo)); });
       PR.ORDEN.forEach((t) => { v[`S${t}`] = s[t] ? PY.plata(s[t]) : ''; });
-      v.T = PY.plata(s.total); h.barra = barra(s);
+      v.T = PY.plata(s.total); h.barra = barra(s); if (U && !P) v.uni = U.unidad;
       const q = P || ajustes(), z = PR.cierre(s.total, q), pc = (n) => `${PR.ver(n, 2)} %`;
       Object.assign(v, { tza: `Administración ${pc(q.a)}`, za: PY.plata(z.a), tzi: `Imprevistos ${pc(q.i)}`, zi: PY.plata(z.i), tzu: `Utilidad ${pc(q.u)}`, zu: PY.plata(z.u), tzs: 'Total APU', zs: PY.plata(z.antes), tzv: q.ivaSobre === 'no' ? 'Sin IVA' : `IVA ${pc(q.iva)}${q.ivaSobre === 'utilidad' ? ' sobre la utilidad' : ''}`, zv: PY.plata(z.iva), tzt: 'Total con IVA', zt: PY.plata(z.total) });
       const r = raiz().querySelector('[data-rend]'), c = comun(l); if (r && r !== document.activeElement) { r.value = c === '' ? '' : PR.verCant(c); r.placeholder = conRend(l).length ? 'varios' : ''; r.disabled = !conRend(l).length; }
@@ -714,6 +714,12 @@ const PP = (() => {
       else if (x.filtro) { f[x.filtro] = el.value; if (x.filtro === 'props') filasLista(); else if (x.filtro === 'apus') filasApus(); else { tope = 150; pintarIns(); const n = m.querySelector('[data-filtro=ins]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
     });
     m.addEventListener('change', (ev) => {
+      if ('rendfila' in ev.target.dataset) { // un solo rendimiento, o uno por fila
+        const l = lineas();
+        if (ev.target.checked) rendFila = l; else { rendFila = null; if (comun(l) === '' && conRend(l).length) rendTodo(PR.n0(conRend(l)[0].rend)); }
+        if (P) pintarPanel(); else pintarPanelApu();
+        return;
+      }
       const el = ev.target, x = el.dataset;
       if (x.n) el.value = x.n === 'p' ? PR.ver(PR.numero(el.value) || 0, 2) : PR.verCant(PR.numero(el.value, true) || 0);
       else if (x.p) guardarPersonal(el).catch(mal);
