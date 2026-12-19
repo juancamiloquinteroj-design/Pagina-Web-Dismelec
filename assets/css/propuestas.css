@@ -75,6 +75,7 @@
 .pp-dcab>div:last-child{text-align:right;white-space:nowrap}.pp-dcab small{display:block;color:var(--muted);font-size:11.5px}.pp-dcab strong{color:var(--ink);font-size:14.5px;line-height:1.3}
 .pp-ficha{display:grid;grid-template-columns:1fr 80px 1.2fr;gap:7px 9px;margin-bottom:8px}
 .pp-ficha label{font-size:11.5px;font-weight:600;color:var(--muted)}.pp-ficha .ancho{grid-column:1/-1}
+.pc-mini.py-borrar{color:#c0392b}:root[data-theme="dark"] .pc-mini.py-borrar{color:#ff8a7a}
 .pp-rend{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:4px}.pp-rend label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink);font-weight:600}.pp-rend .der{margin-left:auto;font-weight:400;color:var(--muted);cursor:pointer}.pp .pp-rend input[type=text]{width:72px !important;padding:4px 6px !important}.pp .pp-rend input[type=checkbox]{width:auto !important;margin:0 !important;accent-color:var(--blue-600)}
 .pp-apu{table-layout:fixed}.pp-apu td,.pp-apu th{padding:2px 4px}.pp-apu .n{white-space:nowrap}
 .pp-apu td:first-child{line-height:1.25}

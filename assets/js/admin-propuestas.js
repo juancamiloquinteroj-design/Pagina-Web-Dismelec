@@ -133,13 +133,20 @@ const PP = (() => {
       <div class="admin-card pa-scroll"><input type="search" class="pa-buscar" data-filtro="props" placeholder="Buscar número, título o cliente" value="${E(f.props)}"><div id="pp-filas"></div></div>`);
     filasLista();
   }
+  // Borra la propuesta con todas sus versiones. Si ya se volvió proyecto, el proyecto queda
+  async function borrarPropuesta(p) {
+    if (!confirm(`¿Eliminar la propuesta ${p.numero}, «${p.titulo}», con todas sus versiones? No se puede deshacer. Si ya tiene un proyecto creado, el proyecto no se borra.`)) return false;
+    const ref = propsRef().doc(p.id), lote = dismelecDb.batch();
+    (await ref.collection('contenido').get()).docs.forEach((d) => lote.delete(d.ref));
+    lote.delete(ref); await lote.commit(); return true;
+  }
   function filasLista() {
     const c = $('pp-filas'); if (!c) return;
     const ver = props.filter((p) => (!f.estado || p.estado === f.estado) && PR.coincide(f.props, p.numero, p.titulo, p.cliente)), hoy = PY.hoy();
     c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Número</th><th>Propuesta</th><th>Fecha</th><th>Estado</th><th class="n">Costo directo</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${ver.map((p) => {
       const v = vence(p), tarde = v && v < hoy;
       return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.version > 1 ? `<small>Versión ${E(p.version)}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
-        <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button></td></tr>`;
+        <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button> <button type="button" class="pc-mini py-borrar" data-prop-borrar="${E(p.id)}">Eliminar</button></td></tr>`;
     }).join('')}</tbody></table>` : `<p class="py-vacio">${props.length ? 'Ninguna propuesta coincide.' : 'Todavía no hay propuestas. Crea la primera con «Nueva propuesta».'}</p>`;
   }
 
@@ -626,12 +633,7 @@ const PP = (() => {
       await guardar(); pintar(); estado(`Versión ${P.version} lista para editar.`);
     },
     duplicar: async () => { if (!salir()) return; P.sucio = false; await copiar(P); },
-    eliminar: async () => {
-      if (!confirm(`¿Eliminar la propuesta ${P.numero} y sus versiones? No se puede deshacer.`)) return;
-      const ref = propsRef().doc(P.id), lote = dismelecDb.batch();
-      (await ref.collection('contenido').get()).docs.forEach((d) => lote.delete(d.ref));
-      lote.delete(ref); await lote.commit(); P = null; tab = 'props'; pintar();
-    },
+    eliminar: async () => { if (await borrarPropuesta(P)) { P = null; tab = 'props'; pintar(); } },
     'apu-nuevo': () => { if (!salir()) return; U = { id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: '', unidad: 'und', grupo: f.grupo, nota: '', lineas: [], sucio: false }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-guardar': guardarApu,
     'apu-duplicar': () => { if (!salir()) return; U = { ...U, id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: `${U.nombre} (copia)`, lineas: U.lineas.map((l) => ({ ...l })), sucio: true }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
@@ -679,6 +681,7 @@ const PP = (() => {
           if (x.ptab) { ptab = x.ptab; pintar(); return; }
           if (x.estado) { f.estado = f.estado === x.estado ? '' : x.estado; pintarLista(); return; }
           if (x.duplicar) { b.disabled = true; await copiar(await traer(x.duplicar)); return; }
+          if (x.propBorrar) { if (await borrarPropuesta(props.find((q) => q.id === x.propBorrar))) estado('Propuesta eliminada'); return; }
           if (x.plegar) { const c = P.caps[+x.plegar]; if (!cerrados.delete(c)) cerrados.add(c); pintarArbol(); return; }
           if (x.mover) { mover(x.mover); return; }
           if (x.quitar) { quitar(x.quitar); return; }

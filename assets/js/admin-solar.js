@@ -51,7 +51,7 @@ const PS = (() => {
     const l = (estudios || []).filter((x) => !PR.norma(filtro) || PR.coincide(filtro, x.nombre, x.cliente, x.lugar, nomP[x.proyecto]));
     const fila = (x) => {
       const r = x.resumen || {};
-      return `<tr data-abrir="${E(x.id)}"><td><strong>${E(x.nombre)}</strong>${x.cliente ? `<small>${E(x.cliente)}</small>` : ''}</td><td>${E(x.lugar)}</td><td>${E(nomP[x.proyecto] || '')}</td><td class="n">${n(r.kwp, 2)} kWp</td><td class="n">${n(r.paneles)}</td><td class="n">${n(r.gen)} kWh</td><td class="n">${n(r.cobertura, 1)} %</td><td>${r.publicados ? `<span class="py-chip ok">${PY.plural(r.publicados, 'escenario')}</span>` : ''}</td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(x.id)}">Duplicar</button></td></tr>`;
+      return `<tr data-abrir="${E(x.id)}"><td><strong>${E(x.nombre)}</strong>${x.cliente ? `<small>${E(x.cliente)}</small>` : ''}</td><td>${E(x.lugar)}</td><td>${E(nomP[x.proyecto] || '')}</td><td class="n">${n(r.kwp, 2)} kWp</td><td class="n">${n(r.paneles)}</td><td class="n">${n(r.gen)} kWh</td><td class="n">${n(r.cobertura, 1)} %</td><td>${r.publicados ? `<span class="py-chip ok">${PY.plural(r.publicados, 'escenario')}</span>` : ''}</td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(x.id)}">Duplicar</button> <button type="button" class="pc-mini py-borrar" data-borrar="${E(x.id)}">Eliminar</button></td></tr>`;
     };
     raiz().innerHTML = `<div class="pa so"><div class="pa-cab"><h1>Dimensionamiento solar</h1><div class="der"><span id="so-estado"></span><input type="search" class="pa-buscar" id="so-filtro" placeholder="Buscar estudio" value="${E(filtro)}"><button type="button" class="btn btn-primary btn-sm" data-a="nuevo">Nuevo estudio</button></div></div>
       <div class="admin-card">${l.length ? `<div class="pa-scroll"><table class="pa-tabla pa-lista"><thead><tr><th>Estudio</th><th>Ubicación</th><th>Proyecto del portal</th><th class="n">Potencia</th><th class="n">Paneles</th><th class="n">Generación al mes</th><th class="n">Cobertura</th><th>Cliente ve</th><th></th></tr></thead><tbody>${l.map(fila).join('')}</tbody></table></div>` : `<div class="py-vacio">${(estudios || []).length ? 'Nada coincide con la búsqueda.' : 'Crea el primer estudio: con un solo recibo de energía ya se puede dimensionar.'}</div>`}</div></div>`;
@@ -90,6 +90,19 @@ const PS = (() => {
       ocupado = false; if (A === a) estado(a.sucio ? '' : 'Guardado');
       return true;
     } catch (e) { ocupado = false; a.sucio = true; if (A === a) estado(error(e), true); return false; }
+  }
+
+  // Borra el estudio y lo que el cliente veía de él
+  async function borrar(id) {
+    const d = estudios.find((x) => x.id === id), pub = (d.resumen || {}).publicados;
+    if (!confirm(`¿Eliminar el estudio «${d.nombre}» con sus escenarios y versiones? No se puede deshacer.${pub ? ' El cliente dejará de verlo en su portal.' : ''}`)) return;
+    await dismelecDb.runTransaction(async (tx) => {
+      const ref = base().doc(id), x = (await tx.get(ref)).data() || {}, p = x.proyecto ? await tx.get(PY.ref(x.proyecto)) : null;
+      const antes = (p && p.exists && p.data().solar) || [], otros = antes.filter((q) => q.estudio !== id);
+      if (otros.length !== antes.length) tx.update(p.ref, { solar: otros });
+      tx.delete(ref);
+    });
+    estado('Estudio eliminado');
   }
 
   // ------------------------------------------------------------ estudio abierto
@@ -234,6 +247,7 @@ const PS = (() => {
       try {
         if (x.a) await ACC[x.a]();
         else if (x.duplicar) abrir(x.duplicar, true);
+        else if (x.borrar) await borrar(x.borrar);
         else if (x.esc) ver(+x.esc);
         else if (x.seg) {
           const [k, v] = x.seg.split('|'), [g, q] = k.split('.'), e = ent();
