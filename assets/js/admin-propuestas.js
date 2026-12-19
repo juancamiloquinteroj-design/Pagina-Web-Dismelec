@@ -38,8 +38,8 @@ const PP = (() => {
     faltan = new Set(['cfg', 'apus', 'props', ...PR.ORDEN]);
     raiz().innerHTML = '<div class="pa pp"><p class="py-vacio">Cargando…</p></div>';
     const oir = (k, ref, fn) => soltar.push(ref.onSnapshot((s) => { fn(s); if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size) repintar(k); }, (e) => { fallo = error(e); if (faltan && faltan.size) pintarFallo(); }));
-    oir('cfg', com().doc('config'), (s) => { cfg = s.data() || {}; });
-    PR.ORDEN.forEach((t) => oir(t, com().doc(`insumos_${t}`), (s) => { ins[t] = abrirLista(s.data()); de = {}; PR.ORDEN.forEach((q) => ins[q].forEach((x) => { de[x.id] = { ...x, t: q }; })); }));
+    oir('cfg', com().doc('config'), (s) => { cfg = s.data() || {}; ['eq', 'epp'].forEach((t) => { ins[t] = ins[t].map(alDia); }); indexar(); });
+    PR.ORDEN.forEach((t) => oir(t, com().doc(`insumos_${t}`), (s) => { ins[t] = abrirLista(s.data()); if (PR.conDesgaste(t)) ins[t] = ins[t].map(alDia); indexar(); }));
     const docs = (s) => s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
     oir('apus', apusRef(), (s) => { apus = docs(s).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true })); });
     oir('props', propsRef(), (s) => { props = docs(s).sort((a, b) => String(b.numero).localeCompare(String(a.numero), 'es', { numeric: true })); });
@@ -47,6 +47,9 @@ const PP = (() => {
   function pintarFallo() { raiz().innerHTML = `<div class="pa pp"><div class="admin-card"><h2>No se pudo abrir el módulo</h2><p class="pa-sub">${E(fallo)}</p></div></div>`; faltan = null; soltar.forEach((x) => x()); soltar = []; }
   // Lista de precios <-> texto compacto
   const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant', 'sal', 'compra', 'vida']; // sal: solo personal, en salarios mínimos; compra y vida (meses): equipos y EPP. Se guardan por posición: lo nuevo, al final
+  function indexar() { de = {}; PR.ORDEN.forEach((q) => ins[q].forEach((x) => { de[x.id] = { ...x, t: q }; })); }
+  // Con precio de compra y vida útil, el precio siempre es el calculado
+  const alDia = (x) => { const v = porVida(x); return v == null || v === x.precio ? x : { ...x, precio: v }; };
   function abrirLista(d) { try { return JSON.parse((d && d.datos) || '[]').map((v) => Object.fromEntries(CI.map((k, i) => [k, v[i] == null ? '' : v[i]]))); } catch (e) { return []; } }
   async function cambiarLista(t, fn, extra) {
     const ref = com().doc(`insumos_${t}`);
@@ -393,7 +396,7 @@ const PP = (() => {
     if (!c) return;
     c.querySelectorAll('[data-i]').forEach((e) => {
       const [id, k] = e.dataset.i.split('|'), x = de[id];
-      if (!x || e === document.activeElement) return;
+      if (!x || (e === document.activeElement && e.dataset.esc)) return; // no pisa lo que se está escribiendo
       const v = String(celda(x, k) || ''); if (e.value !== v) e.value = v;
       if (k === 'precio' && tipo === 'mo') e.readOnly = !!x.sal;
       if ((k === 'precio' || k === 'mes') && PR.conDesgaste(tipo)) e.readOnly = porVida(x) != null;
@@ -438,6 +441,7 @@ const PP = (() => {
   async function guardarCelda(el) {
     const [id, k] = el.dataset.i.split('|'), t = tipo, x = de[id], p = per(), vuelve = () => { el.value = celda(de[id] || x, k); };
     if (!x) return;
+    delete el.dataset.esc;
     const esN = ['precio', 'mes', 'sal', 'of', 'compra', 'vida'].includes(k), v = esN ? PR.numero(el.value, k === 'sal' || k === 'vida') : el.value.trim(), vacia = !el.value.trim();
     let fn;
     if (k === 'compra' || k === 'vida') { // vacío: el valor mes se escribe a mano
@@ -451,6 +455,7 @@ const PP = (() => {
     } else if (esN) {
       if (v == null || v < 0) { vuelve(); return; }
       if (k === 'mes' && el.value === celda(x, k)) return;
+      if ((k === 'mes' || k === 'precio') && PR.conDesgaste(t) && porVida(x, p) != null) { vuelve(); estado('Se calcula con el precio de compra y los meses que dura.'); return; }
       // Las dos columnas son el mismo precio: un 0 en el día no borra el del mes
       if (k === 'precio' && !v && x.precio && t !== 'mat' && t !== 'mo') { vuelve(); estado('El valor día sale solo del valor mes: no hace falta escribirlo.'); return; }
       const precio = k === 'mes' && porMes(x) ? PR.delMes(v, p.dias) : v;
@@ -464,7 +469,7 @@ const PP = (() => {
     }
     if (esN && v != null) el.value = k === 'sal' || k === 'vida' ? PR.verCant(v) : PR.ver(v, k === 'precio' ? 2 : 0);
     estado('Guardando...');
-    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : fn(q)))); refrescarIns(); const y = { ...x, [k]: v }; estado((k === 'compra' || k === 'vida') && !!PR.n0(y.compra) !== !!PR.n0(y.vida) ? `Guardado. Falta ${PR.n0(y.vida) ? 'el precio de compra' : 'cada cuántos meses se cambia'} para calcular el valor mes.` : 'Guardado'); } catch (e) { vuelve(); estado(error(e), true); }
+    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : PR.conDesgaste(t) ? conVida(fn(q), p) : fn(q)))); refrescarIns(); const y = { ...x, [k]: v }; estado((k === 'compra' || k === 'vida') && !!PR.n0(y.compra) !== !!PR.n0(y.vida) ? `Guardado. Falta ${PR.n0(y.vida) ? 'el precio de compra' : 'cada cuántos meses se cambia'} para calcular el valor mes.` : 'Guardado'); } catch (e) { vuelve(); estado(error(e), true); }
   }
   // Salario mínimo y porcentajes: recalcula todos los cargos con factor
   async function guardarPersonal(el) {
@@ -735,6 +740,7 @@ const PP = (() => {
       } catch (e) { mal(e); }
     });
     m.addEventListener('input', (ev) => {
+      if (ev.target.dataset.i) ev.target.dataset.esc = '1';
       const el = ev.target, x = el.dataset;
       if (x.k) escribir(el);
       else if ('rend' in x) rendTodo(Math.max(0, PR.numero(el.value, true) || 0));
