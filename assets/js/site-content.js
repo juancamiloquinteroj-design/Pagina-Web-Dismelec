@@ -61,6 +61,7 @@ function _dmAplicarContacto(root, seccion) {
     root.querySelectorAll('a[data-c-tel-href]').forEach((a) => { a.href = telHref; });
   }
   if (seccion.correo) {
+    root.querySelectorAll('form[data-mailto]').forEach((f) => { f.dataset.mailto = seccion.correo; }); // destino del formulario
     root.querySelectorAll('a[data-c-correo]').forEach((a) => {
       a.textContent = seccion.correo;
       a.href = 'mailto:' + seccion.correo;

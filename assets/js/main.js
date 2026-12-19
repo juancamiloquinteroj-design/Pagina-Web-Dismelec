@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const destino = form.dataset.mailto || 'contacto@dismelecingenieros.com';
+      const destino = form.dataset.mailto || 'dismelecingenieros@gmail.com';
       const asunto = `Solicitud de cotización -- ${nombre}${empresa ? ' (' + empresa + ')' : ''}`;
       const cuerpo = [
         `Nombre: ${nombre}`,

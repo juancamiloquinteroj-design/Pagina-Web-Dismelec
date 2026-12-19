@@ -47,7 +47,7 @@ Este sitio se armó con la imagen de referencia del Inicio y datos de
 
 - Teléfono/WhatsApp: `+57 300 000 0000` -- aparece en el header, footer,
   botón flotante de WhatsApp y en `contacto.html`.
-- Correo: `contacto@dismelecingenieros.com` -- footer, `contacto.html` y
+- Correo: `dismelecingenieros@gmail.com` -- footer, `contacto.html` y
   destino del formulario (`data-mailto` en el `<form>`).
 - Dirección/oficina: solo dice "Colombia -- cobertura nacional" en
   `contacto.html`, sin dirección puntual.
