@@ -176,7 +176,7 @@
       {
         "icon": "lineas",
         "title": "Construcción subestación 34.5 kV Ladrillera Andina",
-        "sectorLabel": "Sector infraestructura",
+        "sectorLabel": "Sector Industrial",
         "ubicacion": "Aipe-Huila",
         "filtro": "infraestructura",
         "anchor": "redes-media-tension",
@@ -185,8 +185,8 @@
       },
       {
         "icon": "medida",
-        "title": "Sistema de medida",
-        "sectorLabel": "Sector comercial",
+        "title": "",
+        "sectorLabel": "Sector Industrial",
         "ubicacion": "Campoalegre-Huila",
         "filtro": "comercial",
         "anchor": "sistema-medida-comercial"
@@ -202,8 +202,8 @@
       },
       {
         "icon": "edificio",
-        "title": "Modernización eléctrica institucional",
-        "sectorLabel": "Sector institucional",
+        "title": "Diseños Electricos AGPE - Estudios de Conexión",
+        "sectorLabel": "Sector Comercial",
         "ubicacion": "Huila",
         "filtro": "institucional"
       },
