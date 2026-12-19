@@ -338,7 +338,7 @@ const PA = (() => {
     $('pa-form').innerHTML = `<h2 style="margin-bottom:8px">${f.id ? 'Editar avance' : 'Nuevo avance'}</h2><div class="pa-campos">
       <label>Fecha<input type="date" max="2099-12-31" data-fm="fecha" value="${E(f.fecha)}"></label><label>Etapa<select data-fm="etapa"><option value="">General</option>${PY.todas(A.p).map((e) => `<option value="${E(e.id)}"${e.id === f.etapa ? ' selected' : ''}>${E(e.nombre)}</option>`).join('')}</select></label>
       <label class="ancho">Título<input type="text" data-fm="titulo" value="${E(f.titulo)}" maxlength="120"></label>
-      <label class="ancho">Descripción<textarea data-fm="texto" maxlength="4000">${E(f.texto)}</textarea></label></div>
+      <label class="ancho">Descripción<textarea data-fm="texto" maxlength="4000" placeholder="Texto corto que sale debajo del título en el portal y en los informes">${E(f.texto)}</textarea></label></div>
       <div class="pa-minis">${f.fotos.map((x, i) => `<div class="pa-foto"><div><img src="${PY.fotoSegura(x.mini)}" alt=""><button type="button" class="pa-x" data-sacar="${i}" aria-label="Quitar foto">×</button></div><input type="text" data-pie="${i}" value="${E(x.pie)}" placeholder="Pie de foto" maxlength="120"></div>`).join('')}</div>
       <div class="pa-pie"><label class="btn btn-outline-dark btn-sm">Agregar fotos<input type="file" id="pa-fotos" accept="image/*" multiple hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="avance">${f.id ? 'Guardar avance' : 'Publicar avance'}</button>${f.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="avance-cancelar">Cancelar</button>' : ''}<span class="admin-status" id="pa-av-estado"></span></div>`;
   }

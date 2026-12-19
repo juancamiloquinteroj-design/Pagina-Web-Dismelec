@@ -102,7 +102,7 @@ const PYInforme = (() => {
         doc.setDrawColor(150, 160, 170).setLineWidth(0.25).setLineDashPattern([0.3, 1.1], 0).line(a, q.y + 3, b, q.y + 3).setLineDashPattern([], 0);
         doc.link(M, q.y - 1, W - 2 * M, 6, { pageNumber: q.pag });
       });
-      return { filas, y: y + 6, llenar };
+      return { filas, llenar };
     }
     return { doc, W, H, AN: W - 2 * M, letra, portada, cerrar, titulo, indice };
   }
@@ -116,6 +116,7 @@ const PYInforme = (() => {
   }
   // Mayúsculas sin dañar las unidades (kV, kVA, kW, kWp, kWh)
   const mayus = (s) => s.toUpperCase().replace(/(^|[^A-ZÁÉÍÓÚÑ])K(VA|V|WP|WH|W)(?![A-ZÁÉÍÓÚÑ])/g, (_, a, u) => `${a}k${u.replace('WP', 'Wp').replace('WH', 'Wh')}`);
+  const contar = (n, u) => (n === 0 ? `ninguna ${u}`.replace(/^ninguna (.*)o$/, 'ninguno $1o').replace(/^(ningun[oa]) /, '$1 está ') : `${n} ${n === 1 ? 'está' : 'están'} ${u}${n === 1 ? '' : 's'}`);
   const enumerar = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0] || '');
 
   // ------------------------------------------------------------ informe completo
@@ -154,13 +155,16 @@ const PYInforme = (() => {
     const secciones = [];
     const campos = PY.CAMPOS.filter(([k]) => x[k]);
     if (campos.length || x.alcance) secciones.push(['Datos del proyecto', () => {
-      if (x.alcance) parrafo(x.alcance);
+      parrafo(`A continuación se presentan los datos generales del proyecto ${p.nombre}${x.municipio ? `, ubicado en ${x.municipio}` : ''}${x.cliente ? `, desarrollado por DISMELEC INGENIEROS SAS para ${x.cliente}` : ''}.`);
+      if (x.alcance) parrafo(`Alcance: ${x.alcance}`);
       const filas = [];
       for (let i = 0; i < campos.length; i += 2) filas.push([campos[i][1], String(x[campos[i][0]]), campos[i + 1] ? campos[i + 1][1] : '', campos[i + 1] ? String(x[campos[i + 1][0]]) : '']);
       const b = { fontStyle: 'bold', textColor: TINTA, cellWidth: 35 };
       if (filas.length) tabla('Datos generales del proyecto', ['Parámetro', 'Valor', 'Parámetro', 'Valor'], filas, { 0: b, 2: b });
     }]);
     secciones.push(['Resumen de avance', () => {
+      const dif = Math.round((r.real - r.plan) * 10) / 10, pts = Math.abs(dif).toLocaleString('es-CO');
+      parrafo(r.inicio ? `Con corte al ${PY.fLarga(hoy)}, el proyecto registra un avance real de ${PY.pct(r.real, 1)} frente a ${PY.pct(r.plan, 1)} planeado a la fecha${dif ? `, es decir, ${pts} ${pts === '1' ? 'punto' : 'puntos'} por ${dif > 0 ? 'encima' : 'debajo'} de lo planeado` : ', de acuerdo con lo planeado'}.${r.etapa ? ` La etapa actual es «${r.etapa.nombre}».` : ''}` : `Con corte al ${PY.fLarga(hoy)}, el proyecto registra un avance real de ${PY.pct(r.real, 1)}.`);
       const k = [['Avance real', PY.pct(r.real, 1)], ['Planeado a hoy', PY.pct(r.plan, 1)], ['Entrega estimada', PY.entrega(r)], presu && presu.valor ? ['Presupuesto ejecutado', PY.pct(presu.pct, 1)] : ['Etapas terminadas', `${r.hechas} de ${r.total}`]];
       const an = (AN - 9) / 4;
       cabe(45);
@@ -177,12 +181,15 @@ const PYInforme = (() => {
       tabla('Indicadores del proyecto', ['Indicador', 'Valor'], res, { 0: { cellWidth: 60, fontStyle: 'bold', textColor: TINTA } });
     }]);
     if (es.length) secciones.push(['Cronograma de obra', async () => {
+      parrafo(`El cronograma de obra comprende ${PY.plural(r.total, 'etapa')}, de las cuales ${contar(r.hechas, 'terminada')}.${r.inicio ? ` El proyecto inicia el ${PY.fLarga(r.inicio)} y ${r.abierto ? 'la fecha de entrega está por definir' : `la entrega se estima para el ${PY.fLarga(r.fin)}`}.` : ''}`);
       tabla(`Etapas del proyecto (duración en ${JOR(p)})`, ['Etapa', 'Inicio', 'Fin', 'Duración', 'Avance', 'Estado'], es.map((e) => [e.nombre, PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.diasEtapa(e, p.jornada) || '--', PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 3: r2, 4: r2 });
       const g = PY.gantt(p, 900, C), c = PY.curva(p, 900, 300, C);
       if (g) await grafica(g, 'Cronograma del proyecto');
       if (c) await grafica(c, 'Avance real (línea continua) y planeado (línea punteada)');
     }]);
     if (lg.etapas.length) secciones.push(['Legalización ante el operador de red', async () => {
+      const rl = PY.resumen(lg), sin = lg.etapas.filter(PY.porDefinir).length;
+      parrafo(`La legalización ante ${x.operador || 'el operador de red'} comprende ${PY.plural(rl.total, 'trámite')}, de los cuales ${contar(rl.hechas, 'terminado')}, para un avance de ${PY.pct(rl.real, 1)}.${sin ? ` ${sin === 1 ? 'Un trámite queda' : `${sin} trámites quedan`} por programar, sin fecha prevista por ahora.` : ''}`);
       const nota = lg.etapas.some((e) => e.nota);
       tabla('Trámites de legalización', ['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado', ...(nota ? ['Nota'] : [])], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t, ...(nota ? [e.nota || ''] : [])]),
         nota ? { 0: { cellWidth: 34 }, 1: { cellWidth: 33 }, 2: { cellWidth: 19 }, 3: { cellWidth: 19 }, 4: { ...r2, cellWidth: 14 }, 5: { cellWidth: 19 }, 6: { fontSize: 7.2 } } : { 4: r2 });
@@ -191,6 +198,7 @@ const PYInforme = (() => {
       if (cartas.length) tabla('Cartas, radicados y aprobaciones', ['Fecha', 'Radicado', 'Tipo', 'Asunto', 'Cargado'], cartas.map((q) => [PY.fLarga(q.fecha), q.radicado || '--', PY.SENTIDOS[q.sentido] || '', q.nombre, PY.fLarga(PY.diaDe(q.creado_en))]), { 0: { cellWidth: 21 }, 4: { cellWidth: 21 } });
     }]);
     if (presu && (presu.rubros.length || presu.pagos.length)) secciones.push(['Presupuesto y pagos', async () => {
+      parrafo([presu.valor ? `El presupuesto del proyecto es de ${PY.plata(presu.valor)}, del cual se han ejecutado ${PY.plata(presu.ejec)} (${PY.pct(presu.pct, 1)}).` : '', presu.pagos.length ? `A la fecha se registran pagos por ${PY.plata(presu.pagado)}${presu.valor ? ` y queda un saldo de ${PY.plata(presu.saldo)}` : ''}.` : ''].filter(Boolean).join(' ') || 'A continuación se presenta la distribución del presupuesto del proyecto.');
       if (presu.rubros.length) {
         tabla('Presupuesto por rubro', ['Rubro', 'Presupuestado', 'Ejecutado', '% ejecutado'], presu.rubros.map((q) => [q.nombre, PY.plata(q.valor), PY.plata(q.ejecutado), PY.num(q.valor) ? PY.pct(100 * PY.num(q.ejecutado) / PY.num(q.valor), 1) : '--']), { 1: r2, 2: r2, 3: r2 }, ['Total', PY.plata(presu.valor), PY.plata(presu.ejec), PY.pct(presu.pct, 1)]);
         const b = PY.barras(d.presupuesto, 720, C);
@@ -199,21 +207,22 @@ const PYInforme = (() => {
       if (presu.pagos.length) tabla('Pagos del cliente', ['Concepto', 'Fecha', 'Estado', 'Valor'], presu.pagos.map((q) => [q.concepto, PY.fLarga(q.fecha), q.estado === 'pagado' ? 'Pagado' : 'Pendiente', PY.plata(q.valor)]), { 3: r2 });
     }]);
     if (avances.length) secciones.push(['Registro de avances', async () => {
+      parrafo(avances.length > 1 ? `Se presentan ${avances.length > 15 ? `los 15 avances más recientes de ${avances.length} registrados` : `los ${avances.length} avances registrados`}, del más reciente al más antiguo.` : 'Se presenta el avance registrado a la fecha de corte.');
       let quedan = 12; // fotos completas como máximo, para no hacer un PDF gigante
       const an = (AN - 8) / 3, al = an * 0.72;
-      // Se toman los más recientes y se muestran en orden de fecha, numerados
-      const lista = avances.slice(0, 15).map((a) => { const fotos = (a.fotos || []).slice(0, quedan); quedan -= fotos.length; return { a, fotos }; }).reverse();
+      // Numerados, del más reciente al más antiguo
+      const lista = avances.slice(0, 15).map((a) => { const fotos = (a.fotos || []).slice(0, quedan); quedan -= fotos.length; return { a, fotos }; });
       const num = secciones.findIndex(([t]) => t === 'Registro de avances') + 1;
       for (let k = 0; k < lista.length; k++) {
         const { a, fotos } = lista[k];
         letra('normal', 9.5, TEXTO);
-        const nl = a.texto ? Math.min(doc.splitTextToSize(a.texto, AN).length, 10) : 0;
+        const nl = Math.min(doc.splitTextToSize(textoAvance(p, a), AN).length, 10);
         cabe((fotos.length ? 22 + al : 16) + nl * 4.7); // título, texto y primera fila de fotos juntos
         letra('bold', 10, MARINO);
         const tl = doc.splitTextToSize(`${num}.${k + 1} ${a.titulo}`, AN);
         doc.text(tl, M, y + 3); y += 1 + tl.length * 4.1;
         letra('normal', 8.5, GRIS).text(fechaEtapa(p, a), M, y + 3); y += 5.5;
-        if (a.texto) parrafo(a.texto);
+        parrafo(textoAvance(p, a));
         for (let i = 0; i < fotos.length; i += 3) {
           cabe(al + 7);
           const fila = await Promise.all(fotos.slice(i, i + 3).map((f) => foto(p, f)));
@@ -233,10 +242,9 @@ const PYInforme = (() => {
 
     doc.addPage();
     const ind = indice(secciones.map(([t], i) => `${i + 1}. ${t}`));
-    y = ind.y;
-    y += 6;
+    doc.addPage(); y = ARR; // el contenido queda solo en su hoja
     for (let i = 0; i < secciones.length; i++) {
-      cabe(48);
+      cabe(56);
       ind.filas[i].pag = doc.getNumberOfPages();
       y = titulo(`${i + 1}. ${secciones[i][0]}`, y);
       await secciones[i][1]();
@@ -247,6 +255,13 @@ const PYInforme = (() => {
     PY.bajar(doc.output('blob'), `${PY.archivo(`Informe ${p.nombre} ${hoy}`)}.pdf`);
   }
 
+  // Texto corto bajo el título de un avance: la descripción escrita en el
+  // panel o, si está vacía, uno armado con sus datos
+  const textoAvance = (p, a) => {
+    if (a.texto) return a.texto;
+    const e = PY.todas(p).find((x) => x.id === a.etapa), n = (a.fotos || []).length;
+    return `Actividad registrada el ${PY.fLarga(a.fecha)}${e ? `, correspondiente a la etapa «${e.nombre}»` : ''}.${n ? ` Se ${n === 1 ? 'presenta 1 foto' : `presentan ${n} fotos`} como soporte.` : ''}`;
+  };
   const fechaEtapa = (p, a) => { const e = PY.todas(p).find((x) => x.id === a.etapa); return `${PY.fLarga(a.fecha)}${e ? ` · ${e.nombre}` : ''}`; };
   async function foto(p, f, W, H) {
     try { return await recorte((((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data()) || {}).data || f.mini, W, H); } catch (e) { return recorte(f.mini, W, H); }
@@ -325,21 +340,22 @@ const PYInforme = (() => {
     PY.bajar(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${PY.archivo(`${p.nombre} ${hoy}`)}.xlsx`);
   }
 
-  // Álbum: portada y un título numerado por avance, del más antiguo al más
-  // reciente, con su fecha, etapa, descripción y fotos (dos por fila)
+  // Álbum: portada y un título numerado por avance, del más reciente al
+  // más antiguo, con su fecha, etapa, descripción y fotos (dos por fila)
   async function album(p, d) {
     const fotos = (d.avances || []).flatMap((a) => (a.fotos || []).map((f) => ({ a, f })));
     if (!fotos.length) throw new Error('Sin datos');
     const { doc, H, AN, letra, portada, cerrar, titulo, indice } = await documento();
     const an = (AN - 6) / 2, al = 57, hoy = PY.hoy();
     portada({ ante: 'Avance de obra', t1: 'Registro', t2: 'fotográfico', sub: `${PY.plural(fotos.length, 'foto')} de ${PY.plural((d.avances || []).filter((a) => (a.fotos || []).length).length, 'avance')}, con corte al ${PY.fLarga(hoy)}.`, nombre: p.nombre, ...datosPortada(p, hoy) });
-    const lista = [...d.avances].reverse().filter((a) => (a.fotos || []).length);
+    const lista = d.avances.filter((a) => (a.fotos || []).length);
     doc.addPage();
     const ind = lista.length > 1 ? indice(lista.map((a, i) => `${i + 1}. ${a.titulo}`)) : null;
-    let y = ind ? ind.y : ARR, nf = 0;
+    if (ind) doc.addPage(); // el contenido queda solo en su hoja
+    let y = ARR, nf = 0;
     const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); y = ARR; } };
     for (let k = 0; k < lista.length; k++) {
-      const a = lista[k], texto = a.texto ? (letra('normal', 9.5, TEXTO), doc.splitTextToSize(a.texto, AN)) : [];
+      const a = lista[k], texto = (letra('normal', 9.5, TEXTO), doc.splitTextToSize(textoAvance(p, a), AN));
       cabe(24 + Math.min(texto.length, 8) * 4.7 + al); // el título nunca queda solo al final de la hoja
       if (ind) ind.filas[k].pag = doc.getNumberOfPages();
       y = titulo(`${k + 1}. ${a.titulo}`, y);
