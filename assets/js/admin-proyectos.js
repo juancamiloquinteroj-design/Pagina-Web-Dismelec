@@ -486,12 +486,22 @@ const PA = (() => {
   // ---- usuarios y visibilidad
   const clave = () => { const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', r = new Uint32Array(10); crypto.getRandomValues(r); return [...r].map((x) => L[x % L.length]).join(''); };
   let cuenta = null; // datos de acceso recién creados, para copiarlos una vez
+  const textoCuenta = () => `Cuenta creada para ${E(cuenta.correo)}. ${{ enviando: 'Enviando el correo con los datos de acceso...', si: 'Le enviamos los datos de acceso por correo.', no: 'No se pudo enviar el correo: usa «Copiar datos de acceso» y envíaselos tú.' }[cuenta.envio]}${A.p.publicado ? '' : ' Publica el proyecto para que pueda verlo.'}`;
+  async function enviarDatos(c, clave, proyecto, abierto) {
+    const bien = await authCorreoBienvenida({ nombre: c.nombre, correo: c.correo, clave, proyecto });
+    c.envio = bien ? 'si' : 'no';
+    const s = $('pa-cta-estado');
+    if (!s || A !== abierto) return;
+    s.className = `admin-status ${bien ? 'ok' : 'err'}`;
+    if (cuenta === c) s.innerHTML = textoCuenta();
+    else if (!cuenta) s.textContent = bien ? `${c.correo} quedó con acceso de nuevo y le avisamos por correo. Entra con la contraseña que ya tenía.` : `${c.correo} quedó con acceso de nuevo, pero no se pudo enviar el correo. Entra con la contraseña que ya tenía.`;
+  }
   function pintarAcceso() {
     const p = A.p, escrito = {};
     document.querySelectorAll('#pa-cta input').forEach((i) => { escrito[i.name] = i.value; });
     C(`<div class="pa-dos"><div><div class="admin-card"><h2 style="margin-bottom:8px">Usuarios con acceso a este proyecto</h2><p class="pa-sub" style="margin-bottom:8px">Marca quién entra y pulsa Guardar. Una persona puede estar en varios proyectos.</p><div class="pa-checks">${clientes.map((c) => `<label><input type="checkbox" data-cliente="${E(c.uid)}"${p.clientes.includes(c.uid) ? ' checked' : ''}><span>${E(c.nombre)} <small>${E(c.email)}</small></span></label>`).join('') || '<p class="py-vacio">No hay cuentas de cliente. Crea la primera aquí abajo.</p>'}</div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Crear usuario y asignarlo</h2><form id="pa-cta" class="pa-campos"><label>Nombre<input type="text" name="nombre" maxlength="80" required></label><label>Correo<input type="email" name="correo" required></label><label>Contraseña<input type="text" name="clave" minlength="6" autocomplete="off" value="${clave()}" required></label></form>
-        <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-cta">Crear y asignar</button>${cuenta && cuenta.pid === A.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="copiar">Copiar datos de acceso</button>' : ''}<span class="admin-status" id="pa-cta-estado">${cuenta && cuenta.pid === A.id ? `Cuenta creada para ${E(cuenta.correo)}` : ''}</span></div></div></div>
+        <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-cta">Crear y asignar</button>${cuenta && cuenta.pid === A.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="copiar">Copiar datos de acceso</button>' : ''}<span class="admin-status" id="pa-cta-estado">${cuenta && cuenta.pid === A.id ? textoCuenta() : ''}</span></div></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Qué ve el cliente</h2><div class="pa-checks"><label><input type="checkbox" data-k="p.publicado"${p.publicado ? ' checked' : ''}><span><b>Proyecto publicado</b> <small>Si está apagado, nadie lo ve en el portal</small></span></label>
         ${PY.SECCIONES.map(([k, t]) => `<label><input type="checkbox" data-k="p.mostrar.${k}"${PY.ve(p, k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}<label><input type="checkbox" data-k="p.mostrar.borrarMensajes"${PY.ve(p, 'borrarMensajes') ? ' checked' : ''}><span>Puede borrar sus propios mensajes</span></label></div><p class="pa-sub" style="margin-top:10px">El avance, la línea de tiempo y los datos del proyecto siempre se muestran. Los cambios aplican al guardar.</p></div></div>`);
     Object.entries(escrito).forEach(([k, v]) => { const i = document.querySelector(`#pa-cta [name="${k}"]`); if (i && v) i.value = v; });
@@ -505,7 +515,9 @@ const PA = (() => {
       if (r.rol === 'admin') throw new Error('Ese correo es de una cuenta del equipo DISMELEC, que ya ve todos los proyectos. Para entrar como cliente usa otro correo.');
       await PY.ref(abierto.id).update({ clientes: firebase.firestore.FieldValue.arrayUnion(id) });
       if (!abierto.p.clientes.includes(id)) abierto.p.clientes.push(id);
-      cuenta = r.estado === 'nueva' ? { ...x, pid: abierto.id } : null;
+      const c = { ...x, pid: abierto.id, envio: 'enviando' };
+      cuenta = r.estado === 'nueva' ? c : null;
+      if (r.estado !== 'existente') enviarDatos(c, r.estado === 'nueva' ? x.clave : '', abierto.p.nombre, abierto);
       adminCargarUsuarios();
       if (A === abierto && tab === 'acceso') { fm.reset(); document.querySelectorAll('#pa-cta input').forEach((i) => { i.value = ''; }); pintarAcceso(); $('pa-cta-estado').className = 'admin-status ok'; if (!cuenta) $('pa-cta-estado').textContent = `${x.correo} ya tenía cuenta y quedó asignado a este proyecto. Entra con la contraseña que ya tenía; si no la recuerda, con «¿Olvidaste tu contraseña?».`; }
     } catch (e) { s.className = 'admin-status err'; s.textContent = error(e); b.disabled = false; }

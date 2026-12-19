@@ -1291,6 +1291,15 @@ async function adminCrearUsuario() {
     document.getElementById('admin-nuevo-correo').value = '';
     document.getElementById('admin-nuevo-clave').value = '';
     adminCargarUsuarios();
+    if (r.estado !== 'existente' && r.rol === 'cliente') {
+      const base = status.textContent;
+      boton.disabled = false;
+      status.textContent = `${base} Enviando el correo con los datos de acceso...`;
+      const enviado = await authCorreoBienvenida({ nombre, correo, clave: r.estado === 'nueva' ? clave : '' });
+      status.className = `admin-status ${enviado ? 'ok' : 'err'}`;
+      status.textContent = enviado ? `${base} Le enviamos sus datos de acceso por correo.`
+        : `${base} No se pudo enviar el correo: pásale tú los datos. Contraseña: ${r.estado === 'nueva' ? clave : 'la que ya tenía'}.`;
+    }
   } catch (e) {
     status.textContent = authMensajeError(e);
     status.className = 'admin-status err';

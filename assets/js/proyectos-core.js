@@ -119,7 +119,8 @@ const PY = (() => {
     const fin = cf.length ? cf.map((e) => e.fin).sort().pop() : null;
     let i = es.findIndex((e) => num(e.avance) > 0 && num(e.avance) < 100);
     if (i < 0) i = es.findIndex((e) => num(e.avance) < 100);
-    const abierto = es.some(porDefinir); // falta programar algo: no hay fecha de entrega
+    // falta programar algo: no hay fecha de entrega ni se puede hablar de atraso
+    const abierto = es.some((e) => num(e.avance) < 100 && (!esIso(e.inicio) || !esIso(e.fin)));
     const restan = fin && !abierto ? (f > fin ? -dias(siguiente(fin, p.jornada), f, p.jornada) : dias(f, fin, p.jornada)) : null;
     return { real, plan, dif: real - plan, inicio, fin, abierto, actual: i, etapa: i >= 0 ? es[i] : null, restan, hoy: f,
       hechas: es.filter((e) => num(e.avance) >= 100).length, total: es.length };

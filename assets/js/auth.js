@@ -51,6 +51,21 @@ function authCerrarSesion() {
 // de DISMELEC.
 const DISMELEC_BACKEND_URL = 'https://dismelec-backend-correos.onrender.com';
 
+// Correo de bienvenida con los datos de acceso (panel privado). El servicio
+// verifica que quien lo pide sea del equipo. Puede tardar cerca de un minuto
+// si el servidor estaba dormido. Sin `clave`, el correo dice "la que ya tenías".
+async function authCorreoBienvenida({ nombre, correo, clave, proyecto }) {
+  const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 100000);
+  try {
+    const resp = await fetch(`${DISMELEC_BACKEND_URL}/api/bienvenida`, {
+      method: 'POST', signal: corte.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await dismelecAuth.currentUser.getIdToken()}` },
+      body: JSON.stringify({ nombre, email: correo, clave: clave || '', proyecto: proyecto || '' }),
+    });
+    return resp.ok && !!(await resp.json()).ok;
+  } catch (e) { return false; } finally { clearTimeout(reloj); }
+}
+
 async function authRecuperarClave(correo) {
   const resp = await fetch(`${DISMELEC_BACKEND_URL}/api/recuperar-clave`, {
     method: 'POST',

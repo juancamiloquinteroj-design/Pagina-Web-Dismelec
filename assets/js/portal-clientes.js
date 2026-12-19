@@ -60,6 +60,8 @@ document.addEventListener('DOMContentLoaded', () => {
     pedido = new URLSearchParams(location.search).get('proyecto');
     soltarLista = null; soltar = []; proyectos = []; pid = null; yo = null; d = {};
     cuerpo.innerHTML = ''; $('pc-menu').innerHTML = ''; pagina = 'resumen';
+    flota(false); $('pc-flota').hidden = true; $('pc-flota-form').reset(); quitarAviso();
+    document.title = document.title.replace(/^\(\d+\) /, '');
   }
 
   // El tablero solo aparece cuando ya se sabe que la cuenta tiene acceso y
@@ -163,6 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function abrirInicio() {
     soltar.forEach((f) => f()); soltar = [];
     pid = null; d = {}; pagina = 'resumen';
+    flota(false); quitarAviso();
     $('pc-sel').hidden = true;
     pintarMenu(); pintarInicio();
     proyectos.filter((p) => PY.ve(p, 'presupuesto')).forEach((p) => PY.ref(p.id).collection('secciones').doc('presupuesto').get()
@@ -193,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function abrir(id) {
     pid = id; sel = -1; selLegal = -1; d = {};
+    flota(false); quitarAviso(); $('pc-flota-form').reset();
     escuchar();
     pintar(true);
     scrollTo(0, 0);
@@ -207,13 +211,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (PY.ve(p, 'avances')) oir(r.collection('avances').orderBy('fecha', 'desc'), 'avances', lista, pintarAvances);
     if (PY.ve(p, 'documentos')) oir(r.collection('documentos').orderBy('fecha', 'desc'), 'documentos', lista, pintarDocs);
     if (PY.ve(p, 'mensajes')) {
-      oir(r.collection('mensajes').orderBy('fecha'), 'mensajes', lista, pintarMensajes);
+      let vistos = null; // avisa solo de lo que llega después de abrir
+      oir(r.collection('mensajes').orderBy('fecha'), 'mensajes', lista, () => {
+        const l = d.mensajes || [], nuevo = vistos && l.filter((m) => m.rol === 'admin' && !vistos.has(m.id)).pop();
+        vistos = new Set(l.map((m) => m.id));
+        pintarMensajes();
+        if (nuevo && yo.rol !== 'admin' && !leyendo()) avisarRespuesta(nuevo);
+      });
       if (yo.rol !== 'admin') oir(dismelecDb.collection('buzon').doc(pid), 'buzon', (s) => s.data({ serverTimestamps: 'estimate' }) || {}, () => { marcarLeido(); pintarMenu(); });
     }
   }
-  // "Leído" cuando el cliente tiene abierta la página Mensajes
+  // "Leído" cuando el cliente tiene a la vista la conversación
+  const leyendo = () => (pagina === 'mensajes' || !$('pc-flota-caja').hidden) && !document.hidden;
   function marcarLeido() {
-    if (pagina !== 'mensajes' || yo.rol === 'admin' || !d.buzon || !PY.sinLeerCliente(d.buzon) || document.hidden) return;
+    if (!leyendo() || yo.rol === 'admin' || !d.buzon || !PY.sinLeerCliente(d.buzon)) return;
     dismelecDb.collection('buzon').doc(pid).set({ cl: d.buzon.au }, { merge: true }).catch(() => {});
   }
   document.addEventListener('visibilitychange', () => { if (yo && pid) marcarLeido(); });
@@ -304,6 +315,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const varios = proyectos.length > 1;
     const otros = varios && pid && proyectos.some((p) => p.id !== pid && buzones[p.id] && PY.sinLeerCliente(buzones[p.id]));
     const inicio = varios ? `<button type="button" data-inicio${pid ? '' : ' aria-current="page"'}>${ico('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 12h18"/>')}<span>Mis proyectos</span>${otros ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>${pid ? '<hr>' : ''}` : '';
+    pintarFlota();
     if (!pid) { $('pc-menu').innerHTML = inicio; return; }
     const nuevoMsj = pagina !== 'mensajes' && d.buzon && PY.sinLeerCliente(d.buzon);
     $('pc-menu').innerHTML = inicio + paginas().map(([k, t, i]) => `<button type="button" data-ir="${k}"${k === pagina ? ' aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'mensajes' && nuevoMsj ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>`).join('');
@@ -313,7 +325,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = actual(), e = ESTADOS[p.estado] || ESTADOS.ejecucion, x = p.datos || {};
     const sub = [x.contrato, x.cliente, x.municipio, x.potencia, x.tension].filter(Boolean).map(PY.esc).join(' · ');
     $('pc-cab').innerHTML = `<div><h1>${PY.esc(p.nombre)} <span class="py-chip ${e[0]}">${e[1]} (${PY.pct(PY.avanceReal(p))})</span></h1>${sub ? `<p>${sub}</p>` : ''}</div>
-      ${pagina === 'informes' ? '' : `<div class="pc-cab-btn"><button type="button" class="pc-mini" data-informe="pdf">${BAJAR}Informe completo (PDF)</button><button type="button" class="pc-mini" data-informe="excel">${BAJAR}Excel</button>${PY.ve(p, 'mensajes') && pagina !== 'mensajes' ? ir('mensajes', 'Escribir a DISMELEC') : ''}</div>`}`;
+      ${pagina === 'informes' ? '' : `<div class="pc-cab-btn"><button type="button" class="pc-mini" data-informe="pdf">${BAJAR}Informe completo (PDF)</button><button type="button" class="pc-mini" data-informe="excel">${BAJAR}Excel</button></div>`}`;
   }
 
   // ---- tarjetas del resumen, cada una con su minigráfica
@@ -430,7 +442,10 @@ document.addEventListener('DOMContentLoaded', () => {
       ${x.url ? `<a class="pc-mini" href="${PY.esc(PY.enlaceSeguro(x.url))}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}">${BAJAR}Descargar</button>`}</li>`).join('')}</ul>` : '<p class="py-vacio">Todavía no hay documentos.</p>';
   }
   function pintarMensajes() {
-    const el = $('pc-chat');
+    [$('pc-chat'), $('pc-flota-chat')].forEach(pintarChatEn);
+    pintarFlota();
+  }
+  function pintarChatEn(el) {
     if (!el) return;
     if (d.mensajes === undefined) { el.innerHTML = '<p class="py-vacio">Cargando…</p>'; return; }
     el.innerHTML = (d.mensajes || []).length ? PY.mensajesHtml(d.mensajes, yo.rol === 'admin', (m) => yo.rol === 'admin' || (m.autor === yo.uid && PY.ve(actual(), 'borrarMensajes'))) : '<p class="py-vacio">¿Una duda o comentario sobre tu proyecto? Escríbelo aquí y el equipo de DISMELEC lo recibe.</p>';
@@ -446,12 +461,59 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function enviar(ev) {
     ev.preventDefault();
-    const t = $('pc-texto'), texto = t.value.trim(), b = ev.target.querySelector('button'), m = $('pc-msj-error');
+    const t = ev.target.querySelector('textarea'), texto = t.value.trim(), b = ev.target.querySelector('button'), m = ev.target.parentNode.querySelector('.py-error');
     if (!texto) return;
     b.disabled = true; m.textContent = '';
     try { await PY.enviarMensaje(pid, texto, yo); t.value = ''; } catch (e) { m.textContent = 'No se pudo enviar el mensaje. Inténtalo de nuevo.'; }
     b.disabled = false;
   }
+
+  async function borrarMsj(b) {
+    if (!confirm('¿Borrar este mensaje? No se puede recuperar.')) return;
+    const m = b.closest('section').querySelector('.py-error');
+    m.textContent = '';
+    try { await PY.borrarMensaje(pid, b.dataset.msjBorrar, d.buzon); } catch (e) { m.textContent = 'No se pudo borrar el mensaje.'; }
+  }
+
+  // ------------------------------------------------------------ chat flotante
+  function flota(abrir) {
+    $('pc-flota-caja').hidden = !abrir;
+    $('pc-flota-btn').setAttribute('aria-expanded', abrir);
+    if (!abrir) return;
+    quitarAviso(); pintarMensajes(); marcarLeido();
+    $('pc-flota-form').querySelector('textarea').focus();
+  }
+  function pintarFlota() {
+    const hay = !!pid && !!actual() && PY.ve(actual(), 'mensajes');
+    if (!hay || pagina === 'mensajes') $('pc-flota-caja').hidden = true;
+    $('pc-flota').hidden = !hay || pagina === 'mensajes';
+    const ms = (t) => (t && t.toMillis ? t.toMillis() : 0), nuevos = hay && yo.rol !== 'admin' && d.buzon && PY.sinLeerCliente(d.buzon) && !leyendo();
+    const n = nuevos ? Math.max(1, (d.mensajes || []).filter((m) => m.rol === 'admin' && ms(m.fecha) > ms(d.buzon.cl)).length) : 0;
+    $('pc-flota-n').hidden = !n;
+    $('pc-flota-n').textContent = n;
+    $('pc-flota-btn').classList.toggle('nuevo', n > 0);
+    $('pc-flota-btn').setAttribute('aria-label', n ? `Abrir chat con DISMELEC: ${PY.plural(n, 'respuesta')} sin leer` : 'Abrir chat con DISMELEC');
+    document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, '');
+  }
+  function quitarAviso() { document.querySelectorAll('.pc-respuesta').forEach((x) => x.remove()); }
+  function avisarRespuesta(m) {
+    quitarAviso();
+    const v = document.createElement('button');
+    v.type = 'button';
+    v.className = 'pc-respuesta';
+    v.innerHTML = `<strong>DISMELEC te respondió</strong><span>${PY.esc(m.texto)}</span>`;
+    v.addEventListener('click', () => flota(true));
+    $('pc-flota').appendChild(v);
+    setTimeout(() => v.remove(), 15000);
+  }
+  $('pc-flota-btn').addEventListener('click', () => flota($('pc-flota-caja').hidden));
+  $('pc-flota-x').addEventListener('click', () => { flota(false); $('pc-flota-btn').focus(); });
+  $('pc-flota-form').addEventListener('submit', enviar);
+  $('pc-flota-caja').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') flota(false);
+    else if (ev.key === 'Enter' && !ev.shiftKey && ev.target.matches('textarea')) { ev.preventDefault(); $('pc-flota-form').requestSubmit(); }
+  });
+  $('pc-flota-chat').addEventListener('click', (ev) => { const b = ev.target.closest('[data-msj-borrar]'); if (b) borrarMsj(b); });
 
   // ------------------------------------------------------------ clics
   function irA(k) { if (!pid) return; pagina = k; pintar(true); scrollTo(0, 0); }
@@ -462,12 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!b) return;
     const x = b.dataset;
     if (x.etapa !== undefined) { if (b.closest('#pc-legal')) selLegal = +x.etapa; else sel = +x.etapa; pintarRuta(); return; }
-    if (x.msjBorrar) {
-      if (!confirm('¿Borrar este mensaje? No se puede recuperar.')) return;
-      $('pc-msj-error').textContent = '';
-      try { await PY.borrarMensaje(pid, x.msjBorrar, d.buzon); } catch (e) { if ($('pc-msj-error')) $('pc-msj-error').textContent = 'No se pudo borrar el mensaje.'; }
-      return;
-    }
+    if (x.msjBorrar) { borrarMsj(b); return; }
     if (x.ir) { irA(x.ir); return; }
     if (x.proyecto) { $('pc-proyecto').innerHTML = opcionesProy(x.proyecto); $('pc-sel').hidden = false; abrir(x.proyecto); return; }
     if (x.foto) { const [id, i] = x.foto.split('|'); verFoto(d.avances.find((a) => a.id === id), +i); return; }
