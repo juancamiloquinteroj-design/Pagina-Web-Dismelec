@@ -357,10 +357,12 @@ const PY = (() => {
     });
   }
 
+  // La versión (?v=) con que el HTML pidió este archivo va también en los que se cargan después
+  const VER = ((document.currentScript && document.currentScript.src) || '').split('?')[1] || '';
   const _libs = {};
   const libreria = (ruta) => _libs[ruta] || (_libs[ruta] = new Promise((ok, mal) => {
     const s = document.createElement('script');
-    s.src = ruta; s.onload = ok;
+    s.src = VER ? `${ruta}?${VER}` : ruta; s.onload = ok;
     s.onerror = () => { delete _libs[ruta]; mal(new Error('No se pudo cargar el generador. Revisa tu conexión.')); };
     document.head.appendChild(s);
   }));

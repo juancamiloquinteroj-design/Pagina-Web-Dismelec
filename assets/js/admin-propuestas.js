@@ -330,7 +330,7 @@ const PP = (() => {
   const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', lineas: (a.lineas || []).map(completa), sucio: false });
   const grupos = () => [...new Set(apus.map((a) => a.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   function pintarApus() {
-    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por página">Descargar Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-pdf" title="Los APUs de la lista, uno por página">PDF</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por página, con fórmulas">Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
     filasApus(); pintarPanelApu();
   }
   const verApus = () => apus.filter((a) => (!f.grupo || a.grupo === f.grupo) && PR.coincide(f.apus, a.codigo, a.nombre, a.grupo));
@@ -346,7 +346,7 @@ const PP = (() => {
     const t = (k, n, m, x = '') => `<label${x}>${n}<input type="text" data-k="U.${k}" value="${E(U[k])}" maxlength="${m}"${k === 'grupo' ? ' list="pp-grupos"' : ''}></label>`;
     c.innerHTML = `<div class="pp-dcab"><div><small>${U.id ? 'APU de la biblioteca' : 'APU nuevo'}</small><strong>${E(U.codigo)}</strong></div><div><small>Costo directo</small><strong data-v="T"></strong></div></div>
       <div class="pp-ficha">${t('nombre', 'Nombre', 300, ' class="ancho"')}${t('codigo', 'Código', 40)}${t('unidad', 'Unidad', 20)}${t('grupo', 'Grupo', 80)}</div><datalist id="pp-grupos">${grupos().map((g) => `<option value="${E(g)}">`).join('')}</datalist>
-      ${tablaLineas(false)}<div class="pp-pie"><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="apu-guardar">Guardar APU</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-excel">Descargar Excel</button>${U.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="apu-eliminar">Eliminar</button>' : ''}</div>
+      ${tablaLineas(false)}<div class="pp-pie"><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="apu-guardar">Guardar APU</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-pdf">Descargar PDF</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-excel">Descargar Excel</button>${U.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="apu-eliminar">Eliminar</button>' : ''}</div>
       <p class="pa-sub">Los precios vienen de Materiales y personal. Al cambiarlos allá, este APU se actualiza.</p>`;
     // un cambio llegado de la base repinta el panel sin borrar el «Guardado»
     refrescar(); if (U.sucio) estado(); else $('pp-guardar').disabled = true;
@@ -445,7 +445,7 @@ const PP = (() => {
       if (k === 'mes' && el.value === celda(x, k)) return;
       // Las dos columnas son el mismo precio: un 0 en el día no borra el del mes
       if (k === 'precio' && !v && x.precio && t !== 'mat' && t !== 'mo') { vuelve(); estado('El valor día sale solo del valor mes: no hace falta escribirlo.'); return; }
-      const precio = k === 'mes' && porMes(x) ? PR.cent(v / (PR.n0(p.dias) || 21)) : v;
+      const precio = k === 'mes' && porMes(x) ? PR.delMes(v, p.dias) : v;
       if (precio === x.precio) { vuelve(); return; }
       fn = (q) => conPrecio(q, precio);
     } else {
@@ -473,7 +473,7 @@ const PP = (() => {
     const r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', mo ? 'Cargo' : 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campos}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en el valor día (por ejemplo, 5).</p>' : ''}` });
     if (!r || !r.nombre.trim()) return null;
     const p = per(), unidad = (r.unidad || '').trim() || T.und, sal = mo ? PR.numero(r.sal, true) || '' : '', mes = PR.numero(r.mes);
-    const precio = sal ? PR.cargo(sal, p).dia : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.cent(mes / (PR.n0(p.dias) || 21)) : mes) : PR.numero(r.precio);
+    const precio = sal ? PR.cargo(sal, p).dia : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.delMes(mes, p.dias) : mes) : PR.numero(r.precio);
     if (precio == null || precio < 0 || sal < 0) { alert(mo ? 'Escribe el factor salarial o el valor día.' : 'El precio no es un número válido.'); return null; }
     const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal };
     await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });
@@ -489,11 +489,12 @@ const PP = (() => {
     try { plan = await (await archivos()).leer(arch, ins, apus, per()); } catch (e) { estado(error(e), true); return; }
     estado();
     const cam = PR.ORDEN.flatMap((t) => plan.ins[t].map((o) => ({ ...o, t }))), nv = cam.filter((o) => o.nuevo), pr = cam.filter((o) => !o.nuevo && o.x.precio !== o.antes.precio), ot = cam.filter((o) => !o.nuevo && o.x.precio === o.antes.precio), an = plan.apus.filter((a) => !a.id), ac = plan.apus.filter((a) => a.id);
+    const vp = (x, t) => (['eq', 'epp', 'tra'].includes(t) && !PR.esPct({ ...x, t }) && porMes(x) ? `${PY.plata(PR.peso(x.precio * (PR.n0(per().dias) || 21)))} mes` : PY.plata(x.precio));
     const n = cam.length + plan.apus.length, tabla = (t, cab, l, fila) => (l.length ? `<h3>${t} (${l.length})</h3><div class="pa-scroll"><table class="pa-tabla"><thead><tr>${cab}</tr></thead><tbody>${l.slice(0, 200).map(fila).join('')}</tbody></table></div>${l.length > 200 ? `<p class="pa-sub">Y ${l.length - 200} más.</p>` : ''}` : '');
     const r = await dialogo({ titulo: 'Revisa antes de guardar', sub: E(arch.name), ancho: 820, ok: n ? 'Guardar cambios' : '', cuerpo: `<div class="pp-res"><span><b>${nv.length}</b> insumos nuevos</span><span><b>${pr.length}</b> cambian de precio</span><span><b>${plan.iguales}</b> quedan igual</span><span><b>${plan.apus.length}</b> APUs por cargar</span>${plan.errores.length ? `<span class="mal"><b>${plan.errores.length}</b> avisos</span>` : ''}</div>
       ${plan.notas.map((x) => `<p class="pa-sub">${E(x)}</p>`).join('')}${plan.errores.length ? `<h3>Filas que no se cargan</h3><ul class="pp-err">${plan.errores.slice(0, 100).map((x) => `<li>${E(x)}</li>`).join('')}</ul>` : ''}
-      ${tabla('Cambian de precio', '<th>Insumo</th><th class="n">Antes</th><th class="n">Ahora</th><th class="n">Cambio</th>', pr, (o) => { const d = o.antes.precio ? (o.x.precio / o.antes.precio - 1) * 100 : 0; return `<tr><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td class="n">${PY.plata(o.antes.precio)}</td><td class="n"><strong>${PY.plata(o.x.precio)}</strong></td><td class="n">${d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''}</td></tr>`; })}
-      ${tabla('Nuevos', '<th>Lista</th><th>Insumo</th><th>Und</th><th class="n">Precio</th>', nv, (o) => `<tr><td>${PR.TIPOS[o.t].corto}</td><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td>${E(o.x.unidad)}</td><td class="n">${PR.esPct({ ...o.x, t: o.t }) ? `${PR.ver(o.x.precio)} %` : PY.plata(o.x.precio)}</td></tr>`)}
+      ${tabla('Cambian de precio', '<th>Insumo</th><th class="n">Antes</th><th class="n">Ahora</th><th class="n">Cambio</th>', pr, (o) => { const d = o.antes.precio ? (o.x.precio / o.antes.precio - 1) * 100 : 0; return `<tr><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td class="n">${vp(o.antes, o.t)}</td><td class="n"><strong>${vp(o.x, o.t)}</strong></td><td class="n">${d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''}</td></tr>`; })}
+      ${tabla('Nuevos', '<th>Lista</th><th>Insumo</th><th>Und</th><th class="n">Precio</th>', nv, (o) => `<tr><td>${PR.TIPOS[o.t].corto}</td><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td>${E(o.x.unidad)}</td><td class="n">${PR.esPct({ ...o.x, t: o.t }) ? `${PR.ver(o.x.precio)} %` : vp(o.x, o.t)}</td></tr>`)}
       ${tabla('Cambian otros datos', '<th>Insumo</th><th>Und</th><th>Proveedor</th>', ot, (o) => `<tr><td>${E(o.x.cod)} · ${E(o.x.nombre)}</td><td>${E(o.x.unidad)}</td><td>${E(o.x.prov)}</td></tr>`)}
       ${tabla('APUs', '<th>APU</th><th>Und</th><th class="n">Insumos</th><th></th>', [...an, ...ac], (o) => `<tr><td>${E(o.a.codigo)} · ${E(o.a.nombre)}</td><td>${E(o.a.unidad)}</td><td class="n">${o.a.lineas.length}</td><td>${o.id ? 'Reemplaza el actual' : 'Nuevo'}</td></tr>`)}
       ${n ? '' : '<p class="pa-sub">El archivo no trae nada distinto a lo que ya está guardado.</p>'}` });
@@ -592,10 +593,10 @@ const PP = (() => {
   }
   // Lo que los APUs en Excel necesitan y no va en cada línea
   const extraApus = () => ({ per: per(), sal: Object.fromEntries(Object.values(de).map((x) => [x.id, PR.n0(x.sal)])), cod: Object.fromEntries(Object.values(de).map((x) => [x.id, x.cod])), grupo: Object.fromEntries(apus.map((a) => [a.id, a.grupo || ''])) });
-  async function bajarApus(l) {
+  async function bajarApus(l, tipo = 'apus') {
     l = l.filter((a) => a.lineas.length); if (!l.length) { estado('No hay APUs con insumos para descargar.', true); return; }
     estado('Generando el Excel...');
-    try { await (await archivos()).apus(l, ajustes(), extraApus()); estado(); } catch (e) { estado(error(e), true); }
+    try { await (await archivos())[tipo](l, ajustes(), extraApus()); estado(); } catch (e) { estado(error(e), true); }
   }
   async function actualizarPrecios() {
     const cambios = new Map(), nuevo = JSON.parse(JSON.stringify(P.caps));
@@ -647,6 +648,8 @@ const PP = (() => {
     'apu-nuevo': () => { if (!salir()) return; U = { id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: '', unidad: 'und', grupo: f.grupo, nota: '', lineas: [], sucio: false }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-guardar': guardarApu,
     'apu-excel': () => bajarApus([U]),
+    'apu-pdf': () => bajarApus([U], 'apusPdf'),
+    'apus-pdf': () => bajarApus(verApus().map(abrirApu), 'apusPdf'),
     'apus-excel': () => bajarApus(verApus().map(abrirApu)),
     'apu-duplicar': () => { if (!salir()) return; U = { ...U, id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: `${U.nombre} (copia)`, lineas: U.lineas.map((l) => ({ ...l })), sucio: true }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-eliminar': async () => { if (!confirm(`¿Eliminar ${U.codigo} de la biblioteca? Las propuestas que ya lo usan conservan su copia.`)) return; const id = U.id; U = null; await apusRef().doc(id).delete(); apus = apus.filter((a) => a.id !== id); pintarApus(); },

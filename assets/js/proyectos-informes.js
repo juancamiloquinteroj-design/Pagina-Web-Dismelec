@@ -69,9 +69,9 @@ const PYInforme = (() => {
       pie();
     }
     // Membrete y número de página en todas menos la portada
-    function cerrar(titulo, nombre) {
+    function cerrar(titulo, nombre, hasta) { // hasta: última página con membrete
       const n = doc.getNumberOfPages();
-      for (let i = 2; i <= n; i++) {
+      for (let i = 2; i <= (hasta || n); i++) {
         doc.setPage(i);
         pegar(arriba, 'arriba', 0, 0, W); pie();
         letra('bold', 9.5, MARINO).text(titulo.toUpperCase(), W - M, 13, { align: 'right' });
