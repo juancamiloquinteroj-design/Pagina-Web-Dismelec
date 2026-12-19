@@ -233,9 +233,9 @@ const PA = (() => {
   const subiendo = {};
   function pintarPdfs() {
     document.querySelectorAll('#pa-cron [data-pdfs]').forEach((el) => {
-      const id = el.dataset.pdfs;
-      el.innerHTML = `${(A.documentos || []).filter((x) => x.sentido === 'aprobacion' && x.partes && x.tramite === id).map((x) => `<span><button type="button" class="pc-mini" data-doc-bajar="${E(x.id)}" title="Descargar ${E(x.nombre)}">${E(x.nombre)}</button><button type="button" class="pa-x" data-doc-borrar="${E(x.id)}" aria-label="Eliminar ${E(x.nombre)}">×</button></span>`).join('')}
-        ${subiendo[id] ? `<small${subiendo[id].malo ? ' class="err"' : ''}>${E(subiendo[id].t)}</small>` : ''}${subiendo[id] && !subiendo[id].malo ? '' : `<label class="pc-mini">Adjuntar PDF<input type="file" accept=".pdf,application/pdf" multiple hidden data-adjuntar="${E(id)}"></label>`}`;
+      const id = el.dataset.pdfs, l = (A.documentos || []).filter((x) => x.sentido === 'aprobacion' && x.partes && x.tramite === id);
+      el.innerHTML = `${l.map((x) => `<span><button type="button" class="pc-mini" data-doc-bajar="${E(x.id)}" title="Descargar ${E(x.nombre)}">${E(x.nombre)}</button><button type="button" class="pa-x" data-doc-borrar="${E(x.id)}" aria-label="Eliminar ${E(x.nombre)}">×</button></span>`).join('')}
+        ${subiendo[id] ? `<small${subiendo[id].malo ? ' class="err"' : ''}>${E(subiendo[id].t)}</small>` : ''}${subiendo[id] && !subiendo[id].malo ? '' : `<label class="pc-mini" title="Adjuntar PDF">${l.length ? '+' : 'Adjuntar PDF'}<input type="file" accept=".pdf,application/pdf" multiple hidden data-adjuntar="${E(id)}"></label>`}`;
     });
   }
   async function adjuntar(id, files) {
