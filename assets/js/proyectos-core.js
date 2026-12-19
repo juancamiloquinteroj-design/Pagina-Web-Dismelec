@@ -273,7 +273,7 @@ const PY = (() => {
         <button type="button" data-etapa="${i}" aria-pressed="${i === sel}">
           <span class="py-punto"><i>${av >= 100 ? CHECK : av > 0 ? `${Math.round(av)}%` : i + 1}</i></span>
           <strong>${esc(e.nombre)}</strong>
-          <small>${esIso(e.inicio) ? `${fCorta(e.inicio)} – ${fCorta(e.fin)}` : porDefinir(e) ? 'Sin fecha prevista' : '--'}</small>
+          <small>${esIso(e.inicio) ? (esIso(e.fin) ? `${fCorta(e.inicio)} – ${fCorta(e.fin)}` : `Desde ${fCorta(e.inicio)}`) : porDefinir(e) ? 'Sin fecha prevista' : 'Por definir'}</small>
           <small class="py-est">${st.t}${d ? ` · ${plural(d, 'día')}` : ''}</small>
         </button></li>`;
     }).join('')}</ol>`;

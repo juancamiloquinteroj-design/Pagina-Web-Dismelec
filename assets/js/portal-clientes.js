@@ -221,8 +221,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const CUERPOS = {
     resumen: (v) => `<div class="pc-kpis" id="pc-kpis"></div>
-      ${tarjeta('Línea de tiempo y estado del proyecto', RUTA, { acc: ir('tiempo', 'Ver cronograma') })}
-      ${hayLegal() ? tarjeta('Legalización ante el operador de red', LEGAL, { acc: ir('legal', 'Ver trámites') }) : ''}
+      ${tarjeta('Línea de tiempo y estado del proyecto', '<div id="pc-ruta" class="pc-graf anim"></div>', { acc: ir('tiempo', 'Ver cronograma') })}
+      ${hayLegal() ? tarjeta('Legalización ante el operador de red', '<div id="pc-legal" class="pc-graf anim"></div>', { acc: ir('legal', 'Ver trámites') }) : ''}
       ${v('presupuesto') ? tarjeta('Estado del presupuesto', `${PRESU}<div id="pc-totales"></div>`, { clase: 'pc-6', ley: LEY_BARRAS, acc: ir('presupuesto', 'Ver detalle') }) : ''}
       ${v('avances') ? tarjeta('Galería de avances', '<div id="pc-galeria"></div>', { clase: 'pc-6', acc: ir('avances', 'Ver todo') + ALBUM }) : ''}
       ${v('presupuesto') && v('avances') ? '' : tarjeta('Avance planeado y real', CURVA, { clase: v('presupuesto') || v('avances') ? 'pc-6' : '', ley: LEY_CURVA, acc: png('curva') })}
@@ -291,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---- tarjetas del resumen, cada una con su minigráfica
   function pintarKpis() {
     if (!$('pc-kpis')) return;
-    const p = actual(), r = PY.resumen(p), C = PY.colores(), k = [], W = 240, H = 40;
+    const p = actual(), r = PY.resumen(p), C = PY.colores(), k = [], W = 240, H = 28;
     const mini = (s) => `<svg class="pc-mg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
     const hab = p.jornada === 'cal' ? '' : ' hábiles';
     if (r.inicio) {
@@ -343,19 +343,21 @@ document.addEventListener('DOMContentLoaded', () => {
         .map((x) => `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}" title="${PY.esc(x.nombre)}">${BAJAR}<span>${PY.esc(x.nombre)}</span></button>`).join('');
     });
   }
-  // Una línea de tiempo: recorrido, detalle de la etapa elegida y gantt
+  // Una línea de tiempo: recorrido, detalle de la etapa elegida y gantt. En el
+  // resumen no hay detalle: tocar una etapa abre su página con ella elegida.
   function pintarPista(p, idRuta, idDetalle, idGantt, elegida) {
-    const el = $(idRuta), es = PY.etapasDe(p), g = $(idGantt);
+    const el = $(idRuta), es = PY.etapasDe(p), g = $(idGantt), det = $(idDetalle);
     if (g) g.innerHTML = PY.gantt(p, ancho(g), PY.colores()) || '<p class="py-vacio">Las etapas todavía no tienen fechas.</p>';
     if (!el) return;
-    if (!es.length) { el.innerHTML = '<p class="py-vacio">El cronograma todavía no está cargado.</p>'; $(idDetalle).innerHTML = ''; return; }
+    if (!es.length) { el.innerHTML = '<p class="py-vacio">El cronograma todavía no está cargado.</p>'; if (det) det.innerHTML = ''; return; }
     const i = elegida >= 0 && elegida < es.length ? elegida : PY.resumen(p).actual, e = es[i];
-    el.innerHTML = PY.recorrido(p, i);
-    if (!e) { $(idDetalle).innerHTML = ''; return; }
+    el.innerHTML = PY.recorrido(p, det ? i : -1);
+    if (!det) return;
+    if (!e) { det.innerHTML = ''; return; }
     const st = PY.estadoEtapa(e, PY.hoy()), n = PY.diasEtapa(e, p.jornada), esLegal = idRuta === 'pc-legal';
     const tareas = String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean);
-    $(idDetalle).innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
-      ${PY.esIso(e.inicio) ? `<span>${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}</span>` : PY.porDefinir(e) ? `<span>Fecha por definir${esLegal ? ' según el avance de la construcción' : ''}</span>` : ''}${n ? `<span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : n === 1 ? ' hábil' : ' hábiles'}</b></span>` : ''}
+    det.innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
+      ${PY.esIso(e.inicio) ? `<span>${PY.esIso(e.fin) ? `${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}` : `Desde ${PY.fLarga(e.inicio)}`}</span>` : PY.porDefinir(e) ? `<span>Fecha por definir${esLegal ? ' según el avance de la construcción' : ''}</span>` : ''}${n ? `<span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : n === 1 ? ' hábil' : ' hábiles'}</b></span>` : ''}
       ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}${esLegal ? `<span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span>` : ''}</div>`;
   }
   function pintarCurva() {
@@ -432,7 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = ev.target.closest('button');
     if (!b) return;
     const x = b.dataset;
-    if (x.etapa !== undefined) { if (b.closest('#pc-legal')) selLegal = +x.etapa; else sel = +x.etapa; pintarRuta(); return; }
+    if (x.etapa !== undefined) { const lg = !!b.closest('#pc-legal'); if (lg) selLegal = +x.etapa; else sel = +x.etapa; if (pagina === 'resumen') irA(lg ? 'legal' : 'tiempo'); else pintarRuta(); return; }
     if (x.ir) { irA(x.ir); return; }
     if (x.proyecto) { $('pc-proyecto').innerHTML = opcionesProy(x.proyecto); $('pc-sel').hidden = false; abrir(x.proyecto); return; }
     if (x.foto) { const [id, i] = x.foto.split('|'); verFoto(d.avances.find((a) => a.id === id), +i); return; }
@@ -492,8 +494,17 @@ document.addEventListener('DOMContentLoaded', () => {
     ver();
   }
 
+  // La hoja se diseña a 1760 px de ancho y se escala completa a la pantalla:
+  // se ve igual en un portátil que en un monitor grande. Usa el ancho de la
+  // ventana (no el útil) para que Ctrl + siga ampliando. En celular no aplica.
+  function escalar() {
+    const z = innerWidth < 1000 ? 1 : Math.min(1.5, Math.max(0.68, (outerWidth || innerWidth) / 1760));
+    dash.style.zoom = z;
+    dash.style.setProperty('--z', z);
+  }
+  escalar();
   let reloj = null;
   const redibujar = () => { if (yo && !pid && proyectos.length > 1) pintarInicio(); else if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
-  addEventListener('resize', () => { clearTimeout(reloj); reloj = setTimeout(redibujar, 150); });
+  addEventListener('resize', () => { escalar(); clearTimeout(reloj); reloj = setTimeout(redibujar, 150); });
   document.querySelectorAll('#portal-dashboard [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setTimeout(redibujar, 0)));
 });

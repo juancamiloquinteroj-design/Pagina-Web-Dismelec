@@ -31,30 +31,67 @@ const PA = (() => {
     const malo = (e) => { if (vista === 'lista') raiz().innerHTML = `<div class="pa"><div class="admin-card"><h2>No se pudieron cargar los proyectos</h2><p class="pa-sub">${E(error(e))}</p></div></div>`; };
     soltar.push(db().collection('proyectos').onSnapshot((s) => {
       lista = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
-      if (vista === 'lista') pintar();
+      avisos(); // también repinta la lista
       anotarUsuarios();
     }, malo));
     soltar.push(db().collection('usuarios').onSnapshot((s) => {
       clientes = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((u) => u.rol === 'cliente').sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
       if (vista === 'proyecto' && tab === 'acceso') pintarAcceso(); else if (vista === 'lista') pintar();
     }, () => {}));
-    soltar.push(db().collection('buzon').onSnapshot((s) => { buzon = {}; s.docs.forEach((d) => { buzon[d.id] = d.data({ serverTimestamps: 'estimate' }); }); avisos(); leer(); }, () => {}));
+    soltar.push(db().collection('buzon').onSnapshot((s) => { buzon = {}; s.docs.forEach((d) => { buzon[d.id] = d.data({ serverTimestamps: 'estimate' }); }); traerNuevos(); leer(); }, () => {}));
     soltar.push(db().collection('config').doc('portal').onSnapshot((s) => { config = s.data() || {}; }, () => {}));
     vista = 'lista'; A = null; pintar();
   }
-  function detener() { soltar.forEach((f) => f()); soltarProy.forEach((f) => f()); soltar = []; soltarProy = []; yo = null; lista = []; A = null; vista = 'lista'; if (raiz()) raiz().innerHTML = ''; }
+  function detener() { soltar.forEach((f) => f()); soltarProy.forEach((f) => f()); soltar = []; soltarProy = []; yo = null; lista = []; buzon = {}; nuevos = {}; vistos = null; document.title = document.title.replace(/^\(\d+\) /, ''); document.querySelectorAll('.pa-emergente').forEach((x) => x.remove()); A = null; vista = 'lista'; if (raiz()) raiz().innerHTML = ''; }
 
-  // Campanita y número en el menú: mensajes de clientes sin leer
+  // Campanita, número en el menú y en la pestaña del navegador, y aviso
+  // emergente: mensajes de clientes sin leer, con proyecto, quién y cuándo.
+  let nuevos = {}, vistos = null; // nuevos[proyecto] = {cu, l: mensajes sin leer, el último primero}
+  const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
+  const nombreDe = (k) => (lista.find((p) => p.id === k) || {}).nombre || 'Proyecto';
+  async function traerNuevos() {
+    await Promise.all(Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k]) && (nuevos[k] || {}).cu !== ms(buzon[k].cu)).map(async (k) => {
+      const cu = ms(buzon[k].cu), al = ms(buzon[k].al);
+      const s = await PY.ref(k).collection('mensajes').orderBy('fecha', 'desc').limit(30).get();
+      nuevos[k] = { cu, l: s.docs.map((x) => x.data()).filter((x) => x.rol !== 'admin' && ms(x.fecha) > al) };
+    })).catch(() => {});
+    if (!yo) return;
+    const antes = vistos; vistos = {};
+    Object.keys(buzon).forEach((k) => { vistos[k] = ms(buzon[k].cu); });
+    avisos();
+    if (antes) Object.keys(buzon).filter((k) => vistos[k] > (antes[k] || 0) && PY.sinLeerEquipo(buzon[k]) && !(A && A.id === k && tab === 'mensajes' && !raiz().hidden)).forEach(emergente);
+  }
+  function filaAviso(k) {
+    const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: buzon[k].ct || 'Mensaje nuevo', fecha: buzon[k].cu };
+    return `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E(nombreDe(k))}${l.length > 1 ? ` <em>${l.length}</em>` : ''}</strong><span>${u.nombre ? `<b>${E(u.nombre)}:</b> ` : ''}${E(u.texto)}</span><small>${PY.hora(u.fecha)}</small></button>`;
+  }
+  function emergente(k) {
+    document.querySelectorAll('.pa-emergente').forEach((x) => x.remove());
+    const v = document.createElement('div');
+    v.className = 'pa-emergente';
+    v.setAttribute('role', 'status');
+    v.innerHTML = `<p>Mensaje nuevo de un cliente<button type="button" aria-label="Cerrar aviso">×</button></p>${filaAviso(k)}`;
+    v.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; v.remove(); if (b.dataset.buzon) irAMensajes(k); });
+    document.body.appendChild(v);
+    setTimeout(() => v.remove(), 15000);
+  }
+  function irAMensajes(id) {
+    adminIrAModulo('proyectos-gestion');
+    tab = 'mensajes';
+    if (A && A.id === id) pintar(); else abrir(id).catch((e) => alert(error(e)));
+  }
   function avisos() {
-    const n = Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k]));
+    const n = Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k])).sort((a, b) => ms(buzon[b].cu) - ms(buzon[a].cu));
+    const total = n.reduce((t, k) => t + Math.max(1, ((nuevos[k] || {}).l || []).length), 0);
     const btn = $('admin-notif-btn'), drop = $('admin-notif-drop'), lat = document.querySelector('[data-module="proyectos-gestion"]');
     document.querySelectorAll('.pa-globo').forEach((g) => g.remove());
-    if (n.length) {
+    if (total) {
       btn.style.position = 'relative';
-      btn.insertAdjacentHTML('beforeend', `<span class="pa-globo">${n.length}</span>`);
-      lat.insertAdjacentHTML('beforeend', `<span class="pa-globo lin">${n.length}</span>`);
+      btn.insertAdjacentHTML('beforeend', `<span class="pa-globo">${total}</span>`);
+      lat.insertAdjacentHTML('beforeend', `<span class="pa-globo lin">${total}</span>`);
     }
-    drop.innerHTML = n.length ? n.map((k) => `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E((lista.find((p) => p.id === k) || {}).nombre || 'Proyecto')}</strong>${E(buzon[k].ct || 'Mensaje nuevo')}</button>`).join('') : 'No hay mensajes nuevos.';
+    document.title = (total ? `(${total}) ` : '') + document.title.replace(/^\(\d+\) /, '');
+    drop.innerHTML = n.length ? `<p class="pa-notif-t">Mensajes de clientes sin leer</p>${n.map(filaAviso).join('')}` : 'No hay mensajes nuevos.';
     if (vista === 'lista') pintar();
   }
   function leer() { // abrir la pestaña Mensajes marca el proyecto como leído
@@ -600,11 +637,7 @@ const PA = (() => {
     m.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.matches('.pa-cron textarea')) ev.preventDefault(); if (ev.target.id === 'pa-texto' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('pa-msj').requestSubmit(); } });
     $('admin-notif-drop').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-buzon]');
-      if (!b) return;
-      const id = b.dataset.buzon;
-      adminIrAModulo('proyectos-gestion');
-      tab = 'mensajes';
-      if (A && A.id === id) pintar(); else abrir(id).catch((e) => alert(error(e)));
+      if (b) irAMensajes(b.dataset.buzon);
     });
     addEventListener('beforeunload', (ev) => { if ((A && A.sucio) || (form && form.tocado)) ev.preventDefault(); });
     let r = null;
