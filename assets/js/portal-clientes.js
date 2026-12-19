@@ -49,11 +49,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // ------------------------------------------------------------ sesión
   let yo = null, proyectos = [], pid = null, soltarLista = null, soltar = [], config = {};
   let d = {}; // datos del proyecto abierto: presupuesto, avances, documentos, mensajes, buzon
+  // Página de entrada cuando hay varios proyectos (pid === null)
+  let soltarBuzones = [], buzones = {}, presus = {}, idsInicio = '', pedido = null;
   let pagina = 'resumen', sel = -1, selLegal = -1;
 
   function cerrarTodo() {
     if (soltarLista) soltarLista();
     soltar.forEach((f) => f());
+    soltarBuzones.forEach((f) => f()); soltarBuzones = []; buzones = {}; presus = {}; idsInicio = '';
+    pedido = new URLSearchParams(location.search).get('proyecto');
     soltarLista = null; soltar = []; proyectos = []; pid = null; yo = null; d = {};
     cuerpo.innerHTML = ''; $('pc-menu').innerHTML = ''; pagina = 'resumen';
   }
@@ -99,20 +103,64 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function alCambiarLista() {
-    $('pc-sel').hidden = proyectos.length < 2;
+    $('pc-sel').hidden = true;
+    vigilarBuzones();
     if (!proyectos.length) {
       soltar.forEach((f) => f()); soltar = []; pid = null; pintarMenu();
       aviso('Todavía no hay proyectos para mostrar', 'Cuando DISMELEC publique tu proyecto aparecerá aquí.');
       return;
     }
-    const pedido = new URLSearchParams(location.search).get('proyecto');
-    const id = proyectos.some((p) => p.id === pid) ? pid : proyectos.some((p) => p.id === pedido) ? pedido : proyectos[0].id;
-    $('pc-proyecto').innerHTML = proyectos.map((p) => `<option value="${PY.esc(p.id)}"${p.id === id ? ' selected' : ''}>${PY.esc(p.nombre)}</option>`).join('');
+    const esta = (x) => proyectos.some((p) => p.id === x);
+    const id = esta(pid) ? pid : esta(pedido) ? pedido : proyectos.length > 1 ? null : proyectos[0].id;
+    pedido = null;
+    if (!id) { abrirInicio(); return; }
+    $('pc-sel').hidden = proyectos.length < 2;
+    $('pc-proyecto').innerHTML = opcionesProy(id);
     if (id !== pid) abrir(id); else pintar(false);
   }
+  const opcionesProy = (id) => proyectos.map((p) => `<option value="${PY.esc(p.id)}"${p.id === id ? ' selected' : ''}>${PY.esc(p.nombre)}</option>`).join('');
   $('pc-proyecto').addEventListener('change', (ev) => abrir(ev.target.value));
 
   const actual = () => proyectos.find((p) => p.id === pid);
+
+  // ------------------------------------------------------------ Mis proyectos
+  function vigilarBuzones() { // mensajes nuevos de cada proyecto
+    if (yo.rol === 'admin') return;
+    const ids = proyectos.filter((p) => PY.ve(p, 'mensajes')).map((p) => p.id), firma = ids.join();
+    if (firma === idsInicio) return;
+    idsInicio = firma;
+    soltarBuzones.forEach((f) => f()); buzones = {};
+    soltarBuzones = ids.map((id) => dismelecDb.collection('buzon').doc(id).onSnapshot((s) => { buzones[id] = s.data() || {}; if (!pid) pintarInicio(); else pintarMenu(); }, () => {}));
+  }
+  function abrirInicio() {
+    soltar.forEach((f) => f()); soltar = [];
+    pid = null; d = {}; pagina = 'resumen';
+    $('pc-sel').hidden = true;
+    pintarMenu(); pintarInicio();
+    proyectos.filter((p) => PY.ve(p, 'presupuesto')).forEach((p) => PY.ref(p.id).collection('secciones').doc('presupuesto').get()
+      .then((s) => { presus[p.id] = s.data(); if (!pid && yo) pintarInicio(); }).catch(() => {}));
+  }
+  function pintarInicio() {
+    const l = proyectos.map((p) => ({ p, r: PY.resumen(p) })), hoy = PY.hoy();
+    const enObra = l.filter((x) => (x.p.estado || 'ejecucion') === 'ejecucion').length, atras = l.filter((x) => x.r.dif < -2 && x.r.real < 100).length;
+    // un "cronograma de cronogramas": cada proyecto es una barra
+    const conjunto = { jornada: 'lv', etapas: l.filter((x) => x.r.inicio).map((x) => ({ nombre: x.p.nombre, inicio: x.r.inicio, fin: x.r.fin, avance: x.r.real })) };
+    const g = `<div id="pc-gantt-todos" class="pc-graf"></div>`;
+    cuerpo.innerHTML = `<div class="pc-cab"><div><h1>Mis proyectos</h1><p>${PY.plural(l.length, 'proyecto')} · ${enObra} en ejecución${atras ? ` · ${atras} por debajo de lo planeado` : ''}</p></div></div>
+      ${config.bienvenida && yo.rol !== 'admin' ? `<div class="pc-aviso"><span>${PY.esc(config.bienvenida)}</span></div>` : ''}
+      <div class="pc-proys">${l.map(({ p, r }) => {
+        const e = ESTADOS[p.estado] || ESTADOS.ejecucion, x = p.datos || {}, lg = PY.legal(p), b = PY.ve(p, 'presupuesto') && presus[p.id] ? PY.presupuesto(presus[p.id]) : null;
+        const dif = Math.round(r.dif), dato = (t, v, c) => `<span><small>${t}</small><b class="${c || ''}">${v}</b></span>`;
+        return `<button type="button" class="pc-proy" data-proyecto="${PY.esc(p.id)}"><span class="pc-proy-t"><strong>${PY.esc(p.nombre)}</strong><em class="py-chip ${e[0]}">${e[1]}</em>${buzones[p.id] && PY.sinLeerCliente(buzones[p.id]) ? '<em class="py-chip curso">Mensaje nuevo</em>' : ''}</span>
+          <span class="pc-proy-s">${[x.cliente, x.municipio, x.potencia].filter(Boolean).map(PY.esc).join(' · ') || '&nbsp;'}</span>
+          <span class="pc-proy-a"><b>${PY.pct(r.real, 1)}</b><small class="${dif < -2 ? 'tarde' : ''}">Planeado a hoy: ${PY.pct(r.plan, 1)}</small></span>
+          <span class="pc-barra g2"><i style="width:${r.real}%"></i><b style="left:calc(${r.plan}% - 1px)"></b></span>
+          <span class="pc-proy-d">${dato('Etapa actual', r.etapa ? PY.esc(r.etapa.nombre) : r.total ? 'Terminado' : '--')}${dato('Entrega estimada', PY.fLarga(r.fin), r.fin && r.fin < hoy && r.real < 100 ? 'tarde' : '')}${lg.etapas.length ? dato('Legalización', PY.pct(PY.avanceReal(lg))) : ''}${b && b.valor ? dato('Presupuesto ejecutado', PY.pct(b.pct), b.pct > 100 ? 'tarde' : '') : ''}</span></button>`;
+      }).join('')}</div>
+      ${conjunto.etapas.length ? tarjeta('Cronograma de todos los proyectos', g) : ''}`;
+    const el = $('pc-gantt-todos');
+    if (el) el.innerHTML = PY.gantt(conjunto, ancho(el), PY.colores());
+  }
   let firmaMostrar = '';
 
   function abrir(id) {
@@ -225,9 +273,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function pintarDatos() { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarAvances(); pintarDocs(); pintarFicha(); }
 
   function pintarMenu() {
-    if (!pid) { $('pc-menu').innerHTML = ''; return; }
+    const varios = proyectos.length > 1;
+    const otros = varios && pid && proyectos.some((p) => p.id !== pid && buzones[p.id] && PY.sinLeerCliente(buzones[p.id]));
+    const inicio = varios ? `<button type="button" data-inicio${pid ? '' : ' aria-current="page"'}>${ico('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 12h18"/>')}<span>Mis proyectos</span>${otros ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>${pid ? '<hr>' : ''}` : '';
+    if (!pid) { $('pc-menu').innerHTML = inicio; return; }
     const nuevoMsj = pagina !== 'mensajes' && d.buzon && PY.sinLeerCliente(d.buzon);
-    $('pc-menu').innerHTML = paginas().map(([k, t, i]) => `<button type="button" data-ir="${k}"${k === pagina ? ' aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'mensajes' && nuevoMsj ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>`).join('');
+    $('pc-menu').innerHTML = inicio + paginas().map(([k, t, i]) => `<button type="button" data-ir="${k}"${k === pagina ? ' aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'mensajes' && nuevoMsj ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>`).join('');
   }
 
   function pintarCabecera() {
@@ -365,7 +416,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ------------------------------------------------------------ clics
   function irA(k) { if (!pid) return; pagina = k; pintar(true); scrollTo(0, 0); }
-  $('pc-menu').addEventListener('click', (ev) => { const b = ev.target.closest('[data-ir]'); if (b) irA(b.dataset.ir); });
+  $('pc-menu').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; if ('inicio' in b.dataset) { abrirInicio(); scrollTo(0, 0); } else irA(b.dataset.ir); });
 
   cuerpo.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
@@ -373,6 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const x = b.dataset;
     if (x.etapa !== undefined) { if (b.closest('#pc-legal')) selLegal = +x.etapa; else sel = +x.etapa; pintarRuta(); return; }
     if (x.ir) { irA(x.ir); return; }
+    if (x.proyecto) { $('pc-proyecto').innerHTML = opcionesProy(x.proyecto); $('pc-sel').hidden = false; abrir(x.proyecto); return; }
     if (x.foto) { const [id, i] = x.foto.split('|'); verFoto(d.avances.find((a) => a.id === id), +i); return; }
     const tarea = x.png ? () => descargarPng(x.png)
       : x.informe ? () => PYInforme[x.informe](actual(), d)
@@ -431,7 +483,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   let reloj = null;
-  const redibujar = () => { if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
+  const redibujar = () => { if (yo && !pid && proyectos.length > 1) pintarInicio(); else if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
   addEventListener('resize', () => { clearTimeout(reloj); reloj = setTimeout(redibujar, 150); });
   document.querySelectorAll('#portal-dashboard [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setTimeout(redibujar, 0)));
 });
