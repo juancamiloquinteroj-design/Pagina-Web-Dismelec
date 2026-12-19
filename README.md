@@ -83,3 +83,20 @@ repositorio de GitHub usando la API REST con un token personal.
   `assets/img/` con un nombre único y actualiza
   `assets/data/content.json` -- GitHub Pages redespliega solo en
   30-60 segundos.
+
+## Proyectos y portal de clientes
+
+- **Panel privado > Proyectos** (`assets/js/admin-proyectos.js`): se crean los
+  proyectos y se configura todo lo que ve el cliente (datos, cronograma,
+  presupuesto, avances con fotos, documentos, mensajes, usuarios con acceso y
+  secciones visibles). Un proyecto puede tener varios usuarios y un usuario
+  varios proyectos.
+- **Portal de clientes** (`assets/js/portal-clientes.js`): tablero de solo
+  lectura, descargas (PDF, Excel, imágenes) y mensajes a DISMELEC.
+- `assets/js/proyectos-core.js` tiene los cálculos y gráficas que comparten los
+  dos; `assets/js/proyectos-informes.js` arma el PDF y el Excel.
+- Las fotos y documentos de clientes viven en Firestore, **nunca en este
+  repositorio, que es público**.
+- **Permisos: `firestore.rules`**. GitHub no los publica: cada vez que cambie
+  ese archivo hay que copiarlo en Firebase Console > Firestore Database >
+  Reglas > Publicar.

@@ -11,6 +11,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/auth.css">
+<link rel="stylesheet" href="assets/css/proyectos.css">
+<script src="assets/js/theme.js"></script>
 </head>
 <body data-page="portal-clientes">
 
@@ -68,19 +70,23 @@
 </div>
 
 <!-- ==================== PORTAL (una vez logueado) ==================== -->
-<section class="section" id="portal-dashboard" hidden>
-  <div class="container">
-    <div class="section-head reveal in">
-      <span class="eyebrow">Portal de clientes</span>
-      <h2>Hola, <span id="portal-nombre"></span></h2>
-      <p>Tu portal todavía está en construcción -- muy pronto vas a poder consultar acá el estado de tus proyectos, documentos y facturación. Mientras tanto, escribinos y te damos el estado directamente.</p>
+<!-- Solo lectura: todo se configura en admin.html > Proyectos. Lo pinta
+     assets/js/portal-clientes.js con assets/js/proyectos-core.js. -->
+<div class="pc" id="portal-dashboard" hidden>
+  <header class="pc-top">
+    <a href="index.html" class="brand-mini">
+      <img src="assets/img/logo-dismelec.png" alt="DISMELEC">
+      <span class="brand-mini-text"><strong>DISMELEC</strong><small>INGENIEROS SAS</small></span>
+    </a>
+    <label class="pc-sel" id="pc-sel" hidden><span>Proyecto</span><select id="pc-proyecto"></select></label>
+    <div class="pc-top-der">
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icono></span></button>
+      <span class="pc-quien" id="portal-nombre"></span>
+      <button type="button" class="btn btn-outline-dark btn-sm" id="portal-salir">Cerrar sesión</button>
     </div>
-    <div class="hero-actions" style="display:flex;flex-wrap:wrap;gap:14px">
-      <a href="contacto.html" class="btn btn-primary">Contactar a un asesor</a>
-      <button type="button" class="btn btn-outline-dark" id="portal-salir">Cerrar sesión</button>
-    </div>
-  </div>
-</section>
+  </header>
+  <main class="pc-cuerpo" id="pc-cuerpo"></main>
+</div>
 
 <!-- ==================== FOOTER ==================== -->
 <footer class="site-footer">
@@ -122,6 +128,8 @@
 <script src="assets/js/icons.js"></script>
 <script src="assets/js/site-content.js"></script>
 <script src="assets/js/main.js"></script>
+<script src="assets/js/proyectos-core.js"></script>
+<script src="assets/js/proyectos-informes.js"></script>
 <script src="assets/js/portal-clientes.js"></script>
 </body>
 </html>

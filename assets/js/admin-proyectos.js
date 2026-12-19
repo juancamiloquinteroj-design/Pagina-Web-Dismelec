@@ -1,0 +1,509 @@
+// DISMELEC -- módulo "Proyectos" del panel privado (admin.html). Acá se
+// configura TODO lo que el cliente ve en portal-clientes.html: ficha,
+// cronograma, presupuesto, avances con fotos, documentos, mensajes, qué
+// usuarios entran a cada proyecto y qué secciones ven.
+// Cálculos y gráficas: proyectos-core.js (PY). Permisos: firestore.rules.
+// Ficha, cronograma, presupuesto y usuarios se guardan con "Guardar";
+// avances, documentos y mensajes se guardan apenas se agregan.
+const PA = (() => {
+  const $ = (id) => document.getElementById(id);
+  const E = PY.esc, db = () => dismelecDb, ahora = () => firebase.firestore.FieldValue.serverTimestamp();
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  let yo = null, lista = [], clientes = [], buzon = {}, config = {}, soltar = [], soltarProy = [];
+  let A = null; // proyecto abierto: {id, p, q, interno, sucio, avances, documentos, mensajes}
+  let vista = 'lista', tab = 'datos', filtro = '', form = null, listo = false, ocupado = false;
+  const raiz = () => $('modulo-proyectos-gestion');
+  const error = (e) => (e && e.code === 'permission-denied' ? 'La base de datos no dio permiso. Falta publicar las reglas (firestore.rules) en Firebase.' : authMensajeError(e));
+  const ESTADOS = { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' };
+  const TIPOS = ['Informe', 'Plano', 'Memoria de cálculo', 'Certificado', 'Acta', 'Propuesta', 'Radicado', 'Factura', 'Otro'];
+  const TABS = [['datos', 'Datos'], ['cronograma', 'Cronograma'], ['presupuesto', 'Presupuesto'], ['avances', 'Avances y fotos'], ['documentos', 'Documentos'], ['mensajes', 'Mensajes'], ['acceso', 'Usuarios y visibilidad']];
+  const plantillas = () => (config.plantillas && config.plantillas.length ? config.plantillas : [PY.PLANTILLA]);
+
+  // ------------------------------------------------------------ inicio
+  function iniciar(usuario) {
+    detener();
+    yo = usuario;
+    if (!listo) { listo = true; enganchar(); PY.activarTips(); }
+    const malo = (e) => { if (vista === 'lista') raiz().innerHTML = `<div class="pa"><div class="admin-card"><h2>No se pudieron cargar los proyectos</h2><p class="pa-sub">${E(error(e))}</p></div></div>`; };
+    soltar.push(db().collection('proyectos').onSnapshot((s) => {
+      lista = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      if (vista === 'lista') pintar();
+      anotarUsuarios();
+    }, malo));
+    soltar.push(db().collection('usuarios').onSnapshot((s) => {
+      clientes = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((u) => u.rol === 'cliente').sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      if (vista === 'proyecto' && tab === 'acceso') pintarAcceso(); else if (vista === 'lista') pintar();
+    }, () => {}));
+    soltar.push(db().collection('buzon').onSnapshot((s) => { buzon = {}; s.docs.forEach((d) => { buzon[d.id] = d.data({ serverTimestamps: 'estimate' }); }); avisos(); leer(); }, () => {}));
+    soltar.push(db().collection('config').doc('portal').onSnapshot((s) => { config = s.data() || {}; }, () => {}));
+    vista = 'lista'; A = null; pintar();
+  }
+  function detener() { soltar.forEach((f) => f()); soltarProy.forEach((f) => f()); soltar = []; soltarProy = []; yo = null; lista = []; A = null; vista = 'lista'; if (raiz()) raiz().innerHTML = ''; }
+
+  // Campanita y número en el menú: mensajes de clientes sin leer
+  function avisos() {
+    const n = Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k]));
+    const btn = $('admin-notif-btn'), drop = $('admin-notif-drop'), lat = document.querySelector('[data-module="proyectos-gestion"]');
+    document.querySelectorAll('.pa-globo').forEach((g) => g.remove());
+    if (n.length) {
+      btn.style.position = 'relative';
+      btn.insertAdjacentHTML('beforeend', `<span class="pa-globo">${n.length}</span>`);
+      lat.insertAdjacentHTML('beforeend', `<span class="pa-globo lin">${n.length}</span>`);
+    }
+    drop.innerHTML = n.length ? n.map((k) => `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E((lista.find((p) => p.id === k) || {}).nombre || 'Proyecto')}</strong>${E(buzon[k].ct || 'Mensaje nuevo')}</button>`).join('') : 'No hay mensajes nuevos.';
+    if (vista === 'lista') pintar();
+  }
+  function leer() { // abrir la pestaña Mensajes marca el proyecto como leído
+    if (!A || tab !== 'mensajes' || raiz().hidden || document.hidden || !PY.sinLeerEquipo(buzon[A.id] || {})) return;
+    db().collection('buzon').doc(A.id).set({ al: ahora() }, { merge: true }).catch(() => {});
+  }
+
+  // En el módulo Usuarios: a qué proyectos entra cada cuenta
+  function anotarUsuarios() {
+    document.querySelectorAll('[data-proyectos-de]').forEach((el) => {
+      const n = lista.filter((p) => (p.clientes || []).includes(el.dataset.proyectosDe)).map((p) => p.nombre);
+      el.textContent = n.length ? `Proyectos: ${n.join(', ')}` : 'Sin proyectos asignados';
+    });
+  }
+
+  // ------------------------------------------------------------ lista
+  function pintar() {
+    if (!yo) return;
+    if (vista === 'proyecto') return pintarProyecto();
+    if (vista === 'ajustes') return pintarAjustes();
+    const foco = document.activeElement && document.activeElement.id === 'pa-filtro';
+    const q = filtro.trim().toLowerCase();
+    const ver = lista.filter((p) => !q || `${p.nombre} ${Object.values(p.datos || {}).join(' ')}`.toLowerCase().includes(q));
+    raiz().innerHTML = `<div class="pa"><div class="pa-cab"><h1>Proyectos</h1><span class="pa-sub">${lista.length}</span>
+      <div class="der"><input type="search" class="pa-buscar" id="pa-filtro" placeholder="Buscar proyecto o cliente" value="${E(filtro)}"><button type="button" class="btn btn-outline-dark btn-sm" data-a="ajustes">Plantillas y bienvenida</button><button type="button" class="btn btn-primary btn-sm" data-a="nuevo">Nuevo proyecto</button></div></div>
+      <div class="admin-card pa-scroll">${ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Proyecto</th><th>Estado</th><th>Etapa actual</th><th style="width:150px">Avance</th><th>Entrega</th><th>Usuarios</th><th>Portal</th></tr></thead><tbody>${ver.map(fila).join('')}</tbody></table>`
+        : `<p class="py-vacio">${lista.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».'}</p>`}</div></div>`;
+    if (foco) { const f = $('pa-filtro'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }
+  function fila(p) {
+    const r = PY.resumen(p), x = p.datos || {}, us = (p.clientes || []).map((u) => (clientes.find((c) => c.uid === u) || {}).nombre).filter(Boolean);
+    const dif = Math.round(r.dif);
+    return `<tr data-abrir="${E(p.id)}"><td><strong>${E(p.nombre)}</strong>${PY.sinLeerEquipo(buzon[p.id] || {}) ? ' <span class="pa-globo lin" style="margin-left:4px">mensaje</span>' : ''}<small>${E([x.cliente, x.municipio].filter(Boolean).join(' · '))}</small></td>
+      <td>${E(ESTADOS[p.estado] || ESTADOS.ejecucion)}</td><td>${r.etapa ? E(r.etapa.nombre) : r.total ? 'Terminado' : '--'}</td>
+      <td data-tip="Real ${PY.pct(r.real, 1)}<br>Planeado a hoy ${PY.pct(r.plan, 1)}">${PY.pct(r.real)}<div class="pc-barra"><i style="width:${r.real}%"></i><b style="left:${r.plan}%"></b></div></td>
+      <td>${PY.fLarga(r.fin)}${r.total && dif < -2 ? `<small style="color:#c0392b">${Math.abs(dif)} puntos por debajo de lo planeado</small>` : ''}</td>
+      <td>${us.length ? E(us.join(', ')) : '<span class="pa-sub">Sin asignar</span>'}</td><td><span class="py-chip ${p.publicado ? 'ok' : ''}">${p.publicado ? 'Publicado' : 'Borrador'}</span></td></tr>`;
+  }
+
+  async function nuevo(base) {
+    const ref = db().collection('proyectos').doc();
+    const jornada = base ? base.jornada || 'lv' : 'lv';
+    const etapas = base ? PY.etapasDe(base).map((e) => ({ ...e, id: uid(), avance: 0 })) : deplantilla(plantillas()[0], PY.hoy(), jornada);
+    const p = { nombre: base ? `${base.nombre} (copia)` : 'Proyecto nuevo', estado: 'planeacion', publicado: false, clientes: [], jornada, etapas, historial: {}, mostrar: { presupuesto: true, avances: true, documentos: true, mensajes: true },
+      datos: base ? { ...(base.datos || {}) } : {}, creado_en: ahora(), creado_por: yo.nombre };
+    const rubros = base && A && A.q ? A.q.rubros.map((r) => ({ ...r, ejecutado: 0 })) : ['Diseño y trámites', 'Materiales', 'Mano de obra', 'Equipos y transporte'].map((nombre) => ({ nombre, valor: 0, ejecutado: 0 }));
+    const lote = db().batch();
+    lote.set(ref, p);
+    lote.set(ref.collection('secciones').doc('presupuesto'), { rubros, pagos: [] });
+    await lote.commit();
+    tab = 'datos';
+    await abrir(ref.id);
+  }
+  function deplantilla(pl, ini, jor) {
+    let d = PY.ajustar(ini, jor);
+    return pl.etapas.map((e) => { const fin = PY.finDesde(d, e.dias, jor), r = { id: uid(), nombre: e.nombre, inicio: d, fin, peso: 0, avance: 0, responsable: '', nota: '' }; d = PY.siguiente(fin, jor); return r; });
+  }
+
+  // ------------------------------------------------------------ abrir / guardar
+  async function abrir(id) {
+    if (!salirSinGuardar()) return;
+    soltarProy.forEach((f) => f()); soltarProy = [];
+    const ref = PY.ref(id);
+    const [a, b, c] = await Promise.all([ref.get(), ref.collection('secciones').doc('presupuesto').get(), ref.collection('secciones').doc('interno').get()]);
+    if (!a.exists) { alert('Ese proyecto ya no existe.'); return; }
+    const p = a.data(), q = b.data() || {};
+    p.datos = p.datos || {}; p.etapas = PY.etapasDe(p).map((e) => ({ ...e, id: e.id || uid() })); p.mostrar = p.mostrar || {}; p.clientes = p.clientes || []; p.jornada = p.jornada || 'lv'; p.historial = p.historial || {};
+    A = { id, p, q: { rubros: q.rubros || [], pagos: q.pagos || [] }, interno: (c.data() || {}).notas || '', sucio: false };
+    form = null; vista = 'proyecto';
+    const oir = (col, orden, sentido, campo, pinta) => soltarProy.push(ref.collection(col).orderBy(orden, sentido).onSnapshot((s) => { if (!A || A.id !== id) return; A[campo] = s.docs.map((x) => ({ ...x.data({ serverTimestamps: 'estimate' }), id: x.id })); if (tab === campo) pinta(); }, () => {}));
+    oir('avances', 'fecha', 'desc', 'avances', pintarListaAvances);
+    oir('documentos', 'fecha', 'desc', 'documentos', pintarListaDocs);
+    oir('mensajes', 'fecha', 'asc', 'mensajes', pintarChat);
+    pintar();
+  }
+  function salirSinGuardar() {
+    if (form && form.tocado && !confirm('Hay un avance sin guardar. ¿Salir de todas formas?')) return false;
+    return !(A && A.sucio) || confirm('Hay cambios sin guardar en este proyecto. ¿Salir de todas formas?');
+  }
+  function ensuciar() { if (!A.sucio) { A.sucio = true; estadoGuardar(); } }
+  function estadoGuardar(txt, malo) {
+    const s = $('pa-estado'), b = $('pa-guardar');
+    if (!s) return;
+    s.textContent = txt || (A.sucio ? 'Cambios sin guardar' : ''); s.className = malo ? 'admin-status err' : A.sucio ? 'pa-pend' : 'admin-status ok';
+    b.disabled = !A.sucio || ocupado;
+  }
+  async function guardar() {
+    const p = A.p;
+    if (!String(p.nombre || '').trim()) { tab = 'datos'; pintar(); estadoGuardar('Escribe el nombre del proyecto.', true); return; }
+    const mala = p.etapas.find((e) => PY.esIso(e.inicio) && PY.esIso(e.fin) && e.fin < e.inicio);
+    if (mala) { tab = 'cronograma'; pintar(); estadoGuardar(`«${mala.nombre}» termina antes de empezar.`, true); return; }
+    ocupado = true; estadoGuardar('Guardando...');
+    const hoy = PY.hoy(), ref = PY.ref(A.id), abierto = A, lote = db().batch();
+    // punto diario de la curva de avance real
+    if (p.etapas.length) p.historial[hoy] = Math.round(PY.avanceReal(p) * 10) / 10;
+    lote.set(ref, { nombre: p.nombre.trim(), estado: p.estado || 'ejecucion', publicado: !!p.publicado, clientes: p.clientes, jornada: p.jornada, etapas: p.etapas, mostrar: p.mostrar, datos: p.datos, ...(p.etapas.length ? { historial: { [hoy]: p.historial[hoy] } } : {}), modificado_en: ahora(), modificado_por: yo.nombre }, { merge: true });
+    lote.set(ref.collection('secciones').doc('presupuesto'), A.q);
+    lote.set(ref.collection('secciones').doc('interno'), { notas: A.interno });
+    A.sucio = false;
+    try { await lote.commit(); ocupado = false; if (A === abierto) { estadoGuardar(A.sucio ? '' : 'Guardado'); if ($('pa-titulo')) $('pa-titulo').textContent = p.nombre; } } catch (e) { ocupado = false; abierto.sucio = true; if (A === abierto) estadoGuardar(error(e), true); }
+  }
+
+  // ------------------------------------------------------------ editor
+  function pintarProyecto() {
+    raiz().innerHTML = `<div class="pa"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Proyectos</button><h1 id="pa-titulo">${E(A.p.nombre)}</h1>
+      <div class="der"><span id="pa-estado"></span><a class="btn btn-outline-dark btn-sm" href="portal-clientes.html?proyecto=${encodeURIComponent(A.id)}" target="_blank" title="Muestra lo último guardado">Ver como cliente</a><button type="button" class="btn btn-primary btn-sm" id="pa-guardar" data-a="guardar">Guardar</button></div></div>
+      <div class="admin-tabs">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="pa-cuerpo"></div></div>`;
+    ({ datos: pintarDatos, cronograma: pintarCron, presupuesto: pintarPresu, avances: pintarAvances, documentos: pintarDocs, mensajes: pintarMensajes, acceso: pintarAcceso })[tab]();
+    estadoGuardar();
+    leer();
+  }
+  const C = (h) => { $('pa-cuerpo').innerHTML = h; };
+  const opciones = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${E(k)}"${k === v ? ' selected' : ''}>${E(t)}</option>`).join('');
+
+  function pintarDatos() {
+    const p = A.p;
+    C(`<div class="admin-card"><div class="pa-campos">
+      <label style="grid-column:span 2">Nombre del proyecto<input type="text" data-k="p.nombre" value="${E(p.nombre)}" maxlength="140"></label>
+      <label>Estado<select data-k="p.estado">${opciones(ESTADOS, p.estado || 'ejecucion')}</select></label>
+      ${PY.CAMPOS.map(([k, t]) => `<label>${t}<input type="text" data-k="p.datos.${k}" value="${E(p.datos[k])}" maxlength="200"></label>`).join('')}
+      <label class="ancho">Alcance (lo ve el cliente)<textarea data-k="p.datos.alcance" maxlength="4000">${E(p.datos.alcance)}</textarea></label>
+      <label class="ancho">Notas internas (el cliente no las ve)<textarea data-k="interno" maxlength="8000">${E(A.interno)}</textarea></label></div></div>
+      <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="duplicar">Duplicar proyecto</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="eliminar">Eliminar proyecto</button><span class="pa-sub">Los campos vacíos no aparecen en el portal.</span></div>`);
+  }
+
+  // ---- cronograma
+  function pintarCron() {
+    const p = A.p, ini = PY.resumen(p).inicio || PY.hoy();
+    C(`<div class="admin-card"><div class="pa-cab" style="margin-bottom:8px">
+        <label class="pa-lab">Contar en<select data-k="p.jornada" data-cron>${opciones(PY.JORNADAS, p.jornada)}</select></label>
+        <label class="pa-lab">Inicio del proyecto<input type="date" id="pa-ini" value="${ini}"></label>
+        <button type="button" class="btn btn-outline-dark btn-sm" data-a="encadenar" style="align-self:flex-end" title="Cada etapa empieza el día siguiente de terminar la anterior; se conservan las duraciones">Encadenar fechas</button>
+        <label class="pa-lab der">Plantilla<select id="pa-plantilla">${plantillas().map((x, i) => `<option value="${i}">${E(x.nombre)}</option>`).join('')}</select></label>
+        <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla" style="align-self:flex-end">Aplicar</button></div>
+      <div class="pa-scroll"><table class="pa-tabla pa-cron"><thead><tr><th></th><th>Etapa</th><th>Inicio</th><th>Días</th><th>Fin</th><th title="Cuánto pesa la etapa en el avance total. Si todos quedan en 0, pesa según su duración.">Peso</th><th>Avance %</th><th>Responsable</th><th>Nota para el cliente</th><th></th></tr></thead>
+        <tbody id="pa-cron"></tbody></table></div>
+      <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="etapa">Agregar etapa</button><span class="pa-sub" id="pa-cron-nota"></span></div></div>
+      <div class="admin-card"><h2 style="margin-bottom:8px">Así se ve la línea de tiempo</h2><div id="pa-prev" class="pc-graf anim"></div></div>`);
+    pintarFilasCron();
+    setTimeout(() => { const x = $('pa-prev'); if (x) x.classList.remove('anim'); }, 3500);
+  }
+  function pintarFilasCron() {
+    const p = A.p, n = p.etapas.length;
+    $('pa-cron').innerHTML = p.etapas.map((e, i) => `<tr><td><button type="button" class="pa-x mv" data-mover="${i}|-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button type="button" class="pa-x mv" data-mover="${i}|1" ${i < n - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button></td>
+      <td class="c-n"><input type="text" data-k="p.etapas.${i}.nombre" data-prev value="${E(e.nombre)}" maxlength="60" aria-label="Etapa"></td>
+      <td><input type="date" data-f="${i}|inicio" value="${E(e.inicio)}" aria-label="Inicio"></td>
+      <td class="c-d"><input type="number" min="1" max="3000" data-f="${i}|dias" value="${PY.dias(e.inicio, e.fin, p.jornada) || ''}" aria-label="Días"></td>
+      <td><input type="date" data-f="${i}|fin" value="${E(e.fin)}" aria-label="Fin"></td>
+      <td class="c-d"><input type="number" min="0" step="any" data-k="p.etapas.${i}.peso" data-n data-prev value="${PY.num(e.peso)}" aria-label="Peso"></td>
+      <td class="c-a" style="white-space:nowrap"><input type="range" min="0" max="100" step="5" data-k="p.etapas.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance"> <input type="number" min="0" max="100" data-k="p.etapas.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance en porcentaje"></td>
+      <td><input type="text" data-k="p.etapas.${i}.responsable" value="${E(e.responsable)}" maxlength="80" aria-label="Responsable"></td>
+      <td class="c-nota"><input type="text" data-k="p.etapas.${i}.nota" value="${E(e.nota)}" maxlength="500" aria-label="Nota"></td>
+      <td><button type="button" class="pa-x" data-quitar="p.etapas.${i}" aria-label="Eliminar etapa">×</button></td></tr>`).join('');
+    previo();
+  }
+  function previo() {
+    const el = $('pa-prev'), p = A.p;
+    if (!el) return;
+    const r = PY.resumen(p), suma = p.etapas.reduce((a, e) => a + PY.num(e.peso), 0);
+    $('pa-cron-nota').textContent = `Avance total ${PY.pct(r.real, 1)} · planeado a hoy ${PY.pct(r.plan, 1)} · ${suma ? `los pesos suman ${suma.toLocaleString('es-CO')}${p.etapas.some((e) => !PY.num(e.peso)) ? ' (las etapas con peso 0 no cuentan)' : ''}` : 'cada etapa pesa según su duración'}`;
+    el.innerHTML = p.etapas.length ? `${PY.recorrido(p, -1)}<div style="margin-top:10px">${PY.gantt(p, Math.max(300, el.clientWidth), PY.colores())}</div>` : '<p class="py-vacio">Agrega una etapa o aplica una plantilla.</p>';
+  }
+  function cambiarFecha(i, que, v) {
+    const e = A.p.etapas[i], j = A.p.jornada, n = PY.dias(e.inicio, e.fin, j) || 1;
+    if (que === 'inicio') { e.inicio = v; if (PY.esIso(v)) e.fin = PY.finDesde(v, n, j); }
+    else if (que === 'dias') { if (!PY.esIso(e.inicio)) e.inicio = PY.ajustar(PY.hoy(), j); e.fin = PY.finDesde(e.inicio, v, j); }
+    else e.fin = v;
+    ensuciar(); pintarFilasCron();
+  }
+  function encadenar(desde) {
+    let d = PY.ajustar(desde, A.p.jornada);
+    A.p.etapas.forEach((e) => { const n = PY.dias(e.inicio, e.fin, A.p.jornada) || 1; e.inicio = d; e.fin = PY.finDesde(d, n, A.p.jornada); d = PY.siguiente(e.fin, A.p.jornada); });
+  }
+
+  // ---- presupuesto
+  const verPlata = (v) => (PY.num(v) ? PY.num(v).toLocaleString('es-CO') : '');
+  function pintarPresu() {
+    const q = A.q;
+    C(`<div class="pa-dos"><div class="admin-card"><h2>Rubros</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Rubro</th><th class="n" style="width:130px">Presupuestado</th><th class="n" style="width:130px">Ejecutado</th><th class="n">%</th><th></th></tr></thead><tbody>
+      ${q.rubros.map((r, i) => `<tr><td><input type="text" data-k="q.rubros.${i}.nombre" data-tot value="${E(r.nombre)}" maxlength="80" aria-label="Rubro"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.valor" data-plata data-tot value="${verPlata(r.valor)}" aria-label="Presupuestado"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.ejecutado" data-plata data-tot value="${verPlata(r.ejecutado)}" aria-label="Ejecutado"></td><td class="n" data-pct="${i}"></td><td><button type="button" class="pa-x" data-quitar="q.rubros.${i}" aria-label="Eliminar rubro">×</button></td></tr>`).join('')}
+      </tbody><tfoot><tr><td>Total</td><td class="n" id="pa-t1"></td><td class="n" id="pa-t2"></td><td class="n" id="pa-t3"></td><td></td></tr></tfoot></table></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="rubro">Agregar rubro</button></div></div>
+      <div><div class="admin-card"><h2>Pagos del cliente</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Concepto</th><th style="width:132px">Fecha</th><th class="n" style="width:120px">Valor</th><th style="width:122px">Estado</th><th></th></tr></thead><tbody>
+      ${q.pagos.map((g, i) => `<tr><td><input type="text" data-k="q.pagos.${i}.concepto" value="${E(g.concepto)}" maxlength="100" aria-label="Concepto"></td><td><input type="date" data-k="q.pagos.${i}.fecha" value="${E(g.fecha)}" aria-label="Fecha"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.pagos.${i}.valor" data-plata data-tot value="${verPlata(g.valor)}" aria-label="Valor"></td><td><select data-k="q.pagos.${i}.estado" data-tot aria-label="Estado">${opciones({ pendiente: 'Pendiente', pagado: 'Pagado' }, g.estado)}</select></td><td><button type="button" class="pa-x" data-quitar="q.pagos.${i}" aria-label="Eliminar pago">×</button></td></tr>`).join('')}
+      </tbody></table></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="pago">Agregar pago</button><span class="pa-sub" id="pa-t4"></span></div></div>
+      <div class="admin-card"><h2 style="margin-bottom:8px">Así se ve la gráfica</h2><div id="pa-bar" class="pc-graf"></div></div></div></div>`);
+    totales();
+  }
+  function totales() {
+    if (!$('pa-t1')) return;
+    const b = PY.presupuesto(A.q);
+    $('pa-t1').textContent = PY.plata(b.valor); $('pa-t2').textContent = PY.plata(b.ejec); $('pa-t3').textContent = PY.pct(b.pct, 1);
+    $('pa-t4').textContent = `Pagado ${PY.plata(b.pagado)} · saldo ${PY.plata(b.saldo)}`;
+    b.rubros.forEach((r, i) => { const c = document.querySelector(`[data-pct="${i}"]`); if (c) c.textContent = PY.num(r.valor) ? PY.pct(100 * PY.num(r.ejecutado) / PY.num(r.valor)) : '--'; });
+    const el = $('pa-bar');
+    el.innerHTML = PY.barras(A.q, Math.max(300, Math.min(640, el.clientWidth)), PY.colores()) || '<p class="py-vacio">Agrega un rubro.</p>';
+  }
+
+  // ---- avances y fotos
+  const formNuevo = () => ({ id: null, fecha: PY.hoy(), titulo: '', etapa: (PY.resumen(A.p).etapa || {}).id || '', texto: '', fotos: [], tocado: false });
+  function pintarAvances() {
+    if (!form) form = formNuevo();
+    C(`<div class="pa-dos"><div class="admin-card" id="pa-form"></div><div class="admin-card"><h2 style="margin-bottom:8px">Publicados</h2><div id="pa-avances" class="pc-scroll" style="max-height:62vh"></div></div></div>`);
+    pintarFormAvance(); pintarListaAvances();
+  }
+  function pintarFormAvance() {
+    const f = form;
+    $('pa-form').innerHTML = `<h2 style="margin-bottom:8px">${f.id ? 'Editar avance' : 'Nuevo avance'}</h2><div class="pa-campos">
+      <label>Fecha<input type="date" data-fm="fecha" value="${E(f.fecha)}"></label><label>Etapa<select data-fm="etapa"><option value="">General</option>${A.p.etapas.map((e) => `<option value="${E(e.id)}"${e.id === f.etapa ? ' selected' : ''}>${E(e.nombre)}</option>`).join('')}</select></label>
+      <label class="ancho">Título<input type="text" data-fm="titulo" value="${E(f.titulo)}" maxlength="120"></label>
+      <label class="ancho">Descripción<textarea data-fm="texto" maxlength="4000">${E(f.texto)}</textarea></label></div>
+      <div class="pa-minis">${f.fotos.map((x, i) => `<div class="pa-foto"><div><img src="${PY.fotoSegura(x.mini)}" alt=""><button type="button" class="pa-x" data-sacar="${i}" aria-label="Quitar foto">×</button></div><input type="text" data-pie="${i}" value="${E(x.pie)}" placeholder="Pie de foto" maxlength="120"></div>`).join('')}</div>
+      <div class="pa-pie"><label class="btn btn-outline-dark btn-sm">Agregar fotos<input type="file" id="pa-fotos" accept="image/*" multiple hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="avance">${f.id ? 'Guardar avance' : 'Publicar avance'}</button>${f.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="avance-cancelar">Cancelar</button>' : ''}<span class="admin-status" id="pa-av-estado"></span></div>`;
+  }
+  function pintarListaAvances() {
+    const el = $('pa-avances');
+    if (!el) return;
+    el.innerHTML = (A.avances || []).map((a) => `<article class="pc-av"><h3>${E(a.titulo)}</h3><time>${PY.fLarga(a.fecha)} · ${E((A.p.etapas.find((e) => e.id === a.etapa) || {}).nombre || 'General')}</time>${a.texto ? `<p>${E(a.texto)}</p>` : ''}
+      ${(a.fotos || []).length ? `<div class="pc-fotos">${a.fotos.map((f) => `<img style="width:64px;height:48px;border-radius:6px" src="${PY.fotoSegura(f.mini)}" alt="${E(f.pie)}">`).join('')}</div>` : ''}
+      <div class="pa-pie" style="margin-top:6px"><button type="button" class="pc-mini" data-av-editar="${E(a.id)}">Editar</button><button type="button" class="pc-mini" data-av-borrar="${E(a.id)}">Eliminar</button></div></article>`).join('') || '<p class="py-vacio">Todavía no hay avances.</p>';
+  }
+  // Las fotos se achican en el navegador: cada documento de Firestore
+  // admite 1 MB como máximo.
+  async function achicar(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error(`No se pudo leer ${file.name}. Usa JPG o PNG.`)); i.src = url; });
+      const a = (lado, cal) => {
+        const e = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.naturalWidth * e)); c.height = Math.max(1, Math.round(im.naturalHeight * e));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', cal);
+      };
+      let data = '';
+      for (const [l, q] of [[1600, 0.82], [1600, 0.7], [1280, 0.7], [1024, 0.6], [800, 0.5]]) { data = a(l, q); if (data.length < 7e5) break; }
+      return { id: uid() + uid(), data, mini: a(260, 0.62), pie: '', nueva: true };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function agregarFotos(files) {
+    const s = $('pa-av-estado'), f = form;
+    for (const x of files) {
+      if (f.fotos.length >= 24) { pintarFormAvance(); $('pa-av-estado').textContent = 'Máximo 24 fotos por avance. Publica las demás en otro avance.'; return; }
+      s.className = 'admin-status busy'; s.textContent = `Preparando ${x.name}...`;
+      try { f.fotos.push(await achicar(x)); f.tocado = true; } catch (e) { alert(e.message); }
+    }
+    if (form === f && $('pa-form')) pintarFormAvance();
+  }
+  async function guardarAvance(b) {
+    const f = form, s = $('pa-av-estado'), malo = (t) => { s.className = 'admin-status err'; s.textContent = t; }, pid = A.id;
+    if (!f.titulo.trim() || !PY.esIso(f.fecha)) return malo('Faltan la fecha o el título.');
+    b.disabled = true; s.className = 'admin-status busy'; s.textContent = 'Publicando...';
+    const ref = PY.ref(pid);
+    try {
+      const nuevas = f.fotos.filter((x) => x.nueva);
+      for (let i = 0; i < nuevas.length; i++) {
+        s.textContent = `Subiendo foto ${i + 1} de ${nuevas.length}...`;
+        await ref.collection('fotos').doc(nuevas[i].id).set({ data: nuevas[i].data });
+        nuevas[i].nueva = false;
+      }
+      const doc = f.id ? ref.collection('avances').doc(f.id) : ref.collection('avances').doc();
+      await doc.set({ fecha: f.fecha, titulo: f.titulo.trim(), etapa: f.etapa, texto: f.texto.trim(), fotos: f.fotos.map(({ id, mini, pie }) => ({ id, mini, pie })), autor: yo.nombre, creado_en: ahora() });
+      for (const x of (f.viejas || []).filter((v) => !f.fotos.some((y) => y.id === v))) await ref.collection('fotos').doc(x).delete();
+      if (form === f) { form = A && A.id === pid ? formNuevo() : null; if ($('pa-form')) { pintarFormAvance(); const t = $('pa-av-estado'); t.className = 'admin-status ok'; t.textContent = 'Publicado'; } }
+    } catch (e) { malo(error(e)); b.disabled = false; }
+  }
+
+  // ---- documentos
+  function pintarDocs() {
+    C(`<div class="pa-dos"><div class="admin-card"><h2 style="margin-bottom:8px">Agregar documento</h2><form id="pa-doc" class="pa-campos">
+      <label class="ancho">Nombre<input type="text" name="nombre" maxlength="140" required></label><label>Tipo<select name="tipoDoc">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label><label>Fecha<input type="date" name="fecha" value="${PY.hoy()}" required></label>
+      <label class="ancho">Archivo (hasta 10 MB)<input type="file" name="archivo"></label><label class="ancho">O un enlace (Drive, OneDrive)<input type="url" name="url" placeholder="https://"></label></form>
+      <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-doc">Agregar</button><span class="admin-status" id="pa-doc-estado"></span></div></div>
+      <div class="admin-card"><h2 style="margin-bottom:8px">Publicados</h2><div id="pa-docs"></div></div></div>`);
+    pintarListaDocs();
+  }
+  function pintarListaDocs() {
+    const el = $('pa-docs');
+    if (!el) return;
+    el.innerHTML = (A.documentos || []).length ? `<ul class="pc-docs">${A.documentos.map((x) => `<li><div><strong>${E(x.nombre)}</strong><small>${E(x.tipoDoc)} · ${PY.fLarga(x.fecha)} · ${x.url ? 'Enlace' : PY.tam(x.tam)}</small></div>${x.url ? `<a class="pc-mini" href="${E(PY.enlaceSeguro(x.url))}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<button type="button" class="pc-mini" data-doc-bajar="${E(x.id)}">Descargar</button>`}<button type="button" class="pa-x" data-doc-borrar="${E(x.id)}" aria-label="Eliminar documento">×</button></li>`).join('')}</ul>` : '<p class="py-vacio">Todavía no hay documentos.</p>';
+  }
+  async function guardarDoc(fm) {
+    const s = $('pa-doc-estado'), v = new FormData(fm), f = fm.elements.archivo.files[0], url = String(v.get('url')).trim(), malo = (t) => { s.className = 'admin-status err'; s.textContent = t; };
+    const b = document.querySelector('button[form="pa-doc"]');
+    if (!f && !url) return malo('Elige un archivo o pega un enlace.');
+    if (!f && !PY.enlaceSeguro(url)) return malo('El enlace debe empezar por https://');
+    if (f && f.size > 10485760) return malo('El archivo pasa de 10 MB. Súbelo a Drive y pega el enlace.');
+    const ref = PY.ref(A.id).collection('documentos').doc(), d = { nombre: String(v.get('nombre')).trim(), tipoDoc: v.get('tipoDoc'), fecha: v.get('fecha'), creado_en: ahora(), autor: yo.nombre };
+    b.disabled = true; s.className = 'admin-status busy';
+    try {
+      if (f) {
+        const T = 9e5, n = Math.max(1, Math.ceil(f.size / T)), bytes = new Uint8Array(await f.arrayBuffer());
+        for (let i = 0; i < n; i++) { s.textContent = `Subiendo ${Math.round(100 * i / n)}%...`; await ref.collection('partes').doc(String(i)).set({ b: firebase.firestore.Blob.fromUint8Array(bytes.slice(i * T, (i + 1) * T)) }); }
+        Object.assign(d, { archivo: f.name, tipo: f.type, tam: f.size, partes: n });
+      } else d.url = url;
+      await ref.set(d);
+      fm.reset(); s.className = 'admin-status ok'; s.textContent = 'Agregado';
+    } catch (e) { malo(error(e)); }
+    b.disabled = false;
+  }
+  async function borrarCol(col) { const s = await col.get(); for (const x of s.docs) await x.ref.delete(); }
+
+  // ---- mensajes
+  function pintarMensajes() {
+    C(`<div class="admin-card" style="max-width:820px"><div class="py-chat" id="pa-chat"></div><form class="py-escribir" id="pa-msj"><textarea id="pa-texto" maxlength="2000" placeholder="Responder al cliente" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pa-msj-error"></p></div>`);
+    pintarChat();
+  }
+  function pintarChat() { const el = $('pa-chat'); if (!el) return; el.innerHTML = PY.mensajesHtml(A.mensajes || [], true); el.scrollTop = el.scrollHeight; leer(); }
+
+  // ---- usuarios y visibilidad
+  const clave = () => { const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', r = new Uint32Array(10); crypto.getRandomValues(r); return [...r].map((x) => L[x % L.length]).join(''); };
+  let cuenta = null; // datos de acceso recién creados, para copiarlos una vez
+  function pintarAcceso() {
+    const p = A.p, escrito = {};
+    document.querySelectorAll('#pa-cta input').forEach((i) => { escrito[i.name] = i.value; });
+    C(`<div class="pa-dos"><div><div class="admin-card"><h2 style="margin-bottom:8px">Usuarios con acceso a este proyecto</h2><div class="pa-checks">${clientes.map((c) => `<label><input type="checkbox" data-cliente="${E(c.uid)}"${p.clientes.includes(c.uid) ? ' checked' : ''}><span>${E(c.nombre)} <small>${E(c.email)}</small></span></label>`).join('') || '<p class="py-vacio">No hay cuentas de cliente. Crea la primera aquí abajo.</p>'}</div></div>
+      <div class="admin-card"><h2 style="margin-bottom:8px">Crear usuario y asignarlo</h2><form id="pa-cta" class="pa-campos"><label>Nombre<input type="text" name="nombre" maxlength="80" required></label><label>Correo<input type="email" name="correo" required></label><label>Contraseña<input type="text" name="clave" minlength="6" autocomplete="off" value="${clave()}" required></label></form>
+        <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-cta">Crear y asignar</button>${cuenta && cuenta.pid === A.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="copiar">Copiar datos de acceso</button>' : ''}<span class="admin-status" id="pa-cta-estado">${cuenta && cuenta.pid === A.id ? `Cuenta creada para ${E(cuenta.correo)}` : ''}</span></div></div></div>
+      <div class="admin-card"><h2 style="margin-bottom:8px">Qué ve el cliente</h2><div class="pa-checks"><label><input type="checkbox" data-k="p.publicado"${p.publicado ? ' checked' : ''}><span><b>Proyecto publicado</b> <small>Si está apagado, nadie lo ve en el portal</small></span></label>
+        ${PY.SECCIONES.map(([k, t]) => `<label><input type="checkbox" data-k="p.mostrar.${k}"${PY.ve(p, k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div><p class="pa-sub" style="margin-top:10px">El avance, la línea de tiempo y los datos del proyecto siempre se muestran. Los cambios aplican al guardar.</p></div></div>`);
+    Object.entries(escrito).forEach(([k, v]) => { const i = document.querySelector(`#pa-cta [name="${k}"]`); if (i && v) i.value = v; });
+  }
+  async function crearCuenta(fm) {
+    const v = new FormData(fm), s = $('pa-cta-estado'), b = document.querySelector('button[form="pa-cta"]'), abierto = A;
+    const x = { nombre: String(v.get('nombre')).trim(), correo: String(v.get('correo')).trim(), clave: String(v.get('clave')) };
+    b.disabled = true; s.className = 'admin-status busy'; s.textContent = 'Creando cuenta...';
+    try {
+      const id = await adminAltaCuenta(x.nombre, x.correo, x.clave, 'cliente');
+      await PY.ref(abierto.id).update({ clientes: firebase.firestore.FieldValue.arrayUnion(id) });
+      if (!abierto.p.clientes.includes(id)) abierto.p.clientes.push(id);
+      cuenta = { ...x, pid: abierto.id };
+      adminCargarUsuarios();
+      if (A === abierto && tab === 'acceso') { fm.reset(); document.querySelectorAll('#pa-cta input').forEach((i) => { i.value = ''; }); pintarAcceso(); $('pa-cta-estado').className = 'admin-status ok'; }
+    } catch (e) { s.className = 'admin-status err'; s.textContent = error(e); b.disabled = false; }
+  }
+
+  // ------------------------------------------------------------ ajustes del portal
+  function pintarAjustes() {
+    raiz().innerHTML = `<div class="pa"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Proyectos</button><h1>Plantillas y bienvenida</h1><div class="der"><span class="admin-status" id="pa-aj-estado"></span><button type="button" class="btn btn-primary btn-sm" data-a="ajustes-guardar">Guardar</button></div></div>
+      <div class="admin-card"><label class="pa-lab">Mensaje de bienvenida del portal (opcional)<input type="text" id="pa-bienv" maxlength="240" value="${E(config.bienvenida)}"></label></div>
+      <div class="admin-card"><h2>Plantillas de etapas</h2><p class="pa-sub" style="margin-bottom:10px">Una etapa por línea: nombre; días estimados. La primera plantilla se usa en los proyectos nuevos.</p><div class="pa-campos" id="pa-pls" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="pl-mas">Agregar plantilla</button></div></div></div>`;
+    plantillas().forEach((x) => cajaPlantilla(x.nombre, x.etapas));
+  }
+  const cajaPlantilla = (n, es) => $('pa-pls').insertAdjacentHTML('beforeend', `<div class="pa-pl"><div style="display:flex;gap:4px"><input type="text" class="pl-n" value="${E(n)}" placeholder="Nombre de la plantilla" maxlength="80" aria-label="Nombre de la plantilla"><button type="button" class="pa-x" data-pl-quitar aria-label="Eliminar plantilla">×</button></div><textarea class="pl-e" rows="10" style="margin-top:6px" aria-label="Etapas">${E(es.map((e) => `${e.nombre}; ${e.dias}`).join('\n'))}</textarea></div>`);
+  async function guardarAjustes(b) {
+    const s = $('pa-aj-estado');
+    const pl = [...document.querySelectorAll('.pa-pl')].map((c) => ({ nombre: c.querySelector('.pl-n').value.trim() || 'Plantilla', etapas: c.querySelector('.pl-e').value.split('\n').map((l) => { const m = l.trim().match(/^(.*?)(?:\s*;\s*(\d+)\D*)?$/); return { nombre: m[1].trim().slice(0, 60), dias: Math.max(1, +(m[2] || 5)) }; }).filter((e) => e.nombre) })).filter((x) => x.etapas.length);
+    if (!pl.length) { s.className = 'admin-status err'; s.textContent = 'Deja al menos una plantilla con etapas.'; return; }
+    b.disabled = true;
+    try { config = { ...config, bienvenida: $('pa-bienv').value.trim(), plantillas: pl }; await db().collection('config').doc('portal').set(config); s.className = 'admin-status ok'; s.textContent = 'Guardado'; } catch (e) { s.className = 'admin-status err'; s.textContent = error(e); }
+    b.disabled = false;
+  }
+
+  // ------------------------------------------------------------ eventos
+  function poner(ruta, v) {
+    const k = ruta.split('.'), u = k.pop();
+    const o = k.reduce((a, x) => a[x], A);
+    o[u] = v;
+    ensuciar();
+  }
+  const ACC = {
+    ajustes: () => { vista = 'ajustes'; pintar(); },
+    nuevo: () => nuevo(),
+    duplicar: () => { if (salirSinGuardar()) { const b = A.p; A.sucio = false; return nuevo(b); } },
+    volver: () => { if (vista === 'proyecto' && !salirSinGuardar()) return; soltarProy.forEach((f) => f()); soltarProy = []; A = null; form = null; vista = 'lista'; pintar(); },
+    guardar,
+    eliminar: async () => {
+      const id = A.id;
+      if (!confirm(`¿Eliminar «${A.p.nombre}» con sus avances, fotos, documentos y mensajes? No se puede deshacer.`)) return;
+      soltarProy.forEach((f) => f()); soltarProy = [];
+      const r = PY.ref(id);
+      for (const x of (await r.collection('documentos').get()).docs) { await borrarCol(x.ref.collection('partes')); await x.ref.delete(); }
+      for (const c of ['secciones', 'avances', 'fotos', 'mensajes']) await borrarCol(r.collection(c));
+      await db().collection('buzon').doc(id).delete();
+      await r.delete();
+      A = null; form = null; vista = 'lista'; pintar();
+    },
+    etapa: () => { const j = A.p.jornada, u = A.p.etapas[A.p.etapas.length - 1], i = u && PY.esIso(u.fin) ? PY.siguiente(u.fin, j) : PY.ajustar(PY.hoy(), j); A.p.etapas.push({ id: uid(), nombre: 'Etapa nueva', inicio: i, fin: PY.finDesde(i, 5, j), peso: 0, avance: 0, responsable: '', nota: '' }); ensuciar(); pintarFilasCron(); },
+    encadenar: () => { const v = $('pa-ini').value; if (PY.esIso(v)) { encadenar(v); ensuciar(); pintarFilasCron(); } },
+    plantilla: () => { if (A.p.etapas.length && !confirm('La plantilla reemplaza las etapas actuales y sus avances. ¿Aplicarla?')) return; A.p.etapas = deplantilla(plantillas()[+$('pa-plantilla').value], PY.esIso($('pa-ini').value) ? $('pa-ini').value : PY.hoy(), A.p.jornada); ensuciar(); pintarFilasCron(); },
+    rubro: () => { A.q.rubros.push({ nombre: '', valor: 0, ejecutado: 0 }); ensuciar(); pintarPresu(); },
+    pago: () => { A.q.pagos.push({ concepto: '', fecha: PY.hoy(), valor: 0, estado: 'pendiente' }); ensuciar(); pintarPresu(); },
+    avance: guardarAvance,
+    'avance-cancelar': () => { form = formNuevo(); pintarFormAvance(); },
+    copiar: async (b) => { await navigator.clipboard.writeText(`Portal de clientes DISMELEC\nhttps://dismelec.com.co/portal-clientes.html\nUsuario: ${cuenta.correo}\nContraseña: ${cuenta.clave}`); b.textContent = 'Copiado'; },
+    'ajustes-guardar': guardarAjustes,
+    'pl-mas': () => cajaPlantilla('', []),
+  };
+  function enganchar() {
+    const m = raiz();
+    m.addEventListener('click', async (ev) => {
+      const tr = ev.target.closest('tr[data-abrir]'), b = ev.target.closest('button'), x = b ? b.dataset : {};
+      try {
+        if (tr) { tab = 'datos'; await abrir(tr.dataset.abrir); return; }
+        if (!b) return;
+        if (x.a) { if (['nuevo', 'duplicar', 'eliminar'].includes(x.a)) { b.disabled = true; try { await ACC[x.a](b); } finally { b.disabled = false; } } else await ACC[x.a](b); return; }
+        if (x.tab) { tab = x.tab; pintar(); return; }
+        if (x.mover) { const [i, n] = x.mover.split('|').map(Number), e = A.p.etapas; [e[i], e[i + n]] = [e[i + n], e[i]]; ensuciar(); pintarFilasCron(); return; }
+        if (x.quitar) { const k = x.quitar.split('.'), o = A[k[0]][k[1]]; if (k[1] === 'etapas' && PY.num(o[+k[2]].avance) > 0 && !confirm(`¿Quitar la etapa «${o[+k[2]].nombre}»?`)) return; o.splice(+k[2], 1); ensuciar(); if (k[1] === 'etapas') pintarFilasCron(); else pintarPresu(); return; }
+        if (x.sacar) { form.fotos.splice(+x.sacar, 1); form.tocado = true; pintarFormAvance(); return; }
+        if (x.avEditar) { if (form && form.tocado && !confirm('Hay un avance sin guardar. ¿Descartarlo?')) return; const a = A.avances.find((q) => q.id === x.avEditar); form = { id: a.id, fecha: a.fecha, titulo: a.titulo, etapa: a.etapa || '', texto: a.texto || '', fotos: (a.fotos || []).map((f) => ({ ...f })), viejas: (a.fotos || []).map((f) => f.id), tocado: false }; pintarFormAvance(); return; }
+        if (x.avBorrar) { const a = A.avances.find((q) => q.id === x.avBorrar); if (!confirm(`¿Eliminar el avance «${a.titulo}» y sus fotos?`)) return; const r = PY.ref(A.id); await r.collection('avances').doc(a.id).delete(); for (const f of a.fotos || []) await r.collection('fotos').doc(f.id).delete(); if (form && form.id === a.id) { form = formNuevo(); pintarFormAvance(); } return; }
+        if (x.docBajar) { b.disabled = true; try { await PY.bajarDocumento(A.id, A.documentos.find((q) => q.id === x.docBajar)); } finally { b.disabled = false; } return; }
+        if (x.docBorrar) { const d = A.documentos.find((q) => q.id === x.docBorrar); if (!confirm(`¿Eliminar «${d.nombre}»?`)) return; const r = PY.ref(A.id).collection('documentos').doc(d.id); await r.delete(); await borrarCol(r.collection('partes')); return; }
+        if ('plQuitar' in x) b.closest('.pa-pl').remove();
+      } catch (e) { alert(error(e)); }
+    });
+    m.addEventListener('input', (ev) => {
+      const t = ev.target, x = t.dataset;
+      if (t.id === 'pa-filtro') { filtro = t.value; pintar(); return; }
+      if (x.fm) { form[x.fm] = t.value; form.tocado = true; return; }
+      if (x.pie) { form.fotos[+x.pie].pie = t.value; form.tocado = true; return; }
+      if (x.cliente) { const c = A.p.clientes.filter((u) => u !== x.cliente); if (t.checked) c.push(x.cliente); A.p.clientes = c; ensuciar(); return; }
+      if (!x.k) return;
+      if ('plata' in x) { const n = t.value.split(',')[0].replace(/\D/g, '').slice(0, 14); poner(x.k, +n || 0); t.value = n ? (+n).toLocaleString('es-CO') : ''; }
+      else if ('n' in x) poner(x.k, x.k.endsWith('avance') ? PY.lim(PY.num(t.value), 0, 100) : Math.max(0, PY.num(t.value)));
+      else poner(x.k, t.type === 'checkbox' ? t.checked : t.value);
+      if ('par' in x) t.closest('td').querySelectorAll('[data-par]').forEach((o) => { if (o !== t) o.value = t.value; });
+      if ('prev' in x) previo();
+      if ('tot' in x) totales();
+      if ('cron' in x) pintarFilasCron();
+    });
+    m.addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (t.dataset.f) { const [i, q] = t.dataset.f.split('|'); cambiarFecha(+i, q, t.value); }
+      if (t.id === 'pa-fotos') agregarFotos([...t.files]);
+    });
+    m.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (ev.target.id === 'pa-doc') guardarDoc(ev.target);
+      if (ev.target.id === 'pa-cta') crearCuenta(ev.target);
+      if (ev.target.id === 'pa-msj') {
+        const t = $('pa-texto'), b = ev.target.querySelector('button'), x = t.value.trim();
+        if (!x) return;
+        b.disabled = true; $('pa-msj-error').textContent = '';
+        try { await PY.enviarMensaje(A.id, x, yo); t.value = ''; } catch (e) { $('pa-msj-error').textContent = error(e); }
+        b.disabled = false;
+      }
+    });
+    m.addEventListener('keydown', (ev) => { if (ev.target.id === 'pa-texto' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('pa-msj').requestSubmit(); } });
+    $('admin-notif-drop').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-buzon]');
+      if (!b) return;
+      const id = b.dataset.buzon;
+      adminIrAModulo('proyectos-gestion');
+      tab = 'mensajes';
+      if (A && A.id === id) pintar(); else abrir(id).catch((e) => alert(error(e)));
+    });
+    addEventListener('beforeunload', (ev) => { if ((A && A.sucio) || (form && form.tocado)) ev.preventDefault(); });
+    let r = null;
+    addEventListener('resize', () => { clearTimeout(r); r = setTimeout(() => { if (!A) return; if (tab === 'cronograma') previo(); if (tab === 'presupuesto') totales(); }, 150); });
+    document.querySelectorAll('#admin-panel [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setTimeout(() => { if (A) { previo(); totales(); } }, 0)));
+  }
+  // Al entrar al módulo las gráficas ya tienen ancho real
+  function mostrar() { if (yo) { if (A) { if (tab === 'cronograma') previo(); if (tab === 'presupuesto') totales(); leer(); } } }
+
+  return { iniciar, detener, mostrar, anotarUsuarios };
+})();

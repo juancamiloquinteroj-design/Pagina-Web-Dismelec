@@ -105,6 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
     entrarBtnLocal.textContent = 'Ingresar';
     if (!user) {
       ADMIN_USER = null;
+      PA.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
       return;
@@ -126,6 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('admin-gate').hidden = true;
     document.getElementById('admin-panel').hidden = false;
     adminIniciarPanel();
+    PA.iniciar(ADMIN_USER); // módulo Proyectos (admin-proyectos.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----
@@ -154,9 +156,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => adminIrAModulo(btn.dataset.ir));
   });
 
-  // ---- campanita de notificaciones -- no hay sistema de notificaciones
-  // real todavía, solo un mensaje fijo; se abre/cierra al clic y se
-  // cierra si se hace clic afuera ----
+  // ---- campanita -- mensajes de clientes sin leer (la llena
+  // admin-proyectos.js); se abre/cierra al clic y se cierra si se hace
+  // clic afuera ----
   const notifBtn = document.getElementById('admin-notif-btn');
   const notifDrop = document.getElementById('admin-notif-drop');
   if (notifBtn && notifDrop) {
@@ -213,6 +215,7 @@ function adminIrAModulo(nombre) {
   // resto de los módulos no hay nada de content.json para publicar.
   const barraPublicar = document.querySelector('.admin-publish-bar');
   if (barraPublicar) barraPublicar.hidden = nombre !== 'parametrizacion';
+  if (nombre === 'proyectos-gestion') PA.mostrar();
 }
 
 // ---------------------------------------------------------------- panel
@@ -1104,6 +1107,17 @@ async function adminPublicar() {
 // cliente, entran a portal-clientes.html). Usa dismelecAuthSecundaria
 // (ver firebase-init.js) para que crear el usuario nuevo no cierre la
 // sesión del admin logueado en esta pestaña.
+async function adminAltaCuenta(nombre, correo, clave, rol) {
+  const cred = await dismelecAuthSecundaria.createUserWithEmailAndPassword(correo, clave);
+  await dismelecDb.collection('usuarios').doc(cred.user.uid).set({
+    nombre, email: correo, rol,
+    creado_en: firebase.firestore.FieldValue.serverTimestamp(),
+    creado_por: ADMIN_USER ? ADMIN_USER.email : null,
+  });
+  await dismelecAuthSecundaria.signOut(); // la app secundaria quedó logueada como el usuario nuevo -- no hace falta
+  return cred.user.uid;
+}
+
 async function adminCrearUsuario() {
   const status = document.getElementById('admin-usuarios-status');
   const nombre = document.getElementById('admin-nuevo-nombre').value.trim();
@@ -1123,13 +1137,7 @@ async function adminCrearUsuario() {
   status.className = 'admin-status busy';
 
   try {
-    const cred = await dismelecAuthSecundaria.createUserWithEmailAndPassword(correo, clave);
-    await dismelecDb.collection('usuarios').doc(cred.user.uid).set({
-      nombre, email: correo, rol,
-      creado_en: firebase.firestore.FieldValue.serverTimestamp(),
-      creado_por: ADMIN_USER ? ADMIN_USER.email : null,
-    });
-    await dismelecAuthSecundaria.signOut(); // la app secundaria quedó logueada como el usuario nuevo -- no hace falta
+    await adminAltaCuenta(nombre, correo, clave, rol);
 
     status.textContent = `✓ Cuenta creada para ${correo} (${rol === 'admin' ? 'equipo' : 'cliente'}).`;
     status.className = 'admin-status ok';
@@ -1163,10 +1171,12 @@ async function adminCargarUsuarios() {
           <div>
             <strong style="font-size:14px;color:var(--ink)">${_dmEsc(u.nombre || '(sin nombre)')}</strong>
             <div class="sub" style="margin:2px 0 0">${_dmEsc(u.email || '')} -- ${etiquetaRol}</div>
+            ${u.rol === 'cliente' ? `<div class="sub" style="margin:2px 0 0" data-proyectos-de="${doc.id}"></div>` : ''}
           </div>
           <button type="button" class="btn btn-outline-dark btn-sm" data-revocar="${doc.id}">Revocar acceso</button>
         </div>`;
     }).join('');
+    PA.anotarUsuarios();
     wrap.querySelectorAll('[data-revocar]').forEach(btn => {
       btn.addEventListener('click', () => adminRevocarUsuario(btn.dataset.revocar, btn));
     });

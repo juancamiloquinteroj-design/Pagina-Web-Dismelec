@@ -1,0 +1,93 @@
+rules_version = '2';
+// DISMELEC -- permisos de la base de datos (Firestore).
+// Se publican a mano en Firebase Console > Firestore Database > Reglas.
+// Esta es la protección REAL de los datos de los clientes: lo que se
+// oculta en pantalla con JavaScript no protege nada por sí solo.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function tieneCuenta() { return request.auth != null && exists(rutaPerfil()); }
+    function perfil() { return get(rutaPerfil()).data; }
+    function esAdmin() { return tieneCuenta() && perfil().rol == 'admin'; }
+    function proyecto(pid) { return get(/databases/$(database)/documents/proyectos/$(pid)).data; }
+    // El cliente solo ve un proyecto publicado en el que esté asignado.
+    function esDelProyecto(pid) {
+      return tieneCuenta()
+        && proyecto(pid).publicado == true
+        && request.auth.uid in proyecto(pid).clientes;
+    }
+    function ve(pid, seccion) {
+      return esDelProyecto(pid) && proyecto(pid).mostrar.get(seccion, true) == true;
+    }
+
+    match /usuarios/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || esAdmin();
+      allow write: if esAdmin();
+    }
+
+    match /config/{doc} {
+      allow read: if tieneCuenta();
+      allow write: if esAdmin();
+    }
+
+    match /proyectos/{pid} {
+      allow read: if esAdmin()
+        || (tieneCuenta() && resource.data.publicado == true && request.auth.uid in resource.data.clientes);
+      allow write: if esAdmin();
+
+      // presupuesto (visible según el interruptor) e interno (nunca visible)
+      match /secciones/{sid} {
+        allow read: if esAdmin() || (sid == 'presupuesto' && ve(pid, 'presupuesto'));
+        allow write: if esAdmin();
+      }
+      match /avances/{id} {
+        allow read: if esAdmin() || ve(pid, 'avances');
+        allow write: if esAdmin();
+      }
+      match /fotos/{id} {
+        allow read: if esAdmin() || ve(pid, 'avances');
+        allow write: if esAdmin();
+      }
+      match /documentos/{id} {
+        allow read: if esAdmin() || ve(pid, 'documentos');
+        allow write: if esAdmin();
+        match /partes/{n} {
+          allow read: if esAdmin() || ve(pid, 'documentos');
+          allow write: if esAdmin();
+        }
+      }
+      // Mensajes: el cliente escribe, pero no puede editar, borrar ni
+      // hacerse pasar por otra persona.
+      match /mensajes/{id} {
+        allow read: if esAdmin() || ve(pid, 'mensajes');
+        allow create: if (esAdmin() || ve(pid, 'mensajes'))
+          && request.resource.data.keys().hasOnly(['texto', 'autor', 'nombre', 'rol', 'fecha'])
+          && request.resource.data.autor == request.auth.uid
+          && request.resource.data.nombre == perfil().nombre
+          && request.resource.data.rol == perfil().rol
+          && request.resource.data.fecha == request.time
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() > 0
+          && request.resource.data.texto.size() <= 2000;
+        allow delete: if esAdmin();
+      }
+    }
+
+    // Avisos de mensajes sin leer. Campos del cliente: cu = último mensaje
+    // del cliente, ct = extracto, cl = hasta dónde leyó el cliente.
+    match /buzon/{pid} {
+      allow read: if esAdmin() || ve(pid, 'mensajes');
+      allow create: if esAdmin() || (ve(pid, 'mensajes') && buzonCliente(request.resource.data, request.resource.data.keys()));
+      allow update: if esAdmin() || (ve(pid, 'mensajes')
+        && buzonCliente(request.resource.data, request.resource.data.diff(resource.data).affectedKeys()));
+      allow delete: if esAdmin();
+    }
+    function buzonCliente(d, cambios) {
+      return cambios.hasOnly(['cu', 'ct', 'cl'])
+        && (!('cu' in cambios) || d.cu == request.time)
+        && (!('cl' in cambios) || d.cl == request.time)
+        && (!('ct' in cambios) || (d.ct is string && d.ct.size() <= 200));
+    }
+  }
+}
