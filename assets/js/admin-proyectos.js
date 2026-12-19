@@ -339,7 +339,7 @@ const PA = (() => {
       <label class="ancho">Título<input type="text" data-fm="titulo" value="${E(f.titulo)}" maxlength="120"></label>
       <label class="ancho">Descripción<textarea data-fm="texto" maxlength="4000">${E(f.texto)}</textarea></label></div>
       <div class="pa-minis">${f.fotos.map((x, i) => `<div class="pa-foto"><div><img src="${PY.fotoSegura(x.mini)}" alt=""><button type="button" class="pa-x" data-sacar="${i}" aria-label="Quitar foto">×</button></div><input type="text" data-pie="${i}" value="${E(x.pie)}" placeholder="Pie de foto" maxlength="120"></div>`).join('')}</div>
-      <div class="pa-pie"><label class="btn btn-outline-dark btn-sm">Agregar fotos<input type="file" id="pa-fotos" accept="image/*" multiple hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="avance">${f.id ? 'Guardar avance' : 'Publicar avance'}</button>${f.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="avance-cancelar">Cancelar</button>' : ''}<span class="admin-status" id="pa-av-estado"></span></div>`;
+      <div class="pa-pie"><label class="btn btn-outline-dark btn-sm">Agregar fotos<input type="file" id="pa-fotos" accept="image/*" multiple hidden></label><label class="pa-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="pa-logo"${conLogo ? ' checked' : ''}>Poner logo en las fotos</label><button type="button" class="btn btn-primary btn-sm" data-a="avance">${f.id ? 'Guardar avance' : 'Publicar avance'}</button>${f.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="avance-cancelar">Cancelar</button>' : ''}<span class="admin-status" id="pa-av-estado"></span></div>`;
   }
   function pintarListaAvances() {
     const el = $('pa-avances');
@@ -350,18 +350,30 @@ const PA = (() => {
   }
   // Las fotos se achican en el navegador: cada documento de Firestore
   // admite 1 MB como máximo.
+  // Logo de DISMELEC abajo a la derecha, sobre una placa blanca para que se
+  // lea en cualquier foto. Queda grabado en la foto (no en la miniatura).
+  let conLogo = true, logoImg = null;
+  const cargarLogo = () => logoImg || (logoImg = new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { logoImg = null; mal(new Error('No se pudo cargar el logo. Inténtalo de nuevo o quita la marca del logo.')); }; i.src = 'assets/img/logo-dismelec.png'; }));
+  function ponerLogo(g, w, h, logo) {
+    const lw = Math.sqrt(w * h) * 0.17, lh = lw * logo.naturalHeight / logo.naturalWidth, m = lw * 0.1, p = lw * 0.07, x = w - m - p - lw, y = h - m - p - lh;
+    g.fillStyle = 'rgba(255,255,255,.86)';
+    g.beginPath(); g.roundRect(x - p, y - p, lw + 2 * p, lh + 2 * p, p); g.fill();
+    g.imageSmoothingQuality = 'high'; g.drawImage(logo, x, y, lw, lh);
+  }
   async function achicar(file) {
+    const logo = conLogo ? await cargarLogo() : null;
     const url = URL.createObjectURL(file);
     try {
       const im = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error(`No se pudo leer ${file.name}. Usa JPG o PNG.`)); i.src = url; });
-      const a = (lado, cal) => {
+      const a = (lado, cal, marca) => {
         const e = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(im.naturalWidth * e)); c.height = Math.max(1, Math.round(im.naturalHeight * e));
         const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        if (marca) ponerLogo(g, c.width, c.height, marca);
         return c.toDataURL('image/jpeg', cal);
       };
       let data = '';
-      for (const [l, q] of [[1600, 0.82], [1600, 0.7], [1280, 0.7], [1024, 0.6], [800, 0.5]]) { data = a(l, q); if (data.length < 7e5) break; }
+      for (const [l, q] of [[1600, 0.82], [1600, 0.7], [1280, 0.7], [1024, 0.6], [800, 0.5]]) { data = a(l, q, logo); if (data.length < 7e5) break; }
       return { id: uid() + uid(), data, mini: a(260, 0.62), pie: '', nueva: true };
     } finally { URL.revokeObjectURL(url); }
   }
@@ -582,6 +594,7 @@ const PA = (() => {
       const t = ev.target;
       if (t.dataset.f) teclearFecha(t, false);
       if (t.dataset.adjuntar && t.files.length) adjuntar(t.dataset.adjuntar, [...t.files]);
+      if (t.id === 'pa-logo') conLogo = t.checked;
       if (t.id === 'pa-fotos') agregarFotos([...t.files]);
     });
     m.addEventListener('submit', async (ev) => {
