@@ -1107,15 +1107,43 @@ async function adminPublicar() {
 // cliente, entran a portal-clientes.html). Usa dismelecAuthSecundaria
 // (ver firebase-init.js) para que crear el usuario nuevo no cierre la
 // sesión del admin logueado en esta pestaña.
+// Firebase admite una sola cuenta por correo. Si ya existe, en vez de
+// fallar se reutiliza: la misma persona puede estar en varios proyectos.
+// Devuelve {uid, estado: 'nueva' | 'existente' | 'reactivada', rol}.
 async function adminAltaCuenta(nombre, correo, clave, rol) {
-  const cred = await dismelecAuthSecundaria.createUserWithEmailAndPassword(correo, clave);
+  let cred;
+  try {
+    cred = await dismelecAuthSecundaria.createUserWithEmailAndPassword(correo, clave);
+  } catch (e) {
+    if (e.code !== 'auth/email-already-in-use') throw e;
+    const igual = (d) => String(d.data().email || '').trim().toLowerCase() === correo.toLowerCase();
+    const docs = (await dismelecDb.collection('usuarios').get()).docs.filter(igual);
+    const viva = docs.find((d) => d.data().rol !== 'revocado');
+    if (viva) return { uid: viva.id, estado: 'existente', rol: viva.data().rol };
+    if (docs[0]) { // se le había revocado el acceso: conserva su contraseña anterior
+      const uid = docs[0].data().uid, lote = dismelecDb.batch();
+      lote.set(dismelecDb.collection('usuarios').doc(uid), {
+        nombre, email: correo, rol,
+        creado_en: firebase.firestore.FieldValue.serverTimestamp(),
+        creado_por: ADMIN_USER ? ADMIN_USER.email : null,
+      });
+      lote.delete(docs[0].ref);
+      await lote.commit();
+      return { uid, estado: 'reactivada', rol };
+    }
+    // Está en Firebase pero sin ficha en el panel (revocada antes de guardar
+    // esa ficha): solo se puede recuperar con su contraseña.
+    try { cred = await dismelecAuthSecundaria.signInWithEmailAndPassword(correo, clave); } catch (e2) {
+      throw new Error('Ese correo quedó registrado en Firebase de una cuenta anterior que ya no está en el panel. Escribe aquí la contraseña que tenía, o bórralo en Firebase > Authentication > Users y vuelve a crearlo.');
+    }
+  }
   await dismelecDb.collection('usuarios').doc(cred.user.uid).set({
     nombre, email: correo, rol,
     creado_en: firebase.firestore.FieldValue.serverTimestamp(),
     creado_por: ADMIN_USER ? ADMIN_USER.email : null,
   });
   await dismelecAuthSecundaria.signOut(); // la app secundaria quedó logueada como el usuario nuevo -- no hace falta
-  return cred.user.uid;
+  return { uid: cred.user.uid, estado: 'nueva', rol };
 }
 
 async function adminCrearUsuario() {
@@ -1137,9 +1165,10 @@ async function adminCrearUsuario() {
   status.className = 'admin-status busy';
 
   try {
-    await adminAltaCuenta(nombre, correo, clave, rol);
-
-    status.textContent = `✓ Cuenta creada para ${correo} (${rol === 'admin' ? 'equipo' : 'cliente'}).`;
+    const r = await adminAltaCuenta(nombre, correo, clave, rol), tipo = r.rol === 'admin' ? 'equipo' : 'cliente';
+    status.textContent = r.estado === 'existente' ? `${correo} ya tiene cuenta (${tipo}). No hace falta crearla otra vez: asígnale proyectos en Proyectos > Usuarios y visibilidad.`
+      : r.estado === 'reactivada' ? `✓ Acceso reactivado para ${correo} (${tipo}). Entra con la contraseña que ya tenía.`
+      : `✓ Cuenta creada para ${correo} (${tipo}).`;
     status.className = 'admin-status ok';
     document.getElementById('admin-nuevo-nombre').value = '';
     document.getElementById('admin-nuevo-correo').value = '';
@@ -1163,7 +1192,7 @@ async function adminCargarUsuarios() {
       wrap.innerHTML = '<p class="sub">Todavía no hay cuentas creadas.</p>';
       return;
     }
-    wrap.innerHTML = snap.docs.map(doc => {
+    wrap.innerHTML = snap.docs.filter(doc => doc.data().rol !== 'revocado').map(doc => {
       const u = doc.data();
       const etiquetaRol = u.rol === 'admin' ? 'Equipo DISMELEC' : 'Cliente';
       return `
@@ -1186,10 +1215,17 @@ async function adminCargarUsuarios() {
 }
 
 async function adminRevocarUsuario(uid, boton) {
-  if (!confirm('¿Revocar el acceso de esta cuenta? Deja de poder entrar a los portales (la cuenta de Firebase no se borra).')) return;
+  if (!confirm('¿Revocar el acceso de esta cuenta? Deja de poder entrar a los portales y sale de sus proyectos. Si la creas de nuevo con el mismo correo, se reactiva.')) return;
   boton.disabled = true;
   try {
-    await dismelecDb.collection('usuarios').doc(uid).delete();
+    // Sin usuarios/{uid} las reglas le niegan todo. Se guarda una ficha
+    // aparte (solo la lee el equipo) para poder reactivarla después.
+    const ref = dismelecDb.collection('usuarios').doc(uid), u = (await ref.get()).data() || {}, lote = dismelecDb.batch();
+    lote.delete(ref);
+    if (u.email) lote.set(dismelecDb.collection('usuarios').doc(`revocado_${uid}`), { uid, nombre: u.nombre || '', email: u.email, rol: 'revocado' });
+    (await dismelecDb.collection('proyectos').where('clientes', 'array-contains', uid).get()).docs
+      .forEach((d) => lote.update(d.ref, { clientes: firebase.firestore.FieldValue.arrayRemove(uid) }));
+    await lote.commit();
     adminCargarUsuarios();
   } catch (e) {
     alert(authMensajeError(e));

@@ -489,7 +489,7 @@ const PA = (() => {
   function pintarAcceso() {
     const p = A.p, escrito = {};
     document.querySelectorAll('#pa-cta input').forEach((i) => { escrito[i.name] = i.value; });
-    C(`<div class="pa-dos"><div><div class="admin-card"><h2 style="margin-bottom:8px">Usuarios con acceso a este proyecto</h2><div class="pa-checks">${clientes.map((c) => `<label><input type="checkbox" data-cliente="${E(c.uid)}"${p.clientes.includes(c.uid) ? ' checked' : ''}><span>${E(c.nombre)} <small>${E(c.email)}</small></span></label>`).join('') || '<p class="py-vacio">No hay cuentas de cliente. Crea la primera aquí abajo.</p>'}</div></div>
+    C(`<div class="pa-dos"><div><div class="admin-card"><h2 style="margin-bottom:8px">Usuarios con acceso a este proyecto</h2><p class="pa-sub" style="margin-bottom:8px">Marca quién entra y pulsa Guardar. Una persona puede estar en varios proyectos.</p><div class="pa-checks">${clientes.map((c) => `<label><input type="checkbox" data-cliente="${E(c.uid)}"${p.clientes.includes(c.uid) ? ' checked' : ''}><span>${E(c.nombre)} <small>${E(c.email)}</small></span></label>`).join('') || '<p class="py-vacio">No hay cuentas de cliente. Crea la primera aquí abajo.</p>'}</div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Crear usuario y asignarlo</h2><form id="pa-cta" class="pa-campos"><label>Nombre<input type="text" name="nombre" maxlength="80" required></label><label>Correo<input type="email" name="correo" required></label><label>Contraseña<input type="text" name="clave" minlength="6" autocomplete="off" value="${clave()}" required></label></form>
         <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-cta">Crear y asignar</button>${cuenta && cuenta.pid === A.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="copiar">Copiar datos de acceso</button>' : ''}<span class="admin-status" id="pa-cta-estado">${cuenta && cuenta.pid === A.id ? `Cuenta creada para ${E(cuenta.correo)}` : ''}</span></div></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Qué ve el cliente</h2><div class="pa-checks"><label><input type="checkbox" data-k="p.publicado"${p.publicado ? ' checked' : ''}><span><b>Proyecto publicado</b> <small>Si está apagado, nadie lo ve en el portal</small></span></label>
@@ -501,12 +501,13 @@ const PA = (() => {
     const x = { nombre: String(v.get('nombre')).trim(), correo: String(v.get('correo')).trim(), clave: String(v.get('clave')) };
     b.disabled = true; s.className = 'admin-status busy'; s.textContent = 'Creando cuenta...';
     try {
-      const id = await adminAltaCuenta(x.nombre, x.correo, x.clave, 'cliente');
+      const r = await adminAltaCuenta(x.nombre, x.correo, x.clave, 'cliente'), id = r.uid;
+      if (r.rol === 'admin') throw new Error('Ese correo es de una cuenta del equipo DISMELEC, que ya ve todos los proyectos. Para entrar como cliente usa otro correo.');
       await PY.ref(abierto.id).update({ clientes: firebase.firestore.FieldValue.arrayUnion(id) });
       if (!abierto.p.clientes.includes(id)) abierto.p.clientes.push(id);
-      cuenta = { ...x, pid: abierto.id };
+      cuenta = r.estado === 'nueva' ? { ...x, pid: abierto.id } : null;
       adminCargarUsuarios();
-      if (A === abierto && tab === 'acceso') { fm.reset(); document.querySelectorAll('#pa-cta input').forEach((i) => { i.value = ''; }); pintarAcceso(); $('pa-cta-estado').className = 'admin-status ok'; }
+      if (A === abierto && tab === 'acceso') { fm.reset(); document.querySelectorAll('#pa-cta input').forEach((i) => { i.value = ''; }); pintarAcceso(); $('pa-cta-estado').className = 'admin-status ok'; if (!cuenta) $('pa-cta-estado').textContent = `${x.correo} ya tenía cuenta y quedó asignado a este proyecto. Entra con la contraseña que ya tenía; si no la recuerda, con «¿Olvidaste tu contraseña?».`; }
     } catch (e) { s.className = 'admin-status err'; s.textContent = error(e); b.disabled = false; }
   }
 
