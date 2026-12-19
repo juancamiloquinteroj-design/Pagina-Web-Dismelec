@@ -1,10 +1,15 @@
 // DISMELEC -- informes descargables del proyecto (PDF y Excel). Las
 // librerías están en assets/vendor/ y solo se cargan al pedir el informe.
 // Solo incluye las secciones que el cliente tiene visibles.
+// Los PDF llevan portada y, en las demás páginas, el membrete oficial
+// (assets/img/membrete-*.png, sacadas del Word del membrete).
 const PYInforme = (() => {
   const JOR = (p) => (p.jornada === 'cal' ? 'días calendario' : p.jornada === 'ls' ? 'días, lunes a sábado' : 'días hábiles');
+  // Colores del membrete
+  const MARINO = [31, 78, 121], AZUL = [0, 132, 208], CELESTE = [189, 215, 238], TINTA = [15, 23, 32], TEXTO = [72, 82, 94], GRIS = [107, 119, 132];
+  const ESTADOS = { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' };
 
-  function imagen(ruta) { // logo sobre blanco
+  function imagen(ruta) { // imagen del sitio sobre blanco
     return new Promise((ok) => {
       const i = new Image();
       i.onload = () => {
@@ -19,101 +24,207 @@ const PYInforme = (() => {
     });
   }
 
-  async function pdf(p, d) {
+  // ------------------------------------------------------------ PDF: base común
+  // Medidas en mm. El contenido va entre ARR y ABA, libre del membrete.
+  const M = 20, ARR = 33, ABA = 27;
+  async function documento() {
     await PY.libreria('assets/vendor/jspdf.umd.min.js');
     await PY.libreria('assets/vendor/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 15, AN = W - 2 * M;
-    const r = PY.resumen(p), C = PY.CLARO, hoy = PY.hoy(), logo = await imagen('assets/img/logo-dismelec.png');
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    const [arriba, abajo, ondas, logo] = await Promise.all(['membrete-arriba', 'membrete-abajo', 'membrete-ondas', 'logo-dismelec'].map((n) => imagen(`assets/img/${n}.png`)));
+    const letra = (estilo, tam, color) => doc.setFont('helvetica', estilo).setFontSize(tam).setTextColor(...color);
+    const pegar = (im, alias, x, y, w, h) => { if (im) doc.addImage(im.url, 'PNG', x, y, w, h || w * im.h / im.w, alias, 'FAST'); };
+    const pie = () => pegar(abajo, 'abajo', 0, H * 0.925, W);
+
+    // Portada: t1/t2 son las dos líneas del título; izq y der, las tablas de datos
+    function portada({ ante, t1, t2, sub, nombre, izq, der }) {
+      const A = W - 2 * M;
+      pegar(ondas, 'ondas', 0, 0, W, 34);
+      if (logo) { const h = 31, w = h * logo.w / logo.h; pegar(logo, 'logo', (W - w) / 2, 43, w, h); }
+      doc.setDrawColor(...MARINO).setLineWidth(0.5).line(M, 82, W - M, 82);
+      letra('bold', 9.5, AZUL).text(ante.toUpperCase(), M, 100, { charSpace: 1.1 });
+      letra('bold', 28, MARINO).text(t1.toUpperCase(), M, 112.5);
+      letra('bold', 28, [140, 150, 162]).text(t2.toUpperCase(), M, 124);
+      letra('normal', 10.5, GRIS);
+      const s = doc.splitTextToSize(sub, A);
+      doc.text(s, M, 132.5);
+      let y = 132.5 + s.length * 4.6 + 5, tam = 18, n;
+      do { letra('bold', tam, TINTA); n = doc.splitTextToSize(mayus(nombre), A - 8); } while (n.length > 3 && (tam -= 1) > 9);
+      const alto = n.length * tam * 0.42 + 5;
+      doc.setFillColor(...AZUL).rect(M, y, 1.8, alto, 'F');
+      doc.text(n, M + 6.5, y + 2.5 + tam * 0.29, { lineHeightFactor: 1.19 });
+      y += alto + 11;
+      const datos = (filas, x, ancho, rot) => {
+        if (!filas.length) return;
+        doc.setDrawColor(...MARINO).setLineWidth(0.5).line(x, y, x + ancho, y);
+        doc.autoTable({ startY: y, margin: { left: x, right: W - x - ancho, bottom: 24 }, tableWidth: ancho, theme: 'plain', body: filas.map(([a, b]) => [a.toUpperCase(), b]),
+          styles: { font: 'helvetica', fontSize: 9.5, cellPadding: { top: 2.3, bottom: 2.3, left: 1.5, right: 1 }, textColor: TINTA, fontStyle: 'bold', valign: 'middle', overflow: 'linebreak' },
+          columnStyles: { 0: { cellWidth: rot, fontSize: 7, fontStyle: 'normal', textColor: GRIS } },
+          didDrawCell: (c) => { doc.setDrawColor(190, 199, 209).setLineWidth(0.2).line(c.cell.x, c.cell.y + c.cell.height, c.cell.x + c.cell.width, c.cell.y + c.cell.height); } });
+      };
+      datos(izq, M, 102, 31);
+      doc.setPage(1);
+      datos(der, M + 110, A - 110, 24);
+      pie();
+    }
+    // Membrete y número de página en todas menos la portada
+    function cerrar(titulo, nombre) {
+      const n = doc.getNumberOfPages();
+      for (let i = 2; i <= n; i++) {
+        doc.setPage(i);
+        pegar(arriba, 'arriba', 0, 0, W); pie();
+        letra('bold', 9.5, MARINO).text(titulo.toUpperCase(), W - M, 13, { align: 'right' });
+        letra('normal', 8, MARINO).text(doc.splitTextToSize(nombre, 92)[0], W - M, 17.3, { align: 'right' });
+        letra('normal', 7.5, GRIS).text(`Página ${i} de ${n}`, W - M, H - 4, { align: 'right' });
+      }
+    }
+    return { doc, W, H, AN: W - 2 * M, letra, portada, cerrar };
+  }
+  // Tablas de la portada: lo que no está escrito en la ficha no sale
+  function datosPortada(p, hoy) {
+    const x = p.datos || {}, con = (l) => l.filter(([, v]) => v).map(([a, v]) => [a, String(v)]);
+    return {
+      izq: con([['Cliente', x.cliente], ['Elaborado por', 'DISMELEC INGENIEROS SAS'], ['Ubicación', [x.direccion, x.municipio].filter(Boolean).join(', ')], ['Contrato', x.contrato], ['Operador de red', x.operador], ['Potencia y tensión', [x.potencia, x.tension].filter(Boolean).join(' · ')]]),
+      der: con([['Documento', x.informe_codigo], ['Versión', x.informe_version], ['Fecha', PY.fLarga(hoy)], ['Estado', ESTADOS[p.estado] || ESTADOS.ejecucion], ['Avance', PY.pct(PY.avanceReal(p), 1)]]),
+    };
+  }
+  // Mayúsculas sin dañar las unidades (kV, kVA, kW, kWp, kWh)
+  const mayus = (s) => s.toUpperCase().replace(/(^|[^A-ZÁÉÍÓÚÑ])K(VA|V|WP|WH|W)(?![A-ZÁÉÍÓÚÑ])/g, (_, a, u) => `${a}k${u.replace('WP', 'Wp').replace('WH', 'Wh')}`);
+  const enumerar = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0] || '');
+
+  // ------------------------------------------------------------ informe completo
+  async function pdf(p, d) {
+    const { doc, W, H, AN, letra, portada, cerrar } = await documento();
+    const r = PY.resumen(p), C = PY.CLARO, hoy = PY.hoy(), x = p.datos || {};
     const presu = PY.ve(p, 'presupuesto') && d.presupuesto ? PY.presupuesto(d.presupuesto) : null;
-    let y = M;
-    const cabe = (h) => { if (y + h > H - 16) { doc.addPage(); y = M; } };
-    const titulo = (t, sigue = 24) => { cabe(8 + sigue); doc.setFont('helvetica', 'bold').setFontSize(11.5).setTextColor(15, 95, 194).text(t, M, y + 4); y += 7; };
-    const tabla = (head, body, cols, foot) => {
-      doc.autoTable({ startY: y, margin: { left: M, right: M, bottom: 16 }, head: [head], body, foot: foot ? [foot] : undefined, showFoot: 'lastPage', theme: 'grid', columnStyles: cols || {},
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.6, textColor: [72, 82, 94], lineColor: [227, 232, 239], lineWidth: 0.2 },
-        headStyles: { fillColor: [232, 241, 253], textColor: [15, 23, 32] }, footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 32] },
-        didParseCell: (c) => { if (c.section !== 'body' && cols && cols[c.column.index] && cols[c.column.index].halign) c.cell.styles.halign = cols[c.column.index].halign; } });
+    const es = PY.etapasDe(p), lg = PY.legal(p), avances = PY.ve(p, 'avances') ? d.avances || [] : [];
+    const cartas = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
+    let y = ARR, nt = 0, nf = 0;
+    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); y = ARR; } };
+    const tabla = (rotulo, head, body, cols, foot) => {
+      const iEst = head.indexOf('Estado');
+      cabe(24);
+      letra('bold', 8.5, TINTA).text(`Tabla ${++nt}. ${rotulo}`, W / 2, y + 3, { align: 'center' }); y += 5;
+      doc.autoTable({ startY: y, margin: { left: M, right: M, top: ARR, bottom: ABA }, head: [head], body, foot: foot ? [foot] : undefined, showFoot: 'lastPage', theme: 'grid', columnStyles: cols || {}, rowPageBreak: 'avoid',
+        styles: { font: 'helvetica', fontSize: 8.2, cellPadding: 1.6, textColor: TEXTO, lineColor: [205, 214, 224], lineWidth: 0.2, valign: 'middle' },
+        headStyles: { fillColor: MARINO, textColor: [255, 255, 255] }, footStyles: { fillColor: CELESTE, textColor: TINTA }, alternateRowStyles: { fillColor: [244, 248, 252] },
+        didParseCell: (c) => {
+          const k = cols && cols[c.column.index];
+          if (c.section !== 'body') { if (k && k.halign) c.cell.styles.halign = k.halign; } else if (c.column.index === iEst) {
+            const t = c.cell.raw, col = t === 'Terminada' || t === 'Pagado' ? [20, 118, 74] : t === 'Atrasada' || t === 'Sin iniciar' ? [176, 52, 39] : t === 'En curso' ? [15, 95, 194] : null;
+            c.cell.styles.fontStyle = 'bold'; if (col) c.cell.styles.textColor = col;
+          }
+        } });
       y = doc.lastAutoTable.finalY + 6;
     };
-    const grafica = async (svg) => { const g = await PY.aPng(svg); const h = AN * g.h / g.w; cabe(h); doc.addImage(g.url, 'PNG', M, y, AN, h, undefined, 'FAST'); y += h + 4; };
+    const grafica = async (svg, rotulo) => {
+      const g = await PY.aPng(svg), h = AN * g.h / g.w;
+      cabe(h + 7); doc.addImage(g.url, 'PNG', M, y, AN, h, undefined, 'FAST'); y += h + 2;
+      letra('bold', 8.5, TINTA).text(`Figura ${++nf}. ${rotulo}`, W / 2, y + 1.5, { align: 'center' }); y += 8;
+    };
+    const parrafo = (t) => { letra('normal', 9.5, TEXTO); doc.splitTextToSize(t, AN).forEach((l) => { cabe(5); letra('normal', 9.5, TEXTO).text(l, M, y + 3); y += 4.7; }); y += 3; };
+    const r2 = { halign: 'right' };
 
-    if (logo) { const lh = 13; doc.addImage(logo.url, 'PNG', M, y, lh * logo.w / logo.h, lh); }
-    doc.setFont('helvetica', 'bold').setFontSize(14).setTextColor(15, 23, 32).text('Informe de avance', W - M, y + 5, { align: 'right' });
-    doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(107, 119, 132).text(PY.fLarga(hoy), W - M, y + 10.5, { align: 'right' });
-    y += 19;
-    doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(15, 23, 32);
-    const tn = doc.splitTextToSize(p.nombre, AN);
-    doc.text(tn, M, y); y += tn.length * 5.5 + 1;
-
-    const x = p.datos || {}, campos = PY.CAMPOS.filter(([k]) => x[k]), filas = [];
-    for (let i = 0; i < campos.length; i += 2) filas.push([campos[i][1], String(x[campos[i][0]]), campos[i + 1] ? campos[i + 1][1] : '', campos[i + 1] ? String(x[campos[i + 1][0]]) : '']);
-    if (filas.length) {
-      doc.autoTable({ startY: y, margin: { left: M, right: M }, body: filas, theme: 'plain', styles: { fontSize: 8.5, cellPadding: 1, textColor: [15, 23, 32] }, columnStyles: { 0: { textColor: [107, 119, 132], cellWidth: 38 }, 1: { cellWidth: AN / 2 - 38 }, 2: { textColor: [107, 119, 132], cellWidth: 38 } } });
-      y = doc.lastAutoTable.finalY + 4;
-    }
-    if (x.alcance) { doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(72, 82, 94); const t = doc.splitTextToSize(`Alcance: ${x.alcance}`, AN); t.forEach((l) => { cabe(4.5); doc.text(l, M, y + 3); y += 4.3; }); y += 3; }
-
-    titulo('Resumen');
-    const res = [['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.entrega(r)]];
-    if (presu) res.push(['Presupuesto ejecutado', `${PY.plata(presu.ejec)} de ${PY.plata(presu.valor)} (${PY.pct(presu.pct, 1)})`]);
-    if (presu && presu.pagos.length) res.push(['Pagado / saldo', `${PY.plata(presu.pagado)} / ${PY.plata(presu.saldo)}`]);
-    tabla(['Indicador', 'Valor'], res, { 0: { cellWidth: 60 } });
-
-    const es = PY.etapasDe(p);
-    if (es.length) {
-      titulo('Cronograma');
-      tabla(['Etapa', 'Inicio', 'Fin', 'Duración', 'Avance', 'Estado'], es.map((e) => [e.nombre, PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.diasEtapa(e, p.jornada) || '--', PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 3: { halign: 'right' }, 4: { halign: 'right' } });
-      doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(107, 119, 132).text(`Duración en ${JOR(p)}.`, M, y - 3); y += 2;
+    const secciones = [];
+    const campos = PY.CAMPOS.filter(([k]) => x[k]);
+    if (campos.length || x.alcance) secciones.push(['Datos del proyecto', () => {
+      if (x.alcance) parrafo(x.alcance);
+      const filas = [];
+      for (let i = 0; i < campos.length; i += 2) filas.push([campos[i][1], String(x[campos[i][0]]), campos[i + 1] ? campos[i + 1][1] : '', campos[i + 1] ? String(x[campos[i + 1][0]]) : '']);
+      const b = { fontStyle: 'bold', textColor: TINTA, cellWidth: 35 };
+      if (filas.length) tabla('Datos generales del proyecto', ['Parámetro', 'Valor', 'Parámetro', 'Valor'], filas, { 0: b, 2: b });
+    }]);
+    secciones.push(['Resumen de avance', () => {
+      const k = [['Avance real', PY.pct(r.real, 1)], ['Planeado a hoy', PY.pct(r.plan, 1)], ['Entrega estimada', PY.entrega(r)], presu && presu.valor ? ['Presupuesto ejecutado', PY.pct(presu.pct, 1)] : ['Etapas terminadas', `${r.hechas} de ${r.total}`]];
+      const an = (AN - 9) / 4;
+      cabe(45);
+      k.forEach(([t, v], i) => {
+        const cx = M + i * (an + 3);
+        doc.setFillColor(238, 245, 251).rect(cx, y, an, 18, 'F').setFillColor(...AZUL).rect(cx, y, an, 0.9, 'F');
+        letra('normal', 7.5, GRIS).text(t, cx + 3, y + 6); letra('bold', 13.5, MARINO).text(v, cx + 3, y + 13.5);
+      });
+      y += 24;
+      const res = [['Etapa actual', r.etapa ? r.etapa.nombre : r.total ? 'Todo terminado' : '--'], ['Etapas terminadas', `${r.hechas} de ${r.total}`]];
+      if (lg.etapas.length) res.push(['Avance de la legalización', PY.pct(PY.avanceReal(lg), 1)]);
+      if (presu && presu.valor) res.push(['Presupuesto ejecutado', `${PY.plata(presu.ejec)} de ${PY.plata(presu.valor)}`]);
+      if (presu && presu.pagos.length) res.push(['Pagado / saldo por pagar', `${PY.plata(presu.pagado)} / ${PY.plata(presu.saldo)}`]);
+      tabla('Indicadores del proyecto', ['Indicador', 'Valor'], res, { 0: { cellWidth: 60, fontStyle: 'bold', textColor: TINTA } });
+    }]);
+    if (es.length) secciones.push(['Cronograma de obra', async () => {
+      tabla(`Etapas del proyecto (duración en ${JOR(p)})`, ['Etapa', 'Inicio', 'Fin', 'Duración', 'Avance', 'Estado'], es.map((e) => [e.nombre, PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.diasEtapa(e, p.jornada) || '--', PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 3: r2, 4: r2 });
       const g = PY.gantt(p, 900, C), c = PY.curva(p, 900, 300, C);
-      if (g) await grafica(g);
-      if (c) { titulo('Avance: real (línea continua) y planeado (punteada)', 62); await grafica(c); }
-    }
-    const lg = PY.legal(p);
-    if (lg.etapas.length) {
-      titulo('Legalización ante el operador de red');
-      tabla(['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado'], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 4: { halign: 'right' } });
+      if (g) await grafica(g, 'Cronograma del proyecto');
+      if (c) await grafica(c, 'Avance real (línea continua) y planeado (línea punteada)');
+    }]);
+    if (lg.etapas.length) secciones.push(['Legalización ante el operador de red', async () => {
+      const nota = lg.etapas.some((e) => e.nota);
+      tabla('Trámites de legalización', ['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado', ...(nota ? ['Nota'] : [])], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fechaDe(e, 'inicio'), PY.fechaDe(e, 'fin'), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t, ...(nota ? [e.nota || ''] : [])]),
+        nota ? { 0: { cellWidth: 34 }, 1: { cellWidth: 33 }, 2: { cellWidth: 19 }, 3: { cellWidth: 19 }, 4: { ...r2, cellWidth: 14 }, 5: { cellWidth: 19 }, 6: { fontSize: 7.2 } } : { 4: r2 });
       const g = PY.gantt(lg, 900, C);
-      if (g) await grafica(g);
-      const ca = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
-      if (ca.length) { titulo('Cartas y radicados'); tabla(['Fecha', 'Radicado', 'Tipo', 'Asunto', 'Cargado'], ca.map((x) => [PY.fLarga(x.fecha), x.radicado || '--', PY.SENTIDOS[x.sentido] || '', x.nombre, PY.fLarga(PY.diaDe(x.creado_en))])); }
-    }
-    if (presu && presu.rubros.length) {
-      titulo('Presupuesto');
-      tabla(['Rubro', 'Presupuestado', 'Ejecutado', '% ejecutado'], presu.rubros.map((q) => [q.nombre, PY.plata(q.valor), PY.plata(q.ejecutado), PY.num(q.valor) ? PY.pct(100 * PY.num(q.ejecutado) / PY.num(q.valor), 1) : '--']), { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } }, ['Total', PY.plata(presu.valor), PY.plata(presu.ejec), PY.pct(presu.pct, 1)]);
-    }
-    if (presu && presu.pagos.length) {
-      titulo('Pagos');
-      tabla(['Concepto', 'Fecha', 'Estado', 'Valor'], presu.pagos.map((q) => [q.concepto, PY.fLarga(q.fecha), q.estado === 'pagado' ? 'Pagado' : 'Pendiente', PY.plata(q.valor)]), { 3: { halign: 'right' } });
-    }
-    if (PY.ve(p, 'avances') && (d.avances || []).length) {
-      titulo('Avances');
+      if (g) await grafica(g, 'Cronograma de legalización');
+      if (cartas.length) tabla('Cartas, radicados y aprobaciones', ['Fecha', 'Radicado', 'Tipo', 'Asunto', 'Cargado'], cartas.map((q) => [PY.fLarga(q.fecha), q.radicado || '--', PY.SENTIDOS[q.sentido] || '', q.nombre, PY.fLarga(PY.diaDe(q.creado_en))]), { 0: { cellWidth: 21 }, 4: { cellWidth: 21 } });
+    }]);
+    if (presu && (presu.rubros.length || presu.pagos.length)) secciones.push(['Presupuesto y pagos', async () => {
+      if (presu.rubros.length) {
+        tabla('Presupuesto por rubro', ['Rubro', 'Presupuestado', 'Ejecutado', '% ejecutado'], presu.rubros.map((q) => [q.nombre, PY.plata(q.valor), PY.plata(q.ejecutado), PY.num(q.valor) ? PY.pct(100 * PY.num(q.ejecutado) / PY.num(q.valor), 1) : '--']), { 1: r2, 2: r2, 3: r2 }, ['Total', PY.plata(presu.valor), PY.plata(presu.ejec), PY.pct(presu.pct, 1)]);
+        const b = PY.barras(d.presupuesto, 720, C);
+        if (b) await grafica(b, 'Ejecutado (oscuro) sobre presupuestado (claro) por rubro');
+      }
+      if (presu.pagos.length) tabla('Pagos del cliente', ['Concepto', 'Fecha', 'Estado', 'Valor'], presu.pagos.map((q) => [q.concepto, PY.fLarga(q.fecha), q.estado === 'pagado' ? 'Pagado' : 'Pendiente', PY.plata(q.valor)]), { 3: r2 });
+    }]);
+    if (avances.length) secciones.push(['Registro de avances', async () => {
       let quedan = 12; // fotos completas como máximo, para no hacer un PDF gigante
-      for (const a of d.avances.slice(0, 15)) {
-        cabe(14);
-        doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(15, 23, 32).text(doc.splitTextToSize(`${PY.fLarga(a.fecha)} · ${a.titulo}`, AN)[0], M, y + 3); y += 5.5;
-        if (a.texto) { doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(72, 82, 94); doc.splitTextToSize(a.texto, AN).forEach((l) => { cabe(5); doc.text(l, M, y + 3); y += 4.3; }); y += 1; }
+      const an = (AN - 8) / 3, al = an * 0.72;
+      for (const a of avances.slice(0, 15)) {
+        cabe((a.fotos || []).length && quedan ? 13 + al : 14);
+        letra('bold', 9.5, TINTA).text(doc.splitTextToSize(`${PY.fLarga(a.fecha)} · ${a.titulo}`, AN)[0], M, y + 3); y += 5.5;
+        if (a.texto) parrafo(a.texto);
         const fotos = (a.fotos || []).slice(0, quedan);
         quedan -= fotos.length;
-        const an = (AN - 8) / 3, al = an * 0.72;
         for (let i = 0; i < fotos.length; i += 3) {
           cabe(al + 7);
-          const fila = await Promise.all(fotos.slice(i, i + 3).map(async (f) => {
-            try { return await recorte((((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data()) || {}).data || f.mini); } catch (e) { return null; }
-          }));
+          const fila = await Promise.all(fotos.slice(i, i + 3).map((f) => foto(p, f)));
           fila.forEach((u, j) => {
             if (u) doc.addImage(u, 'JPEG', M + j * (an + 4), y + 1, an, al);
-            const pie = fotos[i + j].pie;
-            if (pie) doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(107, 119, 132).text(doc.splitTextToSize(pie, an)[0], M + j * (an + 4), y + al + 4.5);
+            const t = fotos[i + j].pie;
+            if (t) letra('normal', 7.5, GRIS).text(doc.splitTextToSize(t, an)[0], M + j * (an + 4), y + al + 4.5);
           });
           y += al + 7;
         }
         y += 2;
       }
+    }]);
+
+    portada({ ante: 'Informe técnico', t1: 'Informe de avance', t2: 'del proyecto', nombre: p.nombre, ...datosPortada(p, hoy),
+      sub: `Estado ${enumerar([es.length && 'del cronograma', lg.etapas.length && 'de la legalización ante el operador de red', presu && 'del presupuesto', avances.length && 'de los avances de obra'].filter(Boolean)) || 'del proyecto'}, con corte al ${PY.fLarga(hoy)}.` });
+
+    // Tabla de contenido: se reserva el espacio y se llena al final
+    doc.addPage();
+    letra('bold', 12, MARINO).text('TABLA DE CONTENIDO', M, y + 4); y += 11;
+    const indice = secciones.map(([t], i) => { const f = { t: `${i + 1}. ${t}`, y }; y += 6.2; return f; });
+    y += 6;
+    for (let i = 0; i < secciones.length; i++) {
+      cabe(48);
+      indice[i].pag = doc.getNumberOfPages();
+      letra('bold', 12, MARINO).text(`${i + 1}. ${secciones[i][0].toUpperCase()}`, M, y + 4);
+      doc.setDrawColor(...AZUL).setLineWidth(0.5).line(M, y + 6.3, W - M, y + 6.3); y += 11;
+      await secciones[i][1]();
+      y += 2;
     }
-    const n = doc.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(107, 119, 132).text('DISMELEC Ingenieros SAS · dismelec.com.co', M, H - 8).text(`Página ${i} de ${n}`, W - M, H - 8, { align: 'right' }); }
+    doc.setPage(2);
+    indice.forEach((f) => {
+      letra('normal', 10, TINTA).text(f.t, M, f.y + 3).text(String(f.pag), W - M, f.y + 3, { align: 'right' });
+      const a = M + doc.getTextWidth(f.t) + 2, b = W - M - doc.getTextWidth(String(f.pag)) - 2;
+      doc.setDrawColor(150, 160, 170).setLineWidth(0.25).setLineDashPattern([0.3, 1.1], 0).line(a, f.y + 3, b, f.y + 3).setLineDashPattern([], 0);
+      doc.link(M, f.y - 1, AN, 6, { pageNumber: f.pag });
+    });
+    cerrar('Informe de avance', p.nombre);
     PY.bajar(doc.output('blob'), `${PY.archivo(`Informe ${p.nombre} ${hoy}`)}.pdf`);
+  }
+
+  async function foto(p, f, W, H) {
+    try { return await recorte((((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data()) || {}).data || f.mini, W, H); } catch (e) { return null; }
   }
 
   function recorte(u, W = 700, H = 504) { // centra y recorta a la proporción de la cuadrícula
@@ -136,18 +247,33 @@ const PYInforme = (() => {
     const wb = new window.ExcelJS.Workbook(), hoy = PY.hoy(), r = PY.resumen(p);
     wb.creator = 'DISMELEC Ingenieros SAS';
     const fecha = (s) => (PY.esIso(s) ? new Date(PY.ms(s)) : null);
+    const HOJA = { pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&R&8Página &P de &N' } };
     const hoja = (nombre, cols, filas) => {
-      const h = wb.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
+      const h = wb.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }], ...HOJA });
       h.columns = cols.map(([header, width, numFmt]) => ({ header, width, style: { font: { name: 'Arial', size: 10 }, ...(numFmt ? { numFmt } : {}) } }));
       filas.forEach((f) => h.addRow(f));
-      h.getRow(1).eachCell((c) => { c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F5FC2' } }; c.alignment = { vertical: 'middle', wrapText: true }; });
+      h.getRow(1).eachCell((c) => { c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } }; c.alignment = { vertical: 'middle', wrapText: true }; });
       h.eachRow((f) => f.eachCell((c) => { c.border = { bottom: { style: 'thin', color: { argb: 'FFE3E8EF' } } }; }));
       return h;
     };
     const total = (h, vals) => { const f = h.addRow(vals); f.font = { name: 'Arial', size: 10, bold: true }; };
     const COP = '"$" #,##0', PC = '0.0%', FE = 'dd/mm/yyyy', x = p.datos || {};
-    hoja('Resumen', [['Dato', 30], ['Valor', 60]], [['Proyecto', p.nombre], ['Fecha del informe', PY.fLarga(hoy)], ['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.entrega(r)],
-      ...PY.CAMPOS.filter(([k]) => x[k]).map(([k, t]) => [t, String(x[k])]), ...(x.alcance ? [['Alcance', x.alcance]] : [])]).getColumn(2).alignment = { wrapText: true, vertical: 'top' };
+    // Primera hoja: membrete, título y ficha
+    const h1 = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }], ...HOJA, pageSetup: { ...HOJA.pageSetup, orientation: 'portrait' } });
+    h1.columns = [{ width: 32 }, { width: 62 }];
+    const banda = await imagen('assets/img/membrete-arriba.png');
+    if (banda) h1.addImage(wb.addImage({ base64: banda.url, extension: 'png' }), { tl: { col: 0, row: 0 }, ext: { width: 668, height: 80 } });
+    const fila = (n, v, font, alto) => { h1.getRow(n).values = v; h1.getRow(n).font = { name: 'Arial', ...font }; if (alto) h1.getRow(n).height = alto; };
+    fila(6, ['INFORME DE AVANCE DEL PROYECTO'], { size: 16, bold: true, color: { argb: 'FF1F4E79' } }, 24);
+    fila(7, [p.nombre], { size: 12, bold: true }, 18);
+    fila(8, [`Elaborado por DISMELEC INGENIEROS SAS · Corte al ${PY.fLarga(hoy)}`], { size: 9, color: { argb: 'FF6B7784' } });
+    [...(x.informe_codigo ? [['Documento', `${x.informe_codigo}${x.informe_version ? ` · Versión ${x.informe_version}` : ''}`]] : []), ['Estado', ESTADOS[p.estado] || ESTADOS.ejecucion], ['Avance real', PY.pct(r.real, 1)], ['Avance planeado a hoy', PY.pct(r.plan, 1)], ['Etapa actual', r.etapa ? r.etapa.nombre : 'Todo terminado'], ['Entrega estimada', PY.entrega(r)],
+      ...PY.CAMPOS.filter(([k]) => x[k]).map(([k, t]) => [t, String(x[k])]), ...(x.alcance ? [['Alcance', x.alcance]] : [])].forEach((v, i) => {
+      fila(10 + i, v, { size: 10 });
+      const a = h1.getCell(10 + i, 1), b = h1.getCell(10 + i, 2), borde = { bottom: { style: 'thin', color: { argb: 'FFCDD6E0' } } };
+      a.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF1F4E79' } }; a.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF5FB' } };
+      a.border = borde; b.border = borde; a.alignment = { vertical: 'top' }; b.alignment = { vertical: 'top', wrapText: true };
+    });
     const w = PY.pesos(p), es = PY.etapasDe(p);
     if (es.length) {
       const h = hoja('Cronograma', [['Etapa', 30], ['Inicio', 12, FE], ['Fin', 12, FE], [`Duración (${JOR(p)})`, 16], ['Peso', 9, PC], ['Avance', 9, PC], ['Estado', 14], ['Responsable', 24], ['Nota', 44]],
@@ -174,29 +300,22 @@ const PYInforme = (() => {
     PY.bajar(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${PY.archivo(`${p.nombre} ${hoy}`)}.xlsx`);
   }
 
-  // Álbum: seis fotos por página, con pie y fecha
+  // Álbum: portada y seis fotos por página, con pie y fecha
   async function album(p, d) {
     const fotos = (d.avances || []).flatMap((a) => (a.fotos || []).map((f) => ({ a, f })));
     if (!fotos.length) throw new Error('Sin datos');
-    await PY.libreria('assets/vendor/jspdf.umd.min.js');
-    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 15, an = (W - 2 * M - 6) / 2, al = 64, logo = await imagen('assets/img/logo-dismelec.png');
-    const total = Math.ceil(fotos.length / 6);
+    const { doc, AN, letra, portada, cerrar } = await documento();
+    const an = (AN - 6) / 2, al = 59, hoy = PY.hoy();
+    portada({ ante: 'Avance de obra', t1: 'Registro', t2: 'fotográfico', sub: `${PY.plural(fotos.length, 'foto')} de ${PY.plural((d.avances || []).filter((a) => (a.fotos || []).length).length, 'avance')}, con corte al ${PY.fLarga(hoy)}.`, nombre: p.nombre, ...datosPortada(p, hoy) });
     for (let i = 0; i < fotos.length; i++) {
       const n = i % 6, { a, f } = fotos[i];
-      if (!n) {
-        if (i) doc.addPage();
-        if (logo) doc.addImage(logo.url, 'PNG', M, 10, 11 * logo.w / logo.h, 11);
-        doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(15, 23, 32).text(doc.splitTextToSize(p.nombre, 130)[0], W - M, 15, { align: 'right' });
-        doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(107, 119, 132).text('Registro fotográfico', W - M, 20, { align: 'right' }).text(`Página ${i / 6 + 1} de ${total}`, W - M, H - 8, { align: 'right' }).text('DISMELEC Ingenieros SAS · dismelec.com.co', M, H - 8);
-      }
-      const x = M + (n % 2) * (an + 6), y = 27 + Math.floor(n / 2) * (al + 14);
-      let u = null;
-      try { u = await recorte(((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data() || {}).data || f.mini, 1000, Math.round(1000 * al / an)); } catch (e) { /* queda solo el pie */ }
+      if (!n) doc.addPage();
+      const x = M + (n % 2) * (an + 6), y = ARR + Math.floor(n / 2) * (al + 14), u = await foto(p, f, 1000, Math.round(1000 * al / an));
       if (u) doc.addImage(u, 'JPEG', x, y, an, al);
-      doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(15, 23, 32).text(doc.splitTextToSize(f.pie || a.titulo, an)[0], x, y + al + 4);
-      doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(107, 119, 132).text(PY.fLarga(a.fecha), x, y + al + 8);
+      letra('bold', 8.5, TINTA).text(doc.splitTextToSize(f.pie || a.titulo, an)[0], x, y + al + 4);
+      letra('normal', 8, GRIS).text(PY.fLarga(a.fecha), x, y + al + 8);
     }
+    cerrar('Registro fotográfico', p.nombre);
     PY.bajar(doc.output('blob'), `${PY.archivo(`Album ${p.nombre}`)}.pdf`);
   }
 

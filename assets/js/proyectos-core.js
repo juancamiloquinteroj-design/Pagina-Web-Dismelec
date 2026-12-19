@@ -310,10 +310,11 @@ const PY = (() => {
   }
   const archivo = (s) => String(s || 'proyecto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proyecto';
 
-  // SVG -> PNG con título encima (fondo claro, listo para un informe)
-  function aPng(svgTxt, titulo, leyenda) {
+  // SVG -> PNG (fondo claro, listo para un informe). Con título lleva el logo.
+  async function aPng(svgTxt, titulo, leyenda) {
+    const logo = titulo ? await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/img/logo-dismelec.png'; }) : null;
     return new Promise((ok, mal) => {
-      const m = svgTxt.match(/width="([\d.]+)" height="([\d.]+)"/), W = +m[1], H = +m[2], M = 20, E = titulo ? (leyenda ? 52 : 36) : 0, k = 2;
+      const m = svgTxt.match(/width="([\d.]+)" height="([\d.]+)"/), W = +m[1], H = +m[2], M = 20, E = titulo ? 56 : 0, LW = logo ? 104 : 0, LH = logo ? LW * logo.naturalHeight / logo.naturalWidth : 0, k = 2;
       const im = new Image();
       im.onload = () => {
         const c = document.createElement('canvas');
@@ -321,8 +322,9 @@ const PY = (() => {
         const g = c.getContext('2d');
         g.scale(k, k);
         g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-        if (titulo) { g.fillStyle = CLARO.tinta; g.font = `700 15px ${FUENTE}`; g.fillText(titulo, M, M + 12); }
-        if (leyenda) { g.fillStyle = CLARO.suave; g.font = `12px ${FUENTE}`; g.fillText(leyenda, M, M + 31); }
+        if (titulo) { g.fillStyle = CLARO.tinta; g.font = `700 15px ${FUENTE}`; g.fillText(titulo, M, M + 12, W - LW - 16); }
+        if (leyenda) { g.fillStyle = CLARO.suave; g.font = `12px ${FUENTE}`; g.fillText(leyenda, M, M + 31, W - LW - 16); }
+        if (logo) { g.imageSmoothingQuality = 'high'; g.drawImage(logo, M + W - LW, M - 6, LW, LH); g.fillStyle = '#1f4e79'; g.fillRect(M, M + 40, W, 1.5); }
         g.drawImage(im, M, M + E, W, H);
         c.toBlob((b) => b ? ok({ blob: b, url: c.toDataURL('image/png'), w: W + 2 * M, h: H + 2 * M + E }) : mal(new Error('No se pudo crear la imagen.')), 'image/png');
       };
