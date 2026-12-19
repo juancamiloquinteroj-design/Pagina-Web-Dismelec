@@ -303,3 +303,12 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 .pa-cron input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .pa-cron input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 @media (max-width:900px){.pa-dos{grid-template-columns:1fr}}
+/* Pantallas anchas: responsable y radicado en una fila; el ancho sobrante es para la nota */
+@media(min-width:1560px){
+  .pa-cron.leg .c-n{min-width:205px}
+  .pa-cron.leg .c-n textarea,.pa-cron.leg .c-nota textarea{height:50px}
+  .pa-cron.leg .c-r{white-space:nowrap;min-width:272px}
+  .pa-cron.leg .c-r input{width:100px !important}
+  .pa-cron.leg .c-r input+input{width:164px !important;margin:0}
+  .pa-cron.leg .c-nota{width:100%}
+}
