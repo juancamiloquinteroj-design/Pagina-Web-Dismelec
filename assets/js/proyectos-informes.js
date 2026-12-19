@@ -69,6 +69,15 @@ const PYInforme = (() => {
       if (g) await grafica(g);
       if (c) { titulo('Avance: real (línea continua) y planeado (punteada)', 62); await grafica(c); }
     }
+    const lg = PY.legal(p);
+    if (lg.etapas.length) {
+      titulo('Legalización ante el operador de red');
+      tabla(['Trámite', 'Radicado', 'Inicio', 'Fin', 'Avance', 'Estado'], lg.etapas.map((e) => [e.nombre, e.radicado || '--', PY.fLarga(e.inicio), PY.fLarga(e.fin), PY.pct(e.avance), PY.estadoEtapa(e, hoy).t]), { 4: { halign: 'right' } });
+      const g = PY.gantt(lg, 900, C);
+      if (g) await grafica(g);
+      const ca = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
+      if (ca.length) { titulo('Cartas y radicados'); tabla(['Fecha', 'Radicado', 'Tipo', 'Asunto', 'Cargado'], ca.map((x) => [PY.fLarga(x.fecha), x.radicado || '--', PY.SENTIDOS[x.sentido] || '', x.nombre, PY.fLarga(PY.diaDe(x.creado_en))])); }
+    }
     if (presu && presu.rubros.length) {
       titulo('Presupuesto');
       tabla(['Rubro', 'Presupuestado', 'Ejecutado', '% ejecutado'], presu.rubros.map((q) => [q.nombre, PY.plata(q.valor), PY.plata(q.ejecutado), PY.num(q.valor) ? PY.pct(100 * PY.num(q.ejecutado) / PY.num(q.valor), 1) : '--']), { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } }, ['Total', PY.plata(presu.valor), PY.plata(presu.ejec), PY.pct(presu.pct, 1)]);
@@ -146,6 +155,11 @@ const PYInforme = (() => {
       const n = es.length + 1;
       total(h, ['Avance del proyecto', null, null, null, { formula: `SUM(E2:E${n})`, result: 1 }, { formula: `SUMPRODUCT(E2:E${n},F2:F${n})`, result: r.real / 100 }]);
     }
+    const lg = PY.legal(p).etapas;
+    if (lg.length) hoja('Legalización', [['Trámite', 32], ['Radicado', 18], ['Inicio', 12, FE], ['Fin', 12, FE], [`Duración (${JOR(p)})`, 16], ['Avance', 9, PC], ['Estado', 14], ['Responsable', 24], ['Nota', 44]],
+      lg.map((e) => [e.nombre, e.radicado || '', fecha(e.inicio), fecha(e.fin), PY.dias(e.inicio, e.fin, p.jornada) || null, PY.num(e.avance) / 100, PY.estadoEtapa(e, hoy).t, e.responsable || '', e.nota || '']));
+    const ca = PY.ve(p, 'documentos') ? (d.documentos || []).filter(PY.esCarta) : [];
+    if (ca.length) hoja('Cartas y radicados', [['Fecha', 12, FE], ['Radicado', 20], ['Tipo', 24], ['Asunto', 50], ['Trámite', 30], ['Cargado', 12, FE]], ca.map((x) => [fecha(x.fecha), x.radicado || '', PY.SENTIDOS[x.sentido] || '', x.nombre, (lg.find((e) => e.id === x.tramite) || {}).nombre || '', fecha(PY.diaDe(x.creado_en))]));
     if (PY.ve(p, 'presupuesto') && d.presupuesto) {
       const b = PY.presupuesto(d.presupuesto);
       if (b.rubros.length) {
@@ -156,7 +170,7 @@ const PYInforme = (() => {
       }
       if (b.pagos.length) hoja('Pagos', [['Concepto', 40], ['Fecha', 12, FE], ['Estado', 12], ['Valor', 18, COP]], b.pagos.map((q) => [q.concepto, fecha(q.fecha), q.estado === 'pagado' ? 'Pagado' : 'Pendiente', PY.num(q.valor)]));
     }
-    if (PY.ve(p, 'avances') && (d.avances || []).length) hoja('Avances', [['Fecha', 12, FE], ['Etapa', 24], ['Título', 36], ['Descripción', 70], ['Fotos', 8]], d.avances.map((a) => [fecha(a.fecha), (es.find((e) => e.id === a.etapa) || {}).nombre || '', a.titulo, a.texto || '', (a.fotos || []).length])).getColumn(4).alignment = { wrapText: true, vertical: 'top' };
+    if (PY.ve(p, 'avances') && (d.avances || []).length) hoja('Avances', [['Fecha', 12, FE], ['Etapa', 24], ['Título', 36], ['Descripción', 70], ['Fotos', 8]], d.avances.map((a) => [fecha(a.fecha), (PY.todas(p).find((e) => e.id === a.etapa) || {}).nombre || '', a.titulo, a.texto || '', (a.fotos || []).length])).getColumn(4).alignment = { wrapText: true, vertical: 'top' };
     PY.bajar(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${PY.archivo(`${p.nombre} ${hoy}`)}.xlsx`);
   }
 

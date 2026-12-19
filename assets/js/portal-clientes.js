@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ------------------------------------------------------------ sesión
   let yo = null, proyectos = [], pid = null, soltarLista = null, soltar = [], config = {};
   let d = {}; // datos del proyecto abierto: presupuesto, avances, documentos, mensajes, buzon
-  let pagina = 'resumen', sel = -1;
+  let pagina = 'resumen', sel = -1, selLegal = -1;
 
   function cerrarTodo() {
     if (soltarLista) soltarLista();
@@ -116,7 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let firmaMostrar = '';
 
   function abrir(id) {
-    pid = id; sel = -1; d = {};
+    pid = id; sel = -1; selLegal = -1; d = {};
     escuchar();
     pintar(true);
     scrollTo(0, 0);
@@ -150,6 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const PAGINAS = [
     ['resumen', 'Resumen general', '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/>'],
     ['tiempo', 'Línea de tiempo', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
+    ['legal', 'Legalización', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['presupuesto', 'Presupuesto', '<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M6 10v.01M18 15v.01"/>', 'presupuesto'],
     ['avances', 'Avance de obra', '<path d="M3 8a2 2 0 012-2h2l2-2.5h6L17 6h2a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="12" cy="13" r="3.8"/>', 'avances'],
     ['documentos', 'Documentos', '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 14h8M8 17.5h5"/>', 'documentos'],
@@ -157,7 +158,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['informes', 'Descargar informes', '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'],
   ];
   const ESTADOS = { ejecucion: ['curso', 'En ejecución'], pausa: ['tarde', 'En pausa'], finalizado: ['ok', 'Finalizado'], planeacion: ['', 'En planeación'] };
-  const paginas = () => PAGINAS.filter((x) => !x[3] || PY.ve(actual(), x[3]));
+  const hayLegal = () => PY.legal(actual()).etapas.length > 0;
+  const paginas = () => PAGINAS.filter((x) => (x[0] === 'legal' ? hayLegal() : !x[3] || PY.ve(actual(), x[3])));
   const tarjeta = (titulo, cuerpoHtml, o = {}) => `<section class="pc-card ${o.clase || ''}"${o.id ? ` id="${o.id}"` : ''}><header><h2>${titulo}</h2>${o.ley || ''}${o.acc ? `<div class="pc-acc">${o.acc}</div>` : ''}</header>${cuerpoHtml}</section>`;
   const png = (c, t) => `<button type="button" class="pc-mini" data-png="${c}">${BAJAR}${t || 'Imagen'}</button>`;
   const ir = (p, t) => `<button type="button" class="pc-mini" data-ir="${p}">${t}</button>`;
@@ -165,12 +167,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const LEY_CURVA = '<div class="ley"><span><i></i>Real</span><span><i class="p"></i>Planeado</span></div>';
   const LEY_BARRAS = '<div class="ley"><span><i class="c"></i>Ejecutado</span><span><i class="c t"></i>Presupuestado</span></div>';
   const RUTA = '<div id="pc-ruta" class="pc-graf anim"></div><div id="pc-detalle"></div>';
+  const LEGAL = '<div id="pc-legal" class="pc-graf anim"></div><div id="pc-legal-detalle"></div>';
   const CURVA = '<div id="pc-curva" class="pc-graf anim"></div>';
   const PRESU = '<div class="pc-presu"><div id="pc-dona"></div><div id="pc-presu" class="pc-graf anim"></div></div>';
 
   const CUERPOS = {
     resumen: (v) => `<div class="pc-kpis" id="pc-kpis"></div>
       ${tarjeta('Línea de tiempo y estado del proyecto', RUTA, { acc: ir('tiempo', 'Ver cronograma') })}
+      ${hayLegal() ? tarjeta('Legalización ante el operador de red', LEGAL, { acc: ir('legal', 'Ver trámites') }) : ''}
       ${v('presupuesto') ? tarjeta('Estado del presupuesto', `${PRESU}<div id="pc-totales"></div>`, { clase: 'pc-6', ley: LEY_BARRAS, acc: ir('presupuesto', 'Ver detalle') }) : ''}
       ${v('avances') ? tarjeta('Galería de avances', '<div id="pc-galeria"></div>', { clase: 'pc-6', acc: ir('avances', 'Ver todo') + ALBUM }) : ''}
       ${v('presupuesto') && v('avances') ? '' : tarjeta('Avance planeado y real', CURVA, { clase: v('presupuesto') || v('avances') ? 'pc-6' : '', ley: LEY_CURVA, acc: png('curva') })}
@@ -178,6 +182,10 @@ document.addEventListener('DOMContentLoaded', () => {
     tiempo: () => `${tarjeta('Recorrido', RUTA)}
       ${tarjeta('Cronograma', '<div id="pc-gantt" class="pc-graf anim"></div>', { clase: 'pc-7', acc: png('gantt') })}
       ${tarjeta('Avance', CURVA, { clase: 'pc-5', ley: LEY_CURVA, acc: png('curva') })}`,
+    legal: (v) => `${tarjeta(`Legalización ante el operador de red${(actual().datos || {}).operador ? `: ${PY.esc(actual().datos.operador)}` : ''}`, LEGAL)}
+      ${v('documentos') ? tarjeta('Cartas y radicados', '<div id="pc-cartas" class="pa-scroll"></div>') : ''}
+      ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
+      ${tarjeta('Cronograma de legalización', '<div id="pc-gantt-legal" class="pc-graf anim"></div>', { acc: png('legal') })}`,
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
       ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
     avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
@@ -188,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ['Datos del proyecto', 'La misma información en hojas de cálculo', 'Excel', 'data-informe="excel"'],
       v('avances') && ['Álbum de fotos', 'Todas las fotos con su fecha y descripción', 'PDF', 'data-informe="album"'],
       ['Gráfica del cronograma', 'Etapas con fechas y avance', 'Imagen', 'data-png="gantt"'],
+      hayLegal() && ['Gráfica de legalización', 'Trámites con fechas y avance', 'Imagen', 'data-png="legal"'],
       ['Gráfica de avance', 'Planeado y real en el tiempo', 'Imagen', 'data-png="curva"'],
       v('presupuesto') && ['Gráfica del presupuesto', 'Ejecutado y presupuestado por rubro', 'Imagen', 'data-png="barras"'],
     ].filter(Boolean).map(([t, s, f, a]) => `<li><div><strong>${t}</strong><small>${s}</small></div><button type="button" class="pc-mini" ${a}>${BAJAR}${f}</button></li>`).join('')}</ul>`),
@@ -197,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = actual();
     if (!nuevo && JSON.stringify(p.mostrar || {}) !== firmaMostrar) { d = {}; escuchar(); nuevo = true; }
     if (!paginas().some((x) => x[0] === pagina)) { pagina = 'resumen'; nuevo = true; }
+    if (hayLegal() !== !!document.querySelector('#pc-menu [data-ir=legal]')) nuevo = true;
     if (!nuevo) { pintarCabecera(); pintarDatos(); return; }
     cuerpo.innerHTML = `
       ${yo.rol === 'admin' ? `<div class="pc-aviso"><span>Vista previa: así ve este proyecto el cliente.${p.publicado ? '' : ' <b>Todavía no está publicado.</b>'}</span><a href="admin.html">Volver al panel</a></div>`
@@ -265,21 +275,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const ancho = (el) => Math.max(230, Math.floor(el.clientWidth));
-  const colIdx = () => { const r = PY.resumen(actual()); return sel >= 0 && sel < r.total ? sel : r.actual; };
 
   function pintarRuta() {
-    const p = actual(), el = $('pc-ruta'), es = PY.etapasDe(p), g = $('pc-gantt');
+    const p = actual(), l = PY.legal(p);
+    pintarPista(p, 'pc-ruta', 'pc-detalle', 'pc-gantt', sel);
+    pintarPista(l, 'pc-legal', 'pc-legal-detalle', 'pc-gantt-legal', selLegal);
+    const t = $('pc-tramites');
+    if (t) t.innerHTML = `<table class="pc-tabla"><thead><tr><th>Trámite</th><th>Radicado</th><th>Inicio</th><th>Fin estimado</th><th>Estado</th><th>Nota</th><th class="n">Avance</th></tr></thead><tbody>${l.etapas.map((e) => { const st = PY.estadoEtapa(e, PY.hoy()); return `<tr><td>${PY.esc(e.nombre)}</td><td>${PY.esc(e.radicado || '--')}</td><td>${PY.fLarga(e.inicio)}</td><td>${PY.fLarga(e.fin)}</td><td><span class="py-chip ${st.k}">${st.t}</span></td><td>${PY.esc(e.nota)}</td><td class="n">${PY.pct(e.avance)}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  // Una línea de tiempo: recorrido, detalle de la etapa elegida y gantt
+  function pintarPista(p, idRuta, idDetalle, idGantt, elegida) {
+    const el = $(idRuta), es = PY.etapasDe(p), g = $(idGantt);
     if (g) g.innerHTML = PY.gantt(p, ancho(g), PY.colores()) || '<p class="py-vacio">Las etapas todavía no tienen fechas.</p>';
     if (!el) return;
-    if (!es.length) { el.innerHTML = '<p class="py-vacio">El cronograma todavía no está cargado.</p>'; $('pc-detalle').innerHTML = ''; return; }
-    const i = colIdx(), e = es[i];
+    if (!es.length) { el.innerHTML = '<p class="py-vacio">El cronograma todavía no está cargado.</p>'; $(idDetalle).innerHTML = ''; return; }
+    const i = elegida >= 0 && elegida < es.length ? elegida : PY.resumen(p).actual, e = es[i];
     el.innerHTML = PY.recorrido(p, i);
-    if (!e) { $('pc-detalle').innerHTML = ''; return; }
+    if (!e) { $(idDetalle).innerHTML = ''; return; }
     const st = PY.estadoEtapa(e, PY.hoy()), n = PY.dias(e.inicio, e.fin, p.jornada);
     const tareas = String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean);
-    $('pc-detalle').innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
+    $(idDetalle).innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
       ${PY.esIso(e.inicio) ? `<span>${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}</span><span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : ' hábiles'}</b></span>` : ''}
-      ${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}</div>`;
+      ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}</div>`;
   }
   function pintarCurva() {
     const el = $('pc-curva');
@@ -299,7 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if ($('pc-pagos')) $('pc-pagos').innerHTML = b.pagos.length ? `${saldos}<table class="pc-tabla"><thead><tr><th>Concepto</th><th>Fecha</th><th>Estado</th><th class="n">Valor</th></tr></thead><tbody>${[...b.pagos].sort((m, n) => String(m.fecha).localeCompare(String(n.fecha))).map((g) => `<tr><td>${PY.esc(g.concepto)}</td><td>${PY.fLarga(g.fecha)}</td><td><span class="py-chip ${g.estado === 'pagado' ? 'ok' : ''}">${g.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td><td class="n">${PY.plata(g.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay pagos registrados.</p>';
   }
   function pintarAvances() {
-    const g = $('pc-galeria'), el = $('pc-avances'), es = PY.etapasDe(actual()), cargando = '<p class="py-vacio">Cargando…</p>';
+    const g = $('pc-galeria'), el = $('pc-avances'), es = PY.todas(actual()), cargando = '<p class="py-vacio">Cargando…</p>';
     if (g) {
       const f = (d.avances || []).flatMap((a) => (a.fotos || []).map((x, i) => ({ a, x, i }))).slice(0, 4), u = (d.avances || [])[0];
       g.innerHTML = d.avances === undefined ? cargando : `${f.length ? `<div class="pc-gal">${f.map(({ a, x, i }) => `<button type="button" data-foto="${PY.esc(a.id)}|${i}"><img src="${PY.fotoSegura(x.mini)}" alt=""><strong>${PY.esc(x.pie || a.titulo)}</strong><small>${PY.fLarga(a.fecha)}</small></button>`).join('')}</div>` : ''}
@@ -314,10 +331,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('') || '<p class="py-vacio">Todavía no hay avances publicados.</p>';
   }
   function pintarDocs() {
-    const el = $('pc-docs');
+    const el = $('pc-docs'), ca = $('pc-cartas');
+    if (ca) ca.innerHTML = d.documentos === undefined ? '<p class="py-vacio">Cargando…</p>' : PY.cartasHtml(actual(), d.documentos, (x) => (x.partes ? `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}">${BAJAR}PDF</button>` : ''));
     if (!el) return;
     if (d.documentos === undefined) { el.innerHTML = '<p class="py-vacio">Cargando…</p>'; return; }
-    el.innerHTML = (d.documentos || []).length ? `<ul class="pc-docs">${d.documentos.map((x) => `<li><div><strong title="${PY.esc(x.nombre)}">${PY.esc(x.nombre)}</strong><small>${PY.esc(x.tipoDoc || 'Documento')} · ${PY.fLarga(x.fecha)}${x.tam ? ` · ${PY.tam(x.tam)}` : ''}</small></div>
+    const docs = (d.documentos || []).filter((x) => !PY.esCarta(x));
+    el.innerHTML = docs.length ? `<ul class="pc-docs">${docs.map((x) => `<li><div><strong title="${PY.esc(x.nombre)}">${PY.esc(x.nombre)}</strong><small>${PY.esc(x.tipoDoc || 'Documento')} · ${PY.fLarga(x.fecha)}${x.tam ? ` · ${PY.tam(x.tam)}` : ''}</small></div>
       ${x.url ? `<a class="pc-mini" href="${PY.esc(PY.enlaceSeguro(x.url))}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}">${BAJAR}Descargar</button>`}</li>`).join('')}</ul>` : '<p class="py-vacio">Todavía no hay documentos.</p>';
   }
   function pintarMensajes() {
@@ -352,7 +371,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = ev.target.closest('button');
     if (!b) return;
     const x = b.dataset;
-    if (x.etapa !== undefined) { sel = +x.etapa; pintarRuta(); return; }
+    if (x.etapa !== undefined) { if (b.closest('#pc-legal')) selLegal = +x.etapa; else sel = +x.etapa; pintarRuta(); return; }
     if (x.ir) { irA(x.ir); return; }
     if (x.foto) { const [id, i] = x.foto.split('|'); verFoto(d.avances.find((a) => a.id === id), +i); return; }
     const tarea = x.png ? () => descargarPng(x.png)
@@ -371,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function descargarPng(cual) {
     const p = actual(), C = PY.CLARO, hoy = PY.fLarga(PY.hoy());
-    const [s, t, l] = cual === 'gantt' ? [PY.gantt(p, 1100, C), 'Cronograma', ''] : cual === 'curva' ? [PY.curva(p, 900, 340, C), 'Avance', 'Línea continua: real · Línea punteada: planeado · '] : [PY.barras(d.presupuesto, 720, C), 'Presupuesto por rubro', 'Azul: ejecutado · Claro: presupuestado · '];
+    const [s, t, l] = cual === 'legal' ? [PY.gantt(PY.legal(p), 1100, C), 'Legalización', ''] : cual === 'gantt' ? [PY.gantt(p, 1100, C), 'Cronograma', ''] : cual === 'curva' ? [PY.curva(p, 900, 340, C), 'Avance', 'Línea continua: real · Línea punteada: planeado · '] : [PY.barras(d.presupuesto, 720, C), 'Presupuesto por rubro', 'Azul: ejecutado · Claro: presupuestado · '];
     if (!s) throw new Error('Sin datos');
     const r = await PY.aPng(s, `${t} · ${p.nombre}`, `${l}Al ${hoy}`);
     PY.bajar(r.blob, `${PY.archivo(`${t} ${p.nombre}`)}.png`);

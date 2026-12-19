@@ -3,12 +3,14 @@
 // los dos calculan y dibujan EXACTAMENTE lo mismo.
 //
 // Datos en Firestore (permisos en firestore.rules):
-//   proyectos/{id}                     ficha, etapas, historial, clientes, mostrar
+//   proyectos/{id}                     ficha, etapas (obra), legal (trámites de legalización),
+//                                      historial, clientes, mostrar
 //   proyectos/{id}/secciones/presupuesto   rubros y pagos
 //   proyectos/{id}/secciones/interno       notas del equipo (el cliente no las lee)
 //   proyectos/{id}/avances/{id}        fecha, título, texto, miniaturas
 //   proyectos/{id}/fotos/{id}          foto completa comprimida
 //   proyectos/{id}/documentos/{id}[/partes/{n}]   enlace o archivo en partes
+//                                      (con `carta:true` son cartas/radicados de legalización)
 //   proyectos/{id}/mensajes/{id}       conversación con el cliente
 //   buzon/{id}                         avisos de mensajes sin leer
 //   config/portal                      bienvenida y plantillas de etapas
@@ -69,6 +71,11 @@ const PY = (() => {
 
   // ------------------------------------------------------------ avance
   const etapasDe = (p) => (Array.isArray(p.etapas) ? p.etapas : []);
+  // Legalización: segunda línea de tiempo, con las mismas reglas que la de
+  // obra. No suma al avance físico. `legal(p)` la presenta como un proyecto
+  // para reutilizar recorrido, gantt y resumen tal cual.
+  const legal = (p) => ({ ...p, etapas: Array.isArray(p.legal) ? p.legal : [], historial: {} });
+  const todas = (p) => [...etapasDe(p), ...legal(p).etapas];
   const conFechas = (p) => etapasDe(p).filter((e) => esIso(e.inicio) && esIso(e.fin));
   // Peso de cada etapa: el que se escribió; si nadie escribió pesos, la duración.
   function pesos(p) {
@@ -135,6 +142,11 @@ const PY = (() => {
   const PLANTILLA = { nombre: 'Proyecto eléctrico completo', etapas: [
     ['Estudios', 10], ['Diseño', 15], ['Aprobación', 20], ['Compras', 20], ['Construcción', 40],
     ['Pruebas', 5], ['Certificación RETIE', 10], ['Energización', 3], ['Cierre', 5],
+  ].map(([nombre, d]) => ({ nombre, dias: d })) };
+
+  const PLANTILLA_LEGAL = { nombre: 'Legalización ante el operador de red', tipo: 'legal', etapas: [
+    ['Solicitud de factibilidad', 2], ['Respuesta de factibilidad', 10], ['Radicación de diseños', 3], ['Aprobación de diseños', 15],
+    ['Inspección y dictamen RETIE', 10], ['Solicitud de conexión', 3], ['Visita del operador de red', 7], ['Instalación de medida', 5], ['Matrícula y cierre', 5],
   ].map(([nombre, d]) => ({ nombre, dias: d })) };
 
   // ------------------------------------------------------------ gráficas
@@ -324,6 +336,16 @@ const PY = (() => {
   const enlaceSeguro = (u) => /^https:\/\//i.test(u || '') ? u : '';
   const tam = (b) => b >= 1048576 ? `${(b / 1048576).toLocaleString('es-CO', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 
+  // ------------------------------------------------------------ cartas y radicados
+  const SENTIDOS = { enviada: 'Enviada al operador', recibida: 'Respuesta del operador' };
+  const esCarta = (x) => x.carta === true;
+  const diaDe = (f) => { const d = f && f.toDate ? f.toDate() : null; return d ? iso(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) : ''; };
+  // `acciones(carta)` devuelve los botones de cada fila (cambian entre panel y portal)
+  const cartasHtml = (p, docs, acciones) => {
+    const l = (docs || []).filter(esCarta), t = legal(p).etapas;
+    return l.length ? `<table class="pc-tabla"><thead><tr><th>Fecha</th><th>Radicado</th><th>Tipo</th><th>Asunto</th><th>Trámite</th><th>Cargado</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fLarga(x.fecha)}</td><td><b>${esc(x.radicado || '--')}</b></td><td><span class="py-chip ${x.sentido === 'recibida' ? 'ok' : 'curso'}">${SENTIDOS[x.sentido] || SENTIDOS.enviada}</span></td><td>${esc(x.nombre)}</td><td>${esc((t.find((e) => e.id === x.tramite) || {}).nombre || '--')}</td><td>${fLarga(diaDe(x.creado_en))}</td><td class="n">${acciones(x)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay cartas ni radicados cargados.</p>';
+  };
+
   // ------------------------------------------------------------ mensajes
   const ref = (id) => dismelecDb.collection('proyectos').doc(id);
   const hora = (f) => {
@@ -354,6 +376,6 @@ const PY = (() => {
   }
 
   return { esc, num, lim, ms, iso, esIso, hoy, fCorta, fLarga, JORNADAS, ajustar, siguiente, finDesde, dias, festivos, pesos, avanceReal, avancePlan,
-    estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, CLARO, colores, curva, barras, gantt, recorrido,
-    activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, etapasDe };
+    estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, PLANTILLA_LEGAL, legal, todas, CLARO, colores, curva, barras, gantt, recorrido,
+    activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
 })();
