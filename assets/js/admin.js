@@ -264,6 +264,7 @@ async function adminIniciarPanel() {
       ADMIN_STATE[ADMIN_EDITOR_PAGINA].hero.photoPos = pos;
       fotoEl.style.backgroundPosition = pos;
     });
+    document.getElementById('admin-editor-elegir').addEventListener('click', adminElegirProyectos);
     document.getElementById('admin-contacto-whatsapp').addEventListener('input', (ev) => { ADMIN_STATE.contacto.whatsapp = ev.target.value.trim(); });
     document.getElementById('admin-contacto-whatsappmensaje').addEventListener('input', (ev) => { ADMIN_STATE.contacto.whatsappMensaje = ev.target.value; });
   }
@@ -439,6 +440,7 @@ function adminMostrarPagina(pagina) {
   ADMIN_EDITOR_PAGINA = pagina;
   document.querySelectorAll('[data-editor-pagina]').forEach((b) => b.classList.toggle('active', b.dataset.editorPagina === pagina));
   document.getElementById('admin-editor-campos-extra').hidden = pagina !== 'contacto';
+  document.getElementById('admin-editor-elegir').hidden = !['index', 'proyectos'].includes(pagina);
 
   const canvas = document.getElementById('admin-editor-canvas');
   canvas.innerHTML = ADMIN_ESQUELETOS[pagina];
@@ -974,6 +976,7 @@ function adminMenuContextualLista(ev, listaEl, pagina) {
       _adminRuta(ADMIN_STATE, ruta).push(ADMIN_NUEVO_ITEM_POR_TIPO[tipo]());
       adminActualizarListasEnCanvas();
     } },
+    ...(/^proyectos/.test(tipo) ? [{ texto: 'Elegir proyectos creados', accion: adminElegirProyectos }] : []),
   ]);
 }
 
@@ -1009,6 +1012,120 @@ function _adminCrearMenu(ev, opciones) {
   });
   setTimeout(() => document.addEventListener('click', adminCerrarFlotantes, { once: true }), 0);
   return menu;
+}
+
+// ------------------------------------------- elegir proyectos ya creados
+// Llena "Proyectos destacados" (Inicio) o la página Proyectos con proyectos
+// que ya existen: los de la página Proyectos y los del módulo Proyectos del
+// panel. Lo elegido se COPIA al contenido del sitio (nombre, sector, lugar y
+// una foto): el sitio es público y no lee la base de datos de los clientes.
+// Nada sale a internet hasta pulsar "Publicar cambios".
+const ADMIN_SECTORES = { industrial: 'Sector industrial', infraestructura: 'Sector infraestructura', comercial: 'Sector comercial', institucional: 'Sector institucional' };
+
+function adminElegirProyectos() {
+  const enInicio = ADMIN_EDITOR_PAGINA === 'index';
+  const actuales = enInicio ? ADMIN_STATE.index.proyectosDestacados : ADMIN_STATE.proyectos.items;
+  const web = ADMIN_STATE.proyectos.items, usados = new Set(), filas = [];
+  const enlace = (ancla) => `proyectos.html#${encodeURIComponent(ancla)}`;
+  const buscar = (f) => { const x = actuales.find((i) => !usados.has(i) && f(i)); if (x) usados.add(x); return x; };
+  const lugar = (p) => (p.datos || {}).municipio || '';
+
+  PA.proyectos().forEach((p) => {
+    const ya = buscar((i) => i.origen === p.id);
+    filas.push({ g: 1, p, ya, titulo: p.nombre, sub: lugar(p), foto: ya && _dmFotoDe(ya) });
+  });
+  if (enInicio) web.forEach((w) => {
+    if (!w.title || (w.origen && filas.some((f) => f.p && f.p.id === w.origen))) return;
+    const ya = buscar((i) => i.link && w.anchor && (i.link === enlace(w.anchor) || i.link === `proyectos.html#${w.anchor}`));
+    filas.push({ g: 2, w, ya, titulo: w.title, sub: [w.sectorLabel, w.ubicacion].filter(Boolean).join(' · '), foto: _dmFotoDe(w) });
+  });
+  actuales.filter((i) => !usados.has(i)).forEach((i) => filas.push({ g: 0, ya: i, titulo: i.title || '(sin título)', sub: i.sub || [i.sectorLabel, i.ubicacion].filter(Boolean).join(' · '), foto: _dmFotoDe(i) }));
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'admin-elegir';
+  const grupo = (g, t, vacio) => { const l = filas.filter((f) => f.g === g); return l.length || vacio ? `<h3>${t}</h3>${l.map((f) => `<div class="admin-elegir-i" data-fila="${filas.indexOf(f)}"><label><input type="checkbox"${f.ya ? ' checked' : ''}>${f.foto ? `<img src="${_dmEsc(f.foto)}" alt="">` : '<i></i>'}<span><strong>${_dmEsc(f.titulo)}</strong><small>${_dmEsc(f.sub)}</small></span></label></div>`).join('') || `<p class="sub">${vacio}</p>`}` : ''; };
+  dlg.innerHTML = `<form method="dialog"><header><h2>${enInicio ? 'Proyectos destacados de Inicio' : 'Proyectos de la página'}</h2><p>Marca los que quieres mostrar y desmarca los que quieras quitar.</p></header>
+    <div class="admin-elegir-l">${grupo(1, 'Creados en el módulo Proyectos', 'Todavía no hay proyectos creados en el panel.')}${grupo(2, 'De la página Proyectos del sitio')}${grupo(0, 'Otras tarjetas que ya están aquí')}</div>
+    <footer><p>Lo que marques será público: revisa el nombre y la foto. Sale al sitio cuando pulses «Publicar cambios».</p><button class="btn btn-outline-dark btn-sm" value="no">Cancelar</button><button type="button" class="btn btn-primary btn-sm" data-aplicar>Aplicar</button></footer></form>`;
+  document.body.appendChild(dlg);
+
+  // Proyecto del panel recién marcado: nombre público, lugar, sector y foto
+  async function opciones(f, caja) {
+    if (f.ya || f.o) return;
+    f.o = { titulo: f.titulo, lugar: f.sub, sector: 'industrial', foto: null };
+    const o = document.createElement('div');
+    o.className = 'admin-elegir-o';
+    o.innerHTML = `<label>Nombre que verá el público<input type="text" data-o="titulo" maxlength="120" value="${_dmEsc(f.o.titulo)}"></label><label>Lugar<input type="text" data-o="lugar" maxlength="80" value="${_dmEsc(f.o.lugar)}"></label><label>Sector<select data-o="sector">${Object.entries(ADMIN_SECTORES).map(([k, t]) => `<option value="${k}">${t.replace('Sector ', '')}</option>`).join('')}</select></label><div class="admin-elegir-f">Buscando fotos...</div>`;
+    caja.appendChild(o);
+    o.addEventListener('input', (ev) => { if (ev.target.dataset.o) f.o[ev.target.dataset.o] = ev.target.value.trim(); });
+    const z = o.querySelector('.admin-elegir-f');
+    try {
+      const s = await PY.ref(f.p.id).collection('avances').orderBy('fecha', 'desc').get();
+      const fotos = s.docs.flatMap((d) => d.data().fotos || []).slice(0, 24);
+      z.innerHTML = fotos.length ? `<button type="button" data-foto="" aria-pressed="true">Sin foto</button>${fotos.map((x) => `<button type="button" data-foto="${_dmEsc(x.id)}" aria-pressed="false" title="${_dmEsc(x.pie || '')}"><img src="${PY.fotoSegura(x.mini)}" alt="${_dmEsc(x.pie || 'Foto del avance')}"></button>`).join('')}` : 'Este proyecto no tiene fotos de avance. Después puedes subir una haciendo clic sobre la tarjeta.';
+      z.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-foto]');
+        if (!b) return;
+        z.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+        f.o.foto = b.dataset.foto || null;
+      });
+    } catch (e) { z.textContent = 'No se pudieron cargar las fotos.'; }
+  }
+  dlg.addEventListener('change', (ev) => {
+    const caja = ev.target.closest('[data-fila]');
+    if (!caja || ev.target.type !== 'checkbox') return;
+    const f = filas[caja.dataset.fila];
+    if (f.p && ev.target.checked) opciones(f, caja);
+    const o = caja.querySelector('.admin-elegir-o');
+    if (o) o.hidden = !ev.target.checked, o.style.display = ev.target.checked ? '' : 'none';
+  });
+
+  dlg.querySelector('[data-aplicar]').addEventListener('click', async (ev) => {
+    ev.target.disabled = true;
+    ev.target.textContent = 'Aplicando...';
+    const marcada = (f) => dlg.querySelector(`[data-fila="${filas.indexOf(f)}"] input[type=checkbox]`).checked;
+    try {
+      const nuevos = [];
+      for (const f of filas.filter((x) => marcada(x) && !x.ya)) {
+        if (f.p) {
+          const t = f.o.titulo || f.titulo, sector = ADMIN_SECTORES[f.o.sector];
+          const item = { icon: 'subestaciones', title: t, origen: f.p.id };
+          const enWeb = web.find((w) => w.origen === f.p.id);
+          if (enInicio) Object.assign(item, { sub: [sector, f.o.lugar].filter(Boolean).join(' · '), link: enWeb ? enlace(enWeb.anchor) : 'proyectos.html' });
+          else Object.assign(item, { sectorLabel: sector, ubicacion: f.o.lugar, filtro: f.o.sector, anchor: PY.archivo(`${t}-${f.p.id.slice(0, 4)}`).toLowerCase() });
+          if (f.o.foto) {
+            const s = await PY.ref(f.p.id).collection('fotos').doc(f.o.foto).get(), data = PY.fotoSegura((s.data() || {}).data);
+            if (!data) throw new Error(`No se pudo cargar la foto de ${t}.`);
+            item._nuevaFoto = { file: { name: 'foto.jpg' }, dataUrl: data };
+          }
+          nuevos.push(item);
+        } else nuevos.push(f);
+      }
+      // a partir de aquí nada falla: se aplica todo o nada
+      const quitar = new Set(filas.filter((x) => x.ya && !marcada(x)).map((x) => x.ya));
+      const deWeb = (w) => {
+        if (!w.anchor) w.anchor = PY.archivo(`${w.title}-${Math.random().toString(36).slice(2, 6)}`).toLowerCase();
+        return { icon: w.icon || 'rayo', title: w.title, sub: [w.sectorLabel, w.ubicacion].filter(Boolean).join(' · '), link: enlace(w.anchor), deWeb: true,
+          ...(w.photo ? { photo: w.photo } : {}), ...(w.photoPos ? { photoPos: w.photoPos } : {}), ...(w._nuevaFoto ? { _nuevaFoto: w._nuevaFoto } : {}) };
+      };
+      // tarjeta de ejemplo enlazada a un proyecto real: toma sus datos
+      const porYa = new Map(filas.filter((x) => x.w && x.ya && !x.ya.deWeb).map((x) => [x.ya, x.w]));
+      const final = actuales.filter((i) => !quitar.has(i)).map((i) => (porYa.has(i) ? deWeb(porYa.get(i)) : i)).concat(nuevos.map((x) => (x.w ? deWeb(x.w) : x)));
+      actuales.splice(0, actuales.length, ...final);
+      dlg.close();
+      adminActualizarListasEnCanvas();
+      document.querySelector(enInicio ? '#index-proyectos-destacados' : '#proyectos-items').scrollIntoView({ block: 'center' });
+      const st = document.getElementById('admin-status');
+      st.className = 'admin-status busy';
+      st.textContent = 'Cambios sin publicar: revisa y pulsa «Publicar cambios».';
+    } catch (e) {
+      alert(authMensajeError(e));
+      ev.target.disabled = false;
+      ev.target.textContent = 'Aplicar';
+    }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
 }
 
 // ---------------------------------------------------------- GitHub API

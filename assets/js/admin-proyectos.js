@@ -652,5 +652,5 @@ const PA = (() => {
   // Al entrar al módulo las gráficas ya tienen ancho real
   function mostrar() { if (yo) { if (A) { if (tab === 'cronograma') previo(); if (tab === 'presupuesto') totales(); leer(); } } }
 
-  return { iniciar, detener, mostrar, anotarUsuarios };
+  return { iniciar, detener, mostrar, anotarUsuarios, proyectos: () => lista };
 })();

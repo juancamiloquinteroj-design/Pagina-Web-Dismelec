@@ -17,9 +17,17 @@ const FIREBASE_CONFIG = {
   appId: '1:603989150578:web:3c846875f82a26e9a8ebeb',
 };
 
+// Cada portal guarda su propia sesión en el navegador (Firebase la guarda
+// por nombre de app). Si compartieran una sola, entrar como cliente con el
+// panel privado abierto en otra pestaña cerraba la sesión de los dos.
+// Excepción: la vista previa del panel (portal-clientes.html?proyecto=...)
+// usa la sesión del equipo.
+const DISMELEC_VISTA_PREVIA = /portal-clientes/.test(location.pathname) && new URLSearchParams(location.search).has('proyecto');
 firebase.initializeApp(FIREBASE_CONFIG);
-const dismelecAuth = firebase.auth();
-const dismelecDb = firebase.firestore();
+const dismelecApp = /portal-clientes/.test(location.pathname) && !DISMELEC_VISTA_PREVIA
+  ? firebase.initializeApp(FIREBASE_CONFIG, 'Portal') : firebase.app();
+const dismelecAuth = dismelecApp.auth();
+const dismelecDb = dismelecApp.firestore();
 
 // App secundaria -- SOLO para crear usuarios nuevos desde el módulo
 // "Usuarios" del panel privado sin cerrar la sesión del admin que está

@@ -62,40 +62,68 @@ document.addEventListener('DOMContentLoaded', () => {
     cuerpo.innerHTML = ''; $('pc-menu').innerHTML = ''; pagina = 'resumen';
   }
 
-  dismelecAuth.onAuthStateChanged(async (user) => {
-    entrarBtn.disabled = false;
-    entrarBtn.textContent = 'Ingresar';
+  // El tablero solo aparece cuando ya se sabe que la cuenta tiene acceso y
+  // proyectos. Si no, se queda en el login con el motivo.
+  let turno = 0;
+  const boton = (espera) => { entrarBtn.disabled = espera; entrarBtn.textContent = espera ? 'Ingresando...' : 'Ingresar'; };
+  function verLogin() {
     cerrarTodo();
+    boton(false);
+    gate.hidden = false;
+    dash.hidden = true;
+    document.body.classList.remove('portal-on');
+  }
+  async function negar(motivo, salir = true) {
+    turno++;
+    verLogin();
+    ok.classList.remove('show');
+    err.textContent = motivo;
+    err.classList.add('show');
+    if (salir) await authCerrarSesion();
+  }
+  const SIN_ACCESO = 'Tu cuenta no tiene acceso al Portal de Clientes. Comunícate con DISMELEC.';
+  const SIN_PROYECTOS = 'Tu cuenta no tiene proyectos activos en este momento. Comunícate con DISMELEC.';
+  const SIN_RED = 'No pudimos conectar con el servidor. Revisa tu internet o desactiva el bloqueador de anuncios para esta página y vuelve a intentar.';
+
+  dismelecAuth.onAuthStateChanged(async (user) => {
+    const t = ++turno;
     if (!user) {
-      gate.hidden = false;
-      dash.hidden = true;
-      document.body.classList.remove('portal-on');
+      if (DISMELEC_VISTA_PREVIA) { location.replace('portal-clientes.html'); return; }
+      verLogin();
       return;
     }
-    let perfil = null;
-    try { perfil = await authObtenerPerfil(user.uid); } catch (e) { /* sin permiso o sin red: se trata como sin acceso */ }
-    if (!perfil) {
-      err.textContent = 'Tu cuenta no tiene acceso al Portal de Clientes -- contactanos.';
-      err.classList.add('show');
-      await authCerrarSesion();
+    cerrarTodo();
+    boton(true);
+    let perfil, primera, q;
+    try {
+      perfil = await authObtenerPerfil(user.uid);
+      if (t !== turno) return;
+      if (DISMELEC_VISTA_PREVIA && (!perfil || perfil.rol !== 'admin')) { location.replace('portal-clientes.html'); return; }
+      if (!perfil) { negar(SIN_ACCESO); return; }
+      const col = dismelecDb.collection('proyectos');
+      q = perfil.rol === 'admin' ? col : col.where('clientes', 'array-contains', user.uid).where('publicado', '==', true);
+      [primera, config] = await Promise.all([q.get({ source: 'server' }),
+        dismelecDb.collection('config').doc('portal').get().then((c) => (c.exists ? c.data() : {}), () => ({}))]);
+      if (t !== turno) return;
+    } catch (e) {
+      if (t === turno) negar(e.code === 'permission-denied' ? SIN_ACCESO : SIN_RED, e.code === 'permission-denied');
       return;
     }
+    const cliente = perfil.rol !== 'admin';
+    if (cliente && primera.empty) { negar(SIN_PROYECTOS); return; }
     passEl.value = '';
+    err.classList.remove('show');
     yo = { uid: user.uid, nombre: perfil.nombre || user.email, rol: perfil.rol };
     $('portal-nombre').textContent = yo.nombre;
     gate.hidden = true;
     dash.hidden = false;
     document.body.classList.add('portal-on');
     PY.activarTips();
-    aviso('Cargando tus proyectos…');
-    try { const c = await dismelecDb.collection('config').doc('portal').get(); config = c.exists ? c.data() : {}; } catch (e) { config = {}; }
-    if (!yo) return;
-    const col = dismelecDb.collection('proyectos');
-    const q = yo.rol === 'admin' ? col : col.where('clientes', 'array-contains', yo.uid).where('publicado', '==', true);
     soltarLista = q.onSnapshot((s) => {
+      if (cliente && s.empty) { if (!s.metadata.fromCache) negar(SIN_PROYECTOS); return; }
       proyectos = s.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
       alCambiarLista();
-    }, (e) => aviso('No pudimos cargar tus proyectos', authMensajeError(e)));
+    }, () => negar(SIN_ACCESO));
   });
 
   function aviso(titulo, texto) {

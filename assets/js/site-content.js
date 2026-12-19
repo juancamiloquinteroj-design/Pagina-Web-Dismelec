@@ -150,12 +150,14 @@ function _dmPintarStats(wrap, items, rutaLista) {
 // portada) -- pedido explícito ("las fotos de proyectos no las puedo
 // acomodar"): permite arrastrar en el editor para elegir qué parte de la
 // foto se ve dentro del recorte cuadrado/rectangular de la tarjeta.
+// _nuevaFoto solo existe en el editor: foto elegida que aún no se publica.
+const _dmFotoDe = (item) => (item._nuevaFoto ? item._nuevaFoto.dataUrl : item.photo);
 function _dmIconoOFoto(item) {
-  if (item.photo) return `<img src="${_dmEsc(item.photo)}" alt="" class="feature-icon-img" style="object-position:${_dmEsc(item.photoPos || '50% 50%')}">`;
+  if (_dmFotoDe(item)) return `<img src="${_dmEsc(_dmFotoDe(item))}" alt="" class="feature-icon-img" style="object-position:${_dmEsc(item.photoPos || '50% 50%')}">`;
   return dismelecIconSvg(item.icon);
 }
 function _dmIconoOFotoThumb(item, strokeWidth) {
-  if (item.photo) return `<img src="${_dmEsc(item.photo)}" alt="" class="project-thumb-img" style="object-position:${_dmEsc(item.photoPos || '50% 50%')}">`;
+  if (_dmFotoDe(item)) return `<img src="${_dmEsc(_dmFotoDe(item))}" alt="" class="project-thumb-img" style="object-position:${_dmEsc(item.photoPos || '50% 50%')}">`;
   return dismelecIconSvg(item.icon, strokeWidth);
 }
 
