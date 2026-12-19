@@ -195,7 +195,7 @@ const PA = (() => {
     C(`<div class="admin-card"><div class="pa-cab" style="margin-bottom:8px">
         <div class="pc-seg" style="align-self:flex-end"><button type="button" data-pista="etapas" aria-pressed="${!esLegal}">Obra</button><button type="button" data-pista="legal" aria-pressed="${esLegal}">Legalización</button></div>
         <label class="pa-lab">Contar en<select data-k="p.jornada" data-cron>${opciones(PY.JORNADAS, p.jornada)}</select></label>
-        <label class="pa-lab">${esLegal ? 'Inicio de los trámites' : 'Inicio del proyecto'}<input type="date" id="pa-ini" value="${ini}"></label>
+        <label class="pa-lab">${esLegal ? 'Inicio de los trámites' : 'Inicio del proyecto'}<input type="date" max="2099-12-31" id="pa-ini" value="${ini}"></label>
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="encadenar" style="align-self:flex-end" title="Cada etapa empieza el día siguiente de terminar la anterior; se conservan las duraciones">Encadenar fechas</button>
         <label class="pa-lab der">Plantilla<select id="pa-plantilla">${plantillas(tipoPista()).map((x, i) => `<option value="${i}">${E(x.nombre)}</option>`).join('')}</select></label>
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla" style="align-self:flex-end">Aplicar</button>
@@ -205,7 +205,7 @@ const PA = (() => {
       <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="etapa">${esLegal ? 'Agregar trámite' : 'Agregar etapa'}</button><span class="pa-sub" id="pa-cron-nota"></span></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Así se ve la línea de tiempo${esLegal ? ' de legalización' : ''}</h2><div id="pa-prev" class="pc-graf anim"></div></div>
       ${esLegal ? `<div class="admin-card"><h2>Cartas, radicados y aprobaciones${p.datos.operador ? ` · ${E(p.datos.operador)}` : ''}</h2><p class="pa-sub" style="margin-bottom:8px">La fecha de cargue se guarda sola. El cliente las ve en Legalización y puede descargar el PDF.${PY.ve(p, 'documentos') ? '' : ' <b>Ahora están ocultos: activa Documentos en «Usuarios y visibilidad».</b>'}</p>
-        <form id="pa-carta" class="pa-campos"><label>Tipo<select name="sentido">${opciones(PY.SENTIDOS, 'enviada')}</select></label><label>Número de radicado<input type="text" name="radicado" maxlength="80"></label><label>Fecha de la carta<input type="date" name="fecha" value="${PY.hoy()}" required></label>
+        <form id="pa-carta" class="pa-campos"><label>Tipo<select name="sentido">${opciones(PY.SENTIDOS, 'enviada')}</select></label><label>Número de radicado<input type="text" name="radicado" maxlength="80"></label><label>Fecha de la carta<input type="date" max="2099-12-31" name="fecha" value="${PY.hoy()}" required></label>
         <label>Trámite<select name="tramite"><option value="">General</option>${p.legal.map((e) => `<option value="${E(e.id)}">${E(e.nombre)}</option>`).join('')}</select></label><label style="grid-column:span 2">Asunto<input type="text" name="nombre" maxlength="140" required></label><label>Carta en PDF (hasta 10 MB)<input type="file" name="archivo" accept=".pdf,application/pdf"></label></form>
         <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-carta">Cargar carta</button><span class="admin-status" id="pa-carta-estado"></span></div><div id="pa-cartas" class="pa-scroll"></div></div>` : ''}`);
     pintarListaDocs();
@@ -216,9 +216,9 @@ const PA = (() => {
     const p = enPista(), n = p.etapas.length;
     $('pa-cron').innerHTML = p.etapas.map((e, i) => `<tr><td><button type="button" class="pa-x mv" data-mover="${i}|-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button type="button" class="pa-x mv" data-mover="${i}|1" ${i < n - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button></td>
       <td class="c-n">${pista === 'legal' ? `<textarea rows="2" data-k="p.legal.${i}.nombre" data-prev maxlength="120" aria-label="Trámite">${E(e.nombre)}</textarea>` : `<input type="text" data-k="p.etapas.${i}.nombre" data-prev value="${E(e.nombre)}" title="${E(e.nombre)}" maxlength="120" aria-label="Etapa">`}</td>
-      <td><input type="date" data-f="${i}|inicio" value="${E(e.inicio)}" aria-label="Inicio"></td>
+      <td><input type="date" max="2099-12-31" data-f="${i}|inicio" value="${E(e.inicio)}" aria-label="Inicio"></td>
       <td class="c-d"><input type="number" min="1" max="3000" data-f="${i}|dias" value="${PY.diasEtapa(e, p.jornada) || ''}" aria-label="Días"></td>
-      <td><input type="date" data-f="${i}|fin" value="${E(e.fin)}" ${e.sinFecha ? 'disabled' : ''} aria-label="Fin"></td>
+      <td><input type="date" max="2099-12-31" data-f="${i}|fin" value="${E(e.fin)}" ${e.sinFecha ? 'disabled' : ''} aria-label="Fin"></td>
       <td class="c-s"><input type="checkbox" data-f="${i}|sin" ${e.sinFecha ? 'checked' : ''} aria-label="Sin fecha prevista"></td>
       ${conPeso() ? `<td class="c-d"><input type="number" min="0" step="any" data-k="p.${pista}.${i}.peso" data-n data-prev value="${PY.num(e.peso)}" aria-label="Peso"></td>` : ''}
       <td class="c-a" style="white-space:nowrap">${pista === 'legal' ? '' : `<input type="range" min="0" max="100" step="5" data-k="p.etapas.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance"> `}<input type="number" min="0" max="100" data-k="p.${pista}.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance en porcentaje"></td>
@@ -263,11 +263,34 @@ const PA = (() => {
     const e = A.p[pista][i], j = A.p.jornada, n = PY.diasEtapa(e, j) || 1;
     const fijar = (d, k) => { e.inicio = d; e.fin = PY.finDesde(d, k, j); delete e.sinFecha; delete e.dias; };
     if (que === 'sin') { if (v) Object.assign(e, { sinFecha: true, dias: n, inicio: '', fin: '' }); else fijar(trasAnterior(i), n); }
-    else if (que === 'inicio') { if (PY.esIso(v)) fijar(v, n); else e.inicio = v; }
+    else if (que === 'inicio') { if (PY.esIso(v)) fijar(v, n); else Object.assign(e, { inicio: '', dias: n }); }
     else if (que === 'dias' && e.sinFecha) e.dias = Math.max(1, Math.round(PY.num(v)));
     else if (que === 'dias') { if (!PY.esIso(e.inicio)) e.inicio = PY.ajustar(PY.hoy(), j); e.fin = PY.finDesde(e.inicio, v, j); }
-    else e.fin = v;
-    ensuciar(); pintarFilasCron();
+    else { if (v) delete e.dias; else e.dias = n; e.fin = v; }
+    ensuciar(); sincFila(i); previo();
+  }
+  // Refresca las casillas de una fila SIN redibujar la tabla ni tocar la que
+  // se está escribiendo: redibujar borraba la fecha a medio teclear.
+  function sincFila(i) {
+    const e = A.p[pista][i], v = { inicio: e.inicio || '', fin: e.fin || '', dias: String(PY.diasEtapa(e, A.p.jornada) || '') };
+    document.querySelectorAll(`#pa-cron [data-f^="${i}|"]`).forEach((t) => {
+      const q = t.dataset.f.split('|')[1];
+      if (q === 'sin') { t.checked = !!e.sinFecha; return; }
+      if (q === 'fin') t.disabled = !!e.sinFecha;
+      if (t !== document.activeElement && (t.value !== v[q] || (t.validity && t.validity.badInput))) { t.value = ''; t.value = v[q]; }
+    });
+  }
+  // Mientras se teclea solo se toman fechas completas; al salir de la casilla
+  // se resuelve lo demás (año de dos cifras, vacía o a medias).
+  function teclearFecha(t, sale) {
+    const [i, q] = t.dataset.f.split('|'), e = A.p[pista][+i];
+    if (!e) return;
+    if (q === 'sin') { if (!sale) cambiarFecha(+i, q, t.checked); return; }
+    if (q === 'dias') { if (PY.num(t.value) > 0 && Math.round(PY.num(t.value)) !== PY.diasEtapa(e, A.p.jornada)) cambiarFecha(+i, q, t.value); else if (sale) sincFila(+i); return; }
+    let v = t.value;
+    if (sale && /^00\d\d-/.test(v)) v = `20${v.slice(2)}`;
+    const completa = PY.esIso(v) && v >= '2000' && v < '2100', vacia = sale && !v && !t.validity.badInput;
+    if ((completa || vacia) && v !== (e[q] || '')) cambiarFecha(+i, q, v); else if (sale) sincFila(+i);
   }
   // Día siguiente al fin de la última etapa con fecha antes de la posición i
   function trasAnterior(i) {
@@ -287,7 +310,7 @@ const PA = (() => {
       ${q.rubros.map((r, i) => `<tr><td><input type="text" data-k="q.rubros.${i}.nombre" data-tot value="${E(r.nombre)}" maxlength="80" aria-label="Rubro"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.valor" data-plata data-tot value="${verPlata(r.valor)}" aria-label="Presupuestado"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.ejecutado" data-plata data-tot value="${verPlata(r.ejecutado)}" aria-label="Ejecutado"></td><td class="n" data-pct="${i}"></td><td><button type="button" class="pa-x" data-quitar="q.rubros.${i}" aria-label="Eliminar rubro">×</button></td></tr>`).join('')}
       </tbody><tfoot><tr><td>Total</td><td class="n" id="pa-t1"></td><td class="n" id="pa-t2"></td><td class="n" id="pa-t3"></td><td></td></tr></tfoot></table></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="rubro">Agregar rubro</button></div></div>
       <div><div class="admin-card"><h2>Pagos del cliente</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Concepto</th><th style="width:132px">Fecha</th><th class="n" style="width:120px">Valor</th><th style="width:122px">Estado</th><th></th></tr></thead><tbody>
-      ${q.pagos.map((g, i) => `<tr><td><input type="text" data-k="q.pagos.${i}.concepto" value="${E(g.concepto)}" maxlength="100" aria-label="Concepto"></td><td><input type="date" data-k="q.pagos.${i}.fecha" value="${E(g.fecha)}" aria-label="Fecha"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.pagos.${i}.valor" data-plata data-tot value="${verPlata(g.valor)}" aria-label="Valor"></td><td><select data-k="q.pagos.${i}.estado" data-tot aria-label="Estado">${opciones({ pendiente: 'Pendiente', pagado: 'Pagado' }, g.estado)}</select></td><td><button type="button" class="pa-x" data-quitar="q.pagos.${i}" aria-label="Eliminar pago">×</button></td></tr>`).join('')}
+      ${q.pagos.map((g, i) => `<tr><td><input type="text" data-k="q.pagos.${i}.concepto" value="${E(g.concepto)}" maxlength="100" aria-label="Concepto"></td><td><input type="date" max="2099-12-31" data-k="q.pagos.${i}.fecha" value="${E(g.fecha)}" aria-label="Fecha"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.pagos.${i}.valor" data-plata data-tot value="${verPlata(g.valor)}" aria-label="Valor"></td><td><select data-k="q.pagos.${i}.estado" data-tot aria-label="Estado">${opciones({ pendiente: 'Pendiente', pagado: 'Pagado' }, g.estado)}</select></td><td><button type="button" class="pa-x" data-quitar="q.pagos.${i}" aria-label="Eliminar pago">×</button></td></tr>`).join('')}
       </tbody></table></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="pago">Agregar pago</button><span class="pa-sub" id="pa-t4"></span></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Así se ve la gráfica</h2><div id="pa-bar" class="pc-graf"></div></div></div></div>`);
     totales();
@@ -312,7 +335,7 @@ const PA = (() => {
   function pintarFormAvance() {
     const f = form;
     $('pa-form').innerHTML = `<h2 style="margin-bottom:8px">${f.id ? 'Editar avance' : 'Nuevo avance'}</h2><div class="pa-campos">
-      <label>Fecha<input type="date" data-fm="fecha" value="${E(f.fecha)}"></label><label>Etapa<select data-fm="etapa"><option value="">General</option>${PY.todas(A.p).map((e) => `<option value="${E(e.id)}"${e.id === f.etapa ? ' selected' : ''}>${E(e.nombre)}</option>`).join('')}</select></label>
+      <label>Fecha<input type="date" max="2099-12-31" data-fm="fecha" value="${E(f.fecha)}"></label><label>Etapa<select data-fm="etapa"><option value="">General</option>${PY.todas(A.p).map((e) => `<option value="${E(e.id)}"${e.id === f.etapa ? ' selected' : ''}>${E(e.nombre)}</option>`).join('')}</select></label>
       <label class="ancho">Título<input type="text" data-fm="titulo" value="${E(f.titulo)}" maxlength="120"></label>
       <label class="ancho">Descripción<textarea data-fm="texto" maxlength="4000">${E(f.texto)}</textarea></label></div>
       <div class="pa-minis">${f.fotos.map((x, i) => `<div class="pa-foto"><div><img src="${PY.fotoSegura(x.mini)}" alt=""><button type="button" class="pa-x" data-sacar="${i}" aria-label="Quitar foto">×</button></div><input type="text" data-pie="${i}" value="${E(x.pie)}" placeholder="Pie de foto" maxlength="120"></div>`).join('')}</div>
@@ -373,7 +396,7 @@ const PA = (() => {
   // ---- documentos
   function pintarDocs() {
     C(`<div class="pa-dos"><div class="admin-card"><h2 style="margin-bottom:8px">Agregar documento</h2><form id="pa-doc" class="pa-campos">
-      <label class="ancho">Nombre<input type="text" name="nombre" maxlength="140" required></label><label>Tipo<select name="tipoDoc">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label><label>Fecha<input type="date" name="fecha" value="${PY.hoy()}" required></label>
+      <label class="ancho">Nombre<input type="text" name="nombre" maxlength="140" required></label><label>Tipo<select name="tipoDoc">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label><label>Fecha<input type="date" max="2099-12-31" name="fecha" value="${PY.hoy()}" required></label>
       <label class="ancho">Archivo (hasta 10 MB)<input type="file" name="archivo"></label><label class="ancho">O un enlace (Drive, OneDrive)<input type="url" name="url" placeholder="https://"></label></form>
       <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-doc">Agregar</button><span class="admin-status" id="pa-doc-estado"></span></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Publicados</h2><div id="pa-docs"></div></div></div>`);
@@ -544,6 +567,7 @@ const PA = (() => {
       if (x.fm) { form[x.fm] = t.value; form.tocado = true; return; }
       if (x.pie) { form.fotos[+x.pie].pie = t.value; form.tocado = true; return; }
       if (x.cliente) { const c = A.p.clientes.filter((u) => u !== x.cliente); if (t.checked) c.push(x.cliente); A.p.clientes = c; ensuciar(); return; }
+      if (x.f && x.f.endsWith('|dias')) { teclearFecha(t, false); return; }
       if (!x.k) return;
       if ('plata' in x) { const n = t.value.split(',')[0].replace(/\D/g, '').slice(0, 14); poner(x.k, +n || 0); t.value = n ? (+n).toLocaleString('es-CO') : ''; }
       else if ('n' in x) poner(x.k, x.k.endsWith('avance') ? PY.lim(PY.num(t.value), 0, 100) : Math.max(0, PY.num(t.value)));
@@ -553,9 +577,10 @@ const PA = (() => {
       if ('tot' in x) totales();
       if ('cron' in x) pintarFilasCron();
     });
+    m.addEventListener('focusout', (ev) => { if (ev.target.dataset.f && A) teclearFecha(ev.target, true); });
     m.addEventListener('change', (ev) => {
       const t = ev.target;
-      if (t.dataset.f) { const [i, q] = t.dataset.f.split('|'); cambiarFecha(+i, q, q === 'sin' ? t.checked : t.value); }
+      if (t.dataset.f) teclearFecha(t, false);
       if (t.dataset.adjuntar && t.files.length) adjuntar(t.dataset.adjuntar, [...t.files]);
       if (t.id === 'pa-fotos') agregarFotos([...t.files]);
     });
