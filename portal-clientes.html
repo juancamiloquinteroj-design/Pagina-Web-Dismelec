@@ -74,17 +74,15 @@
      assets/js/portal-clientes.js con assets/js/proyectos-core.js. -->
 <div class="pc" id="portal-dashboard" hidden>
   <header class="pc-top">
-    <a href="index.html" class="brand-mini">
-      <img src="assets/img/logo-dismelec.png" alt="DISMELEC">
-      <span class="brand-mini-text"><strong>DISMELEC</strong><small>INGENIEROS SAS</small></span>
-    </a>
+    <a href="index.html" class="pc-marca"><img src="assets/img/logo-dismelec-blanco.png" alt="DISMELEC Ingenieros SAS"><span>Portal de clientes</span></a>
     <label class="pc-sel" id="pc-sel" hidden><span>Proyecto</span><select id="pc-proyecto"></select></label>
     <div class="pc-top-der">
       <button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icono></span></button>
       <span class="pc-quien" id="portal-nombre"></span>
-      <button type="button" class="btn btn-outline-dark btn-sm" id="portal-salir">Cerrar sesión</button>
+      <button type="button" class="pc-salir" id="portal-salir">Cerrar sesión</button>
     </div>
   </header>
+  <nav class="pc-menu" id="pc-menu" aria-label="Secciones del proyecto"></nav>
   <main class="pc-cuerpo" id="pc-cuerpo"></main>
 </div>
 

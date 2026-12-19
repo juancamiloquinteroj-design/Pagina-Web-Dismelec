@@ -337,10 +337,12 @@ const PY = (() => {
   async function enviarMensaje(pid, texto, yo) {
     const ahora = firebase.firestore.FieldValue.serverTimestamp(), lote = dismelecDb.batch();
     lote.set(ref(pid).collection('mensajes').doc(), { texto, autor: yo.uid, nombre: yo.nombre, rol: yo.rol, fecha: ahora });
-    lote.set(dismelecDb.collection('buzon').doc(pid), yo.rol === 'admin' ? { au: ahora, al: ahora } : { cu: ahora, cl: ahora, ct: texto.slice(0, 120) }, { merge: true });
+    lote.set(dismelecDb.collection('buzon').doc(pid), yo.rol === 'admin' ? { au: ahora } : { cu: ahora, ct: texto.slice(0, 120) }, { merge: true });
     await lote.commit();
   }
   const marca = (t) => t && t.toMillis ? t.toMillis() : 0;
+  // "Leído" guarda la hora del último mensaje visto (no la hora actual):
+  // así un mensaje que llegue mientras se guarda la marca no queda tapado.
   const sinLeerEquipo = (b) => marca(b.cu) > marca(b.al);
   const sinLeerCliente = (b) => marca(b.au) > marca(b.cl);
 

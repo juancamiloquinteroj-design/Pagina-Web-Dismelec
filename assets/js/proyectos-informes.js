@@ -107,12 +107,12 @@ const PYInforme = (() => {
     PY.bajar(doc.output('blob'), `${PY.archivo(`Informe ${p.nombre} ${hoy}`)}.pdf`);
   }
 
-  function recorte(u) { // centra y recorta a la proporción de la cuadrícula
+  function recorte(u, W = 700, H = 504) { // centra y recorta a la proporción de la cuadrícula
     return new Promise((ok) => {
       if (!PY.fotoSegura(u)) { ok(null); return; }
       const i = new Image();
       i.onload = () => {
-        const W = 700, H = 504, e = Math.max(W / i.naturalWidth, H / i.naturalHeight), c = document.createElement('canvas');
+        const e = Math.max(W / i.naturalWidth, H / i.naturalHeight), c = document.createElement('canvas');
         c.width = W; c.height = H;
         c.getContext('2d').drawImage(i, (W - i.naturalWidth * e) / 2, (H - i.naturalHeight * e) / 2, i.naturalWidth * e, i.naturalHeight * e);
         ok(c.toDataURL('image/jpeg', 0.8));
@@ -160,5 +160,31 @@ const PYInforme = (() => {
     PY.bajar(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${PY.archivo(`${p.nombre} ${hoy}`)}.xlsx`);
   }
 
-  return { pdf, excel };
+  // Álbum: seis fotos por página, con pie y fecha
+  async function album(p, d) {
+    const fotos = (d.avances || []).flatMap((a) => (a.fotos || []).map((f) => ({ a, f })));
+    if (!fotos.length) throw new Error('Sin datos');
+    await PY.libreria('assets/vendor/jspdf.umd.min.js');
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 15, an = (W - 2 * M - 6) / 2, al = 64, logo = await imagen('assets/img/logo-dismelec.png');
+    const total = Math.ceil(fotos.length / 6);
+    for (let i = 0; i < fotos.length; i++) {
+      const n = i % 6, { a, f } = fotos[i];
+      if (!n) {
+        if (i) doc.addPage();
+        if (logo) doc.addImage(logo.url, 'PNG', M, 10, 11 * logo.w / logo.h, 11);
+        doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(15, 23, 32).text(doc.splitTextToSize(p.nombre, 130)[0], W - M, 15, { align: 'right' });
+        doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(107, 119, 132).text('Registro fotográfico', W - M, 20, { align: 'right' }).text(`Página ${i / 6 + 1} de ${total}`, W - M, H - 8, { align: 'right' }).text('DISMELEC Ingenieros SAS · dismelec.com.co', M, H - 8);
+      }
+      const x = M + (n % 2) * (an + 6), y = 27 + Math.floor(n / 2) * (al + 14);
+      let u = null;
+      try { u = await recorte(((await PY.ref(p.id).collection('fotos').doc(f.id).get()).data() || {}).data || f.mini, 1000, Math.round(1000 * al / an)); } catch (e) { /* queda solo el pie */ }
+      if (u) doc.addImage(u, 'JPEG', x, y, an, al);
+      doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(15, 23, 32).text(doc.splitTextToSize(f.pie || a.titulo, an)[0], x, y + al + 4);
+      doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(107, 119, 132).text(PY.fLarga(a.fecha), x, y + al + 8);
+    }
+    PY.bajar(doc.output('blob'), `${PY.archivo(`Album ${p.nombre}`)}.pdf`);
+  }
+
+  return { pdf, excel, album };
 })();

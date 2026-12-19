@@ -86,7 +86,7 @@ service cloud.firestore {
     function buzonCliente(d, cambios) {
       return cambios.hasOnly(['cu', 'ct', 'cl'])
         && (!('cu' in cambios) || d.cu == request.time)
-        && (!('cl' in cambios) || d.cl == request.time)
+        && (!('cl' in cambios) || (d.cl is timestamp && d.cl <= request.time))
         && (!('ct' in cambios) || (d.ct is string && d.ct.size() <= 200));
     }
   }

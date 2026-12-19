@@ -55,7 +55,7 @@ const PA = (() => {
   }
   function leer() { // abrir la pestaña Mensajes marca el proyecto como leído
     if (!A || tab !== 'mensajes' || raiz().hidden || document.hidden || !PY.sinLeerEquipo(buzon[A.id] || {})) return;
-    db().collection('buzon').doc(A.id).set({ al: ahora() }, { merge: true }).catch(() => {});
+    db().collection('buzon').doc(A.id).set({ al: buzon[A.id].cu }, { merge: true }).catch(() => {});
   }
 
   // En el módulo Usuarios: a qué proyectos entra cada cuenta
@@ -185,7 +185,7 @@ const PA = (() => {
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="encadenar" style="align-self:flex-end" title="Cada etapa empieza el día siguiente de terminar la anterior; se conservan las duraciones">Encadenar fechas</button>
         <label class="pa-lab der">Plantilla<select id="pa-plantilla">${plantillas().map((x, i) => `<option value="${i}">${E(x.nombre)}</option>`).join('')}</select></label>
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla" style="align-self:flex-end">Aplicar</button></div>
-      <div class="pa-scroll"><table class="pa-tabla pa-cron"><thead><tr><th></th><th>Etapa</th><th>Inicio</th><th>Días</th><th>Fin</th><th title="Cuánto pesa la etapa en el avance total. Si todos quedan en 0, pesa según su duración.">Peso</th><th>Avance %</th><th>Responsable</th><th>Nota para el cliente</th><th></th></tr></thead>
+      <div class="pa-scroll"><table class="pa-tabla pa-cron"><thead><tr><th></th><th>Etapa</th><th>Inicio</th><th>Días</th><th>Fin</th><th title="Cuánto pesa la etapa en el avance total. Si todos quedan en 0, pesa según su duración.">Peso</th><th>Avance %</th><th>Responsable</th><th title="Separadas por punto y coma. El cliente las ve al tocar la etapa.">Actividades</th><th>Nota para el cliente</th><th></th></tr></thead>
         <tbody id="pa-cron"></tbody></table></div>
       <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="etapa">Agregar etapa</button><span class="pa-sub" id="pa-cron-nota"></span></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Así se ve la línea de tiempo</h2><div id="pa-prev" class="pc-graf anim"></div></div>`);
@@ -202,6 +202,7 @@ const PA = (() => {
       <td class="c-d"><input type="number" min="0" step="any" data-k="p.etapas.${i}.peso" data-n data-prev value="${PY.num(e.peso)}" aria-label="Peso"></td>
       <td class="c-a" style="white-space:nowrap"><input type="range" min="0" max="100" step="5" data-k="p.etapas.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance"> <input type="number" min="0" max="100" data-k="p.etapas.${i}.avance" data-n data-prev data-par value="${PY.num(e.avance)}" aria-label="Avance en porcentaje"></td>
       <td><input type="text" data-k="p.etapas.${i}.responsable" value="${E(e.responsable)}" maxlength="80" aria-label="Responsable"></td>
+      <td class="c-nota"><input type="text" data-k="p.etapas.${i}.tareas" value="${E(e.tareas)}" maxlength="400" placeholder="Una; otra" aria-label="Actividades"></td>
       <td class="c-nota"><input type="text" data-k="p.etapas.${i}.nota" value="${E(e.nota)}" maxlength="500" aria-label="Nota"></td>
       <td><button type="button" class="pa-x" data-quitar="p.etapas.${i}" aria-label="Eliminar etapa">×</button></td></tr>`).join('');
     previo();

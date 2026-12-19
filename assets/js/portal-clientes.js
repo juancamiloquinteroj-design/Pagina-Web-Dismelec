@@ -49,13 +49,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // ------------------------------------------------------------ sesión
   let yo = null, proyectos = [], pid = null, soltarLista = null, soltar = [], config = {};
   let d = {}; // datos del proyecto abierto: presupuesto, avances, documentos, mensajes, buzon
-  let vista = 'ruta', sel = -1;
+  let pagina = 'resumen', sel = -1;
 
   function cerrarTodo() {
     if (soltarLista) soltarLista();
     soltar.forEach((f) => f());
     soltarLista = null; soltar = []; proyectos = []; pid = null; yo = null; d = {};
-    cuerpo.innerHTML = '';
+    cuerpo.innerHTML = ''; $('pc-menu').innerHTML = ''; pagina = 'resumen';
   }
 
   dismelecAuth.onAuthStateChanged(async (user) => {
@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function alCambiarLista() {
     $('pc-sel').hidden = proyectos.length < 2;
     if (!proyectos.length) {
-      soltar.forEach((f) => f()); soltar = []; pid = null;
+      soltar.forEach((f) => f()); soltar = []; pid = null; pintarMenu();
       aviso('Todavía no hay proyectos para mostrar', 'Cuando DISMELEC publique tu proyecto aparecerá aquí.');
       return;
     }
@@ -128,128 +128,189 @@ document.addEventListener('DOMContentLoaded', () => {
     const oir = (q, campo, sacar, pinta) => soltar.push(q.onSnapshot((s) => { if (mio !== pid) return; d[campo] = sacar(s); pinta(); }, () => { if (mio === pid) { d[campo] = null; pinta(); } }));
     const lista = (s) => s.docs.map((x) => ({ ...x.data({ serverTimestamps: 'estimate' }), id: x.id }));
     if (PY.ve(p, 'presupuesto')) oir(r.collection('secciones').doc('presupuesto'), 'presupuesto', (s) => (s.exists ? s.data() : null), () => { pintarKpis(); pintarPresupuesto(); });
-    if (PY.ve(p, 'avances')) oir(r.collection('avances').orderBy('fecha', 'desc'), 'avances', lista, () => { pintarKpis(); pintarAvances(); });
+    if (PY.ve(p, 'avances')) oir(r.collection('avances').orderBy('fecha', 'desc'), 'avances', lista, pintarAvances);
     if (PY.ve(p, 'documentos')) oir(r.collection('documentos').orderBy('fecha', 'desc'), 'documentos', lista, pintarDocs);
     if (PY.ve(p, 'mensajes')) {
       oir(r.collection('mensajes').orderBy('fecha'), 'mensajes', lista, pintarMensajes);
-      if (yo.rol !== 'admin') oir(dismelecDb.collection('buzon').doc(pid), 'buzon', (s) => s.data() || {}, marcarLeido);
+      if (yo.rol !== 'admin') oir(dismelecDb.collection('buzon').doc(pid), 'buzon', (s) => s.data({ serverTimestamps: 'estimate' }) || {}, () => { marcarLeido(); pintarMenu(); });
     }
   }
-  // "Leído" cuando el cliente tiene la pestaña a la vista
+  // "Leído" cuando el cliente tiene abierta la página Mensajes
   function marcarLeido() {
-    if (!d.buzon || !PY.sinLeerCliente(d.buzon) || document.hidden) return;
-    dismelecDb.collection('buzon').doc(pid).set({ cl: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
+    if (pagina !== 'mensajes' || yo.rol === 'admin' || !d.buzon || !PY.sinLeerCliente(d.buzon) || document.hidden) return;
+    dismelecDb.collection('buzon').doc(pid).set({ cl: d.buzon.au }, { merge: true }).catch(() => {});
   }
   document.addEventListener('visibilitychange', () => { if (yo && pid) marcarLeido(); });
 
   // ------------------------------------------------------------ tablero
-  const BAJAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+  // Menú lateral + páginas. "Resumen" es la hoja general; las demás
+  // amplían cada tema. Las secciones apagadas en el panel no aparecen.
+  const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const BAJAR = ico('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>');
+  const PAGINAS = [
+    ['resumen', 'Resumen general', '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/>'],
+    ['tiempo', 'Línea de tiempo', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
+    ['presupuesto', 'Presupuesto', '<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M6 10v.01M18 15v.01"/>', 'presupuesto'],
+    ['avances', 'Avance de obra', '<path d="M3 8a2 2 0 012-2h2l2-2.5h6L17 6h2a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="12" cy="13" r="3.8"/>', 'avances'],
+    ['documentos', 'Documentos', '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 14h8M8 17.5h5"/>', 'documentos'],
+    ['mensajes', 'Mensajes', '<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>', 'mensajes'],
+    ['informes', 'Descargar informes', '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'],
+  ];
   const ESTADOS = { ejecucion: ['curso', 'En ejecución'], pausa: ['tarde', 'En pausa'], finalizado: ['ok', 'Finalizado'], planeacion: ['', 'En planeación'] };
+  const paginas = () => PAGINAS.filter((x) => !x[3] || PY.ve(actual(), x[3]));
+  const tarjeta = (titulo, cuerpoHtml, o = {}) => `<section class="pc-card ${o.clase || ''}"${o.id ? ` id="${o.id}"` : ''}><header><h2>${titulo}</h2>${o.ley || ''}${o.acc ? `<div class="pc-acc">${o.acc}</div>` : ''}</header>${cuerpoHtml}</section>`;
+  const png = (c, t) => `<button type="button" class="pc-mini" data-png="${c}">${BAJAR}${t || 'Imagen'}</button>`;
+  const ir = (p, t) => `<button type="button" class="pc-mini" data-ir="${p}">${t}</button>`;
+  const ALBUM = `<button type="button" class="pc-mini" data-informe="album">${BAJAR}Álbum PDF</button>`;
+  const LEY_CURVA = '<div class="ley"><span><i></i>Real</span><span><i class="p"></i>Planeado</span></div>';
+  const LEY_BARRAS = '<div class="ley"><span><i class="c"></i>Ejecutado</span><span><i class="c t"></i>Presupuestado</span></div>';
+  const RUTA = '<div id="pc-ruta" class="pc-graf anim"></div><div id="pc-detalle"></div>';
+  const CURVA = '<div id="pc-curva" class="pc-graf anim"></div>';
+  const PRESU = '<div class="pc-presu"><div id="pc-dona"></div><div id="pc-presu" class="pc-graf anim"></div></div>';
+
+  const CUERPOS = {
+    resumen: (v) => `<div class="pc-kpis" id="pc-kpis"></div>
+      ${tarjeta('Línea de tiempo y estado del proyecto', RUTA, { acc: ir('tiempo', 'Ver cronograma') })}
+      ${v('presupuesto') ? tarjeta('Estado del presupuesto', `${PRESU}<div id="pc-totales"></div>`, { clase: 'pc-6', ley: LEY_BARRAS, acc: ir('presupuesto', 'Ver detalle') }) : ''}
+      ${v('avances') ? tarjeta('Galería de avances', '<div id="pc-galeria"></div>', { clase: 'pc-6', acc: ir('avances', 'Ver todo') + ALBUM }) : ''}
+      ${v('presupuesto') && v('avances') ? '' : tarjeta('Avance planeado y real', CURVA, { clase: v('presupuesto') || v('avances') ? 'pc-6' : '', ley: LEY_CURVA, acc: png('curva') })}
+      ${tarjeta('Datos del proyecto', '<div id="pc-ficha"></div>', { id: 'pc-ficha-card' })}`,
+    tiempo: () => `${tarjeta('Recorrido', RUTA)}
+      ${tarjeta('Cronograma', '<div id="pc-gantt" class="pc-graf anim"></div>', { clase: 'pc-7', acc: png('gantt') })}
+      ${tarjeta('Avance', CURVA, { clase: 'pc-5', ley: LEY_CURVA, acc: png('curva') })}`,
+    presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
+      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
+    avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
+    documentos: () => tarjeta('Documentos del proyecto', '<div id="pc-docs"></div>'),
+    mensajes: () => tarjeta('Mensajes con DISMELEC', '<div class="py-chat" id="pc-chat"></div><form class="py-escribir" id="pc-form"><textarea id="pc-texto" maxlength="2000" placeholder="Escribe tu mensaje" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pc-msj-error"></p>', { clase: 'pc-chat-card' }),
+    informes: (v) => tarjeta('Descargar informes y gráficas', `<ul class="pc-docs">${[
+      ['Informe completo', 'Todo lo que ves en el portal, con gráficas y fotos', 'PDF', 'data-informe="pdf"'],
+      ['Datos del proyecto', 'La misma información en hojas de cálculo', 'Excel', 'data-informe="excel"'],
+      v('avances') && ['Álbum de fotos', 'Todas las fotos con su fecha y descripción', 'PDF', 'data-informe="album"'],
+      ['Gráfica del cronograma', 'Etapas con fechas y avance', 'Imagen', 'data-png="gantt"'],
+      ['Gráfica de avance', 'Planeado y real en el tiempo', 'Imagen', 'data-png="curva"'],
+      v('presupuesto') && ['Gráfica del presupuesto', 'Ejecutado y presupuestado por rubro', 'Imagen', 'data-png="barras"'],
+    ].filter(Boolean).map(([t, s, f, a]) => `<li><div><strong>${t}</strong><small>${s}</small></div><button type="button" class="pc-mini" ${a}>${BAJAR}${f}</button></li>`).join('')}</ul>`),
+  };
 
   function pintar(nuevo) {
     const p = actual();
     if (!nuevo && JSON.stringify(p.mostrar || {}) !== firmaMostrar) { d = {}; escuchar(); nuevo = true; }
-    if (!nuevo) { pintarCabecera(); pintarKpis(); pintarRuta(); pintarCurva(); pintarFicha(); return; }
-    const v = (s) => PY.ve(p, s);
-    const lado = (v('documentos') || v('mensajes'));
+    if (!paginas().some((x) => x[0] === pagina)) { pagina = 'resumen'; nuevo = true; }
+    if (!nuevo) { pintarCabecera(); pintarDatos(); return; }
     cuerpo.innerHTML = `
       ${yo.rol === 'admin' ? `<div class="pc-aviso"><span>Vista previa: así ve este proyecto el cliente.${p.publicado ? '' : ' <b>Todavía no está publicado.</b>'}</span><a href="admin.html">Volver al panel</a></div>`
-        : config.bienvenida ? `<div class="pc-aviso"><span>${PY.esc(config.bienvenida)}</span></div>` : ''}
-      <div class="pc-cab" id="pc-cab"></div>
-      <div class="pc-kpis" id="pc-kpis"></div>
-      <section class="pc-card">
-        <header><h2>Línea de tiempo</h2>
-          <div class="pc-acc"><div class="pc-seg"><button type="button" data-vista="ruta">Recorrido</button><button type="button" data-vista="gantt">Cronograma</button></div>
-          <button type="button" class="pc-mini" data-png="gantt" title="Descargar el cronograma como imagen">${BAJAR}Imagen</button></div></header>
-        <div id="pc-ruta" class="pc-graf anim"></div><div id="pc-detalle"></div>
-      </section>
-      <section class="pc-card ${v('presupuesto') ? 'pc-7' : ''}">
-        <header><h2>Avance</h2><div class="ley"><span><i></i>Real</span><span><i class="p"></i>Planeado</span></div>
-          <div class="pc-acc"><button type="button" class="pc-mini" data-png="curva">${BAJAR}Imagen</button></div></header>
-        <div id="pc-curva" class="pc-graf anim"></div>
-      </section>
-      ${v('presupuesto') ? `<section class="pc-card pc-5">
-        <header><h2>Presupuesto</h2><div class="ley"><span><i class="c"></i>Ejecutado</span><span><i class="c t"></i>Presupuestado</span></div>
-          <div class="pc-acc"><button type="button" class="pc-mini" data-png="barras">${BAJAR}Imagen</button></div></header>
-        <div id="pc-presu" class="pc-graf anim"></div><div id="pc-pagos"></div>
-      </section>` : ''}
-      ${v('avances') ? `<section class="pc-card pc-alto ${lado ? 'pc-7' : ''}"><header><h2>Avances y fotos</h2></header><div class="pc-scroll" id="pc-avances"></div></section>` : ''}
-      ${lado ? `<div class="pc-lado pc-alto ${v('avances') ? 'pc-5' : ''}">
-        ${v('documentos') ? '<section class="pc-card"><header><h2>Documentos</h2></header><div class="pc-scroll" id="pc-docs"></div></section>' : ''}
-        ${v('mensajes') ? `<section class="pc-card"><header><h2>Mensajes con DISMELEC</h2></header><div class="py-chat" id="pc-chat"></div>
-          <form class="py-escribir" id="pc-form"><textarea id="pc-texto" maxlength="2000" placeholder="Escribe tu mensaje" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pc-msj-error"></p></section>` : ''}
-      </div>` : ''}
-      <section class="pc-card" id="pc-ficha-card"><header><h2>Datos del proyecto</h2></header><div id="pc-ficha"></div></section>`;
-    pintarCabecera(); pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarAvances(); pintarDocs(); pintarMensajes(); pintarFicha();
+        : config.bienvenida && pagina === 'resumen' ? `<div class="pc-aviso"><span>${PY.esc(config.bienvenida)}</span></div>` : ''}
+      <div class="pc-cab" id="pc-cab"></div>${CUERPOS[pagina]((s) => PY.ve(p, s))}`;
+    pintarMenu(); pintarCabecera(); pintarDatos(); pintarMensajes();
     const f = $('pc-form');
-    if (f) f.addEventListener('submit', enviar);
-    if ($('pc-texto')) $('pc-texto').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); f.requestSubmit(); } });
-    setTimeout(() => document.querySelectorAll('.pc .anim').forEach((x) => x.classList.remove('anim')), 3500);
+    if (f) {
+      f.addEventListener('submit', enviar);
+      $('pc-texto').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); f.requestSubmit(); } });
+    }
+    marcarLeido();
+    const animados = [...cuerpo.querySelectorAll('.anim')];
+    setTimeout(() => animados.forEach((x) => x.classList.remove('anim')), 3500);
+  }
+  function pintarDatos() { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); pintarAvances(); pintarDocs(); pintarFicha(); }
+
+  function pintarMenu() {
+    if (!pid) { $('pc-menu').innerHTML = ''; return; }
+    const nuevoMsj = pagina !== 'mensajes' && d.buzon && PY.sinLeerCliente(d.buzon);
+    $('pc-menu').innerHTML = paginas().map(([k, t, i]) => `<button type="button" data-ir="${k}"${k === pagina ? ' aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'mensajes' && nuevoMsj ? '<b class="pc-nuevo">Nuevo</b>' : ''}</button>`).join('');
   }
 
   function pintarCabecera() {
     const p = actual(), e = ESTADOS[p.estado] || ESTADOS.ejecucion, x = p.datos || {};
-    const sub = [x.cliente, x.municipio, x.potencia, x.tension].filter(Boolean).map(PY.esc).join(' · ');
-    $('pc-cab').innerHTML = `<div><h1>${PY.esc(p.nombre)} <span class="py-chip ${e[0]}">${e[1]}</span></h1>${sub ? `<p>${sub}</p>` : ''}</div>
-      <div class="pc-cab-btn"><button type="button" class="btn btn-outline-dark btn-sm" data-informe="excel">${BAJAR}Excel</button><button type="button" class="btn btn-primary btn-sm" data-informe="pdf">${BAJAR}Informe PDF</button></div>`;
+    const sub = [x.contrato, x.cliente, x.municipio, x.potencia, x.tension].filter(Boolean).map(PY.esc).join(' · ');
+    $('pc-cab').innerHTML = `<div><h1>${PY.esc(p.nombre)} <span class="py-chip ${e[0]}">${e[1]} (${PY.pct(PY.avanceReal(p))})</span></h1>${sub ? `<p>${sub}</p>` : ''}</div>
+      ${pagina === 'informes' ? '' : `<div class="pc-cab-btn"><button type="button" class="pc-mini" data-informe="pdf">${BAJAR}Informe completo (PDF)</button><button type="button" class="pc-mini" data-informe="excel">${BAJAR}Excel</button>${PY.ve(p, 'mensajes') && pagina !== 'mensajes' ? ir('mensajes', 'Escribir a DISMELEC') : ''}</div>`}`;
   }
 
+  // ---- tarjetas del resumen, cada una con su minigráfica
   function pintarKpis() {
-    const p = actual(), r = PY.resumen(p), k = [];
     if (!$('pc-kpis')) return;
-    const dif = Math.round(r.dif);
-    k.push(`<div class="pc-kpi"><span>Avance del proyecto</span><strong>${PY.pct(r.real, 1)}</strong>
-      <div class="pc-barra" data-tip="Real ${PY.pct(r.real, 1)}<br>Planeado a hoy ${PY.pct(r.plan, 1)}"><i style="width:${r.real}%"></i><b style="left:calc(${r.plan}% - 1px)"></b></div>
-      <small class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">${!r.inicio ? 'Sin cronograma' : `Planeado a hoy: ${PY.pct(r.plan, 1)}`}</small></div>`);
-    const e = r.etapa;
-    k.push(`<div class="pc-kpi"><span>Etapa actual</span><strong title="${PY.esc(e ? e.nombre : '')}">${e ? PY.esc(e.nombre) : r.total ? 'Todo terminado' : '--'}</strong><small>${r.hechas} de ${PY.plural(r.total, 'etapa')} terminada${r.total === 1 ? '' : 's'}</small></div>`);
-    const u = p.jornada === 'cal' ? 'día' : 'día', hab = p.jornada === 'cal' ? '' : ' hábiles';
-    const rest = r.real >= 100 ? 'Proyecto terminado' : r.restan == null ? 'Por definir' : r.restan < 0 ? `${PY.plural(-r.restan, u)}${hab} de atraso` : `Faltan ${PY.plural(r.restan, u)}${hab}`;
-    k.push(`<div class="pc-kpi"><span>Entrega estimada</span><strong>${PY.fLarga(r.fin)}</strong><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${rest}</small></div>`);
+    const p = actual(), r = PY.resumen(p), C = PY.colores(), k = [], W = 240, H = 40;
+    const mini = (s) => `<svg class="pc-mg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
+    const hab = p.jornada === 'cal' ? '' : ' hábiles';
+    if (r.inicio) {
+      const tot = Math.max(1, PY.dias(r.inicio, r.fin, p.jornada)), van = r.hoy < r.inicio ? 0 : Math.min(tot, PY.dias(r.inicio, r.hoy, p.jornada));
+      const a = PY.ms(r.inicio), b = PY.ms(r.fin), N = 30;
+      // barras: avance planeado a lo largo del plazo; llenas = tiempo ya transcurrido
+      const barras = Array.from({ length: N }, (_, i) => {
+        const h = Math.max(4, H * PY.avancePlan(p, PY.iso(a + (b - a) * (i + 1) / N)) / 100);
+        return `<rect x="${i * W / N}" y="${H - h}" width="${W / N - 2}" height="${h}" rx="1" fill="${(i + 1) / N <= van / tot + 1e-9 ? C.azul : C.pista}"/>`;
+      }).join('');
+      const pie = r.real >= 100 ? 'Proyecto terminado' : r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `${PY.pct(100 * van / tot, 1)} del plazo · entrega ${PY.fLarga(r.fin)}`;
+      k.push(`<div class="pc-kpi"><span>Tiempo transcurrido</span><strong>Día ${van.toLocaleString('es-CO')} de ${tot.toLocaleString('es-CO')}</strong><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${mini(barras)}</div>`);
+    }
     if (PY.ve(p, 'presupuesto') && d.presupuesto) {
       const b = PY.presupuesto(d.presupuesto);
-      k.push(`<div class="pc-kpi"><span>Presupuesto ejecutado</span><strong>${PY.pct(b.pct, 1)}</strong><small>${PY.plataM(b.ejec)} de ${PY.plataM(b.valor)}</small></div>`);
-      if (b.pagos.length) k.push(`<div class="pc-kpi"><span>Pagado</span><strong>${PY.plataM(b.pagado)}</strong><small>Saldo: ${PY.plataM(b.saldo)}</small></div>`);
+      k.push(`<div class="pc-kpi"><span>Presupuesto total</span><strong title="${PY.plata(b.valor)}">${PY.plata(b.valor)}</strong><small>Ejecutado: <b>${PY.plata(b.ejec)}</b> (${PY.pct(b.pct, 1)})</small><div class="pc-barra g"><i style="width:${Math.min(100, b.pct)}%${b.pct > 100 ? ';background:#c0392b' : ''}"></i></div><small class="${b.ejec > b.valor ? 'tarde' : ''}">${b.ejec > b.valor ? 'Excedido' : 'Disponible'}: ${PY.plata(Math.abs(b.valor - b.ejec))}</small></div>`);
     }
-    if (d.avances && d.avances.length) k.push(`<div class="pc-kpi"><span>Último avance</span><strong>${PY.fLarga(d.avances[0].fecha)}</strong><small>${PY.esc(d.avances[0].titulo)}</small></div>`);
+    const dif = Math.round(r.dif * 10) / 10;
+    let linea = '';
+    if (r.inicio && r.hoy > r.inicio) {
+      const a = PY.ms(r.inicio), b = PY.ms(r.hoy), x = (t) => 3 + (W - 6) * (t - a) / (b - a), M = Math.max(5, r.real, r.plan), y = (v) => H - 4 - (H - 9) * v / M;
+      const ruta = (q) => q.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+      const plan = Array.from({ length: 16 }, (_, i) => { const t = a + (b - a) * i / 15; return [t, PY.avancePlan(p, PY.iso(t))]; });
+      const real = Object.entries(p.historial || {}).filter(([f]) => PY.esIso(f) && f >= r.inicio && f < r.hoy).sort((m, n) => m[0].localeCompare(n[0])).map(([f, v]) => [PY.ms(f), PY.num(v)]).concat([[b, r.real]]);
+      linea = mini(`<path d="${ruta(plan)}" fill="none" stroke="${C.suave}" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>${real.length > 1 ? `<path d="${ruta(real)}" fill="none" stroke="${C.azul}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>` : ''}`);
+    }
+    k.push(`<div class="pc-kpi"><span>Avance físico</span><strong>${PY.pct(r.real, 1)}</strong><small>Planeado a hoy: ${PY.pct(r.plan, 1)}${r.inicio ? ` <b class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">(${dif > 0 ? '+' : ''}${dif.toLocaleString('es-CO')} puntos)</b>` : ''}</small>${linea}</div>`);
+    const es = PY.etapasDe(p), e = r.etapa, pasada = e && PY.esIso(e.fin) && e.fin < r.hoy;
+    const hitos = es.length > 1 ? `<div class="pc-hitos">${es.map((q, i) => `<i class="${PY.estadoEtapa(q, r.hoy).k}${i === r.actual ? ' aca' : ''}" data-tip="${PY.esc(`<b>${PY.esc(q.nombre)}</b><br>${PY.fLarga(q.fin)} · ${PY.pct(q.avance)}`)}"></i>`).join('')}</div>` : '';
+    k.push(`<div class="pc-kpi"><span>Próximo hito</span><strong title="${PY.esc(e ? e.nombre : '')}">${e ? PY.esc(e.nombre) : r.total ? 'Todo terminado' : 'Por definir'}</strong><small class="${pasada ? 'tarde' : ''}">${e && PY.esIso(e.fin) ? `${pasada ? 'Debía terminar' : 'Fin estimado'}: ${PY.fLarga(e.fin)}` : ''}</small>${hitos}<small>${r.hechas} de ${PY.plural(r.total, 'etapa')} terminada${r.total === 1 ? '' : 's'}</small></div>`);
     $('pc-kpis').innerHTML = k.join('');
   }
 
-  const ancho = (el) => Math.max(260, Math.floor(el.clientWidth));
+  const ancho = (el) => Math.max(230, Math.floor(el.clientWidth));
   const colIdx = () => { const r = PY.resumen(actual()); return sel >= 0 && sel < r.total ? sel : r.actual; };
 
   function pintarRuta() {
-    const p = actual(), el = $('pc-ruta'), es = PY.etapasDe(p);
-    document.querySelectorAll('[data-vista]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.vista === vista));
+    const p = actual(), el = $('pc-ruta'), es = PY.etapasDe(p), g = $('pc-gantt');
+    if (g) g.innerHTML = PY.gantt(p, ancho(g), PY.colores()) || '<p class="py-vacio">Las etapas todavía no tienen fechas.</p>';
+    if (!el) return;
     if (!es.length) { el.innerHTML = '<p class="py-vacio">El cronograma todavía no está cargado.</p>'; $('pc-detalle').innerHTML = ''; return; }
     const i = colIdx(), e = es[i];
-    el.innerHTML = vista === 'gantt' ? (PY.gantt(p, ancho(el), PY.colores()) || '<p class="py-vacio">Las etapas todavía no tienen fechas.</p>') : PY.recorrido(p, i);
-    if (!e || vista === 'gantt') { $('pc-detalle').innerHTML = ''; return; }
+    el.innerHTML = PY.recorrido(p, i);
+    if (!e) { $('pc-detalle').innerHTML = ''; return; }
     const st = PY.estadoEtapa(e, PY.hoy()), n = PY.dias(e.inicio, e.fin, p.jornada);
+    const tareas = String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean);
     $('pc-detalle').innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
       ${PY.esIso(e.inicio) ? `<span>${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}</span><span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : ' hábiles'}</b></span>` : ''}
-      ${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}</div>`;
+      ${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p>${PY.esc(e.nota)}</p>` : ''}</div>`;
   }
   function pintarCurva() {
     const el = $('pc-curva');
-    el.innerHTML = PY.curva(actual(), ancho(el), 230, PY.colores()) || '<p class="py-vacio">La curva aparece cuando las etapas tengan fechas.</p>';
+    if (el) el.innerHTML = PY.curva(actual(), ancho(el), pagina === 'tiempo' ? Math.max(230, 28 + 28 * PY.etapasDe(actual()).length) : 230, PY.colores()) || '<p class="py-vacio">La curva aparece cuando las etapas tengan fechas.</p>';
   }
   function pintarPresupuesto() {
-    const el = $('pc-presu');
-    if (!el) return;
-    const b = PY.presupuesto(d.presupuesto);
-    el.innerHTML = PY.barras(d.presupuesto, ancho(el), PY.colores()) || '<p class="py-vacio">El presupuesto todavía no está cargado.</p>';
-    $('pc-pagos').innerHTML = b.pagos.length ? `<table class="pc-tabla"><thead><tr><th>Pago</th><th>Fecha</th><th>Estado</th><th class="n">Valor</th></tr></thead><tbody>${[...b.pagos].sort((m, n) => String(m.fecha).localeCompare(String(n.fecha))).map((g) => `<tr><td>${PY.esc(g.concepto)}</td><td>${PY.fLarga(g.fecha)}</td><td><span class="py-chip ${g.estado === 'pagado' ? 'ok' : ''}">${g.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td><td class="n">${PY.plata(g.valor)}</td></tr>`).join('')}</tbody></table>` : '';
+    const el = $('pc-presu'), b = PY.presupuesto(d.presupuesto);
+    if (el) {
+      const C = PY.colores(), R = 46, L = 2 * Math.PI * R, pasa = b.ejec > b.valor;
+      $('pc-dona').innerHTML = b.valor ? `<svg viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="${PY.pct(b.pct)} del presupuesto ejecutado"><circle cx="60" cy="60" r="${R}" fill="none" stroke="${C.pista}" stroke-width="13"/><circle cx="60" cy="60" r="${R}" fill="none" stroke="${pasa ? C.tarde : C.azul}" stroke-width="13" stroke-dasharray="${L * Math.min(1, b.pct / 100)} ${L}" transform="rotate(-90 60 60)"/><text x="60" y="62" text-anchor="middle" font-size="21" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.pct(b.pct)}</text><text x="60" y="77" text-anchor="middle" font-size="10" fill="${C.suave}">ejecutado</text></svg>` : '';
+      el.innerHTML = PY.barras(d.presupuesto, ancho(el), C) || '<p class="py-vacio">El presupuesto todavía no está cargado.</p>';
+    }
+    const saldos = `<dl class="pc-tot"><div><dt>Pagado</dt><dd>${PY.plata(b.pagado)}</dd></div><div><dt>Saldo por pagar</dt><dd>${PY.plata(b.saldo)}</dd></div></dl>`;
+    const fila = (n, v, e, f) => `<tr${f ? ' class="t"' : ''}><td>${PY.esc(n)}</td><td class="n">${PY.plata(v)}</td><td class="n">${PY.plata(e)}</td><td class="n">${PY.plata(v - e)}</td><td class="n">${v ? PY.pct(100 * e / v, 1) : '--'}</td></tr>`;
+    if ($('pc-totales')) $('pc-totales').innerHTML = b.pagos.length ? saldos : '';
+    if ($('pc-rubros')) $('pc-rubros').innerHTML = b.rubros.length ? `<table class="pc-tabla"><thead><tr><th>Rubro</th><th class="n">Presupuestado</th><th class="n">Ejecutado</th><th class="n">Disponible</th><th class="n">% ejecutado</th></tr></thead><tbody>${b.rubros.map((r) => fila(r.nombre, PY.num(r.valor), PY.num(r.ejecutado))).join('')}${fila('Total', b.valor, b.ejec, true)}</tbody></table>` : '<p class="py-vacio">Sin rubros.</p>';
+    if ($('pc-pagos')) $('pc-pagos').innerHTML = b.pagos.length ? `${saldos}<table class="pc-tabla"><thead><tr><th>Concepto</th><th>Fecha</th><th>Estado</th><th class="n">Valor</th></tr></thead><tbody>${[...b.pagos].sort((m, n) => String(m.fecha).localeCompare(String(n.fecha))).map((g) => `<tr><td>${PY.esc(g.concepto)}</td><td>${PY.fLarga(g.fecha)}</td><td><span class="py-chip ${g.estado === 'pagado' ? 'ok' : ''}">${g.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td><td class="n">${PY.plata(g.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay pagos registrados.</p>';
   }
   function pintarAvances() {
-    const el = $('pc-avances');
+    const g = $('pc-galeria'), el = $('pc-avances'), es = PY.etapasDe(actual()), cargando = '<p class="py-vacio">Cargando…</p>';
+    if (g) {
+      const f = (d.avances || []).flatMap((a) => (a.fotos || []).map((x, i) => ({ a, x, i }))).slice(0, 4), u = (d.avances || [])[0];
+      g.innerHTML = d.avances === undefined ? cargando : `${f.length ? `<div class="pc-gal">${f.map(({ a, x, i }) => `<button type="button" data-foto="${PY.esc(a.id)}|${i}"><img src="${PY.fotoSegura(x.mini)}" alt=""><strong>${PY.esc(x.pie || a.titulo)}</strong><small>${PY.fLarga(a.fecha)}</small></button>`).join('')}</div>` : ''}
+        ${u ? `<div class="pc-ultimo"><strong>Último avance: ${PY.esc(u.titulo)}</strong> <small>${PY.fLarga(u.fecha)}</small>${u.texto ? `<p>${PY.esc(u.texto)}</p>` : ''}</div>` : '<p class="py-vacio">Todavía no hay avances publicados.</p>'}`;
+    }
     if (!el) return;
-    const es = PY.etapasDe(actual());
-    if (d.avances === undefined) { el.innerHTML = '<p class="py-vacio">Cargando…</p>'; return; }
+    if (d.avances === undefined) { el.innerHTML = cargando; return; }
     el.innerHTML = (d.avances || []).map((a) => {
       const e = es.find((x) => x.id === a.etapa);
       return `<article class="pc-av"><h3>${PY.esc(a.titulo)}</h3><time>${PY.fLarga(a.fecha)}${e ? ` · ${PY.esc(e.nombre)}` : ''}</time>${a.texto ? `<p>${PY.esc(a.texto)}</p>` : ''}
-        ${(a.fotos || []).length ? `<div class="pc-fotos">${a.fotos.map((f, i) => `<button type="button" data-foto="${PY.esc(a.id)}|${i}" title="${PY.esc(f.pie || 'Ver foto')}"><img src="${PY.fotoSegura(f.mini)}" alt="${PY.esc(f.pie || a.titulo)}"></button>`).join('')}</div>` : ''}</article>`;
+        ${(a.fotos || []).length ? `<div class="pc-gal g">${a.fotos.map((f, i) => `<button type="button" data-foto="${PY.esc(a.id)}|${i}"><img src="${PY.fotoSegura(f.mini)}" alt="${PY.esc(f.pie || a.titulo)}">${f.pie ? `<strong>${PY.esc(f.pie)}</strong>` : ''}</button>`).join('')}</div>` : ''}</article>`;
     }).join('') || '<p class="py-vacio">Todavía no hay avances publicados.</p>';
   }
   function pintarDocs() {
@@ -267,6 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.scrollTop = el.scrollHeight;
   }
   function pintarFicha() {
+    if (!$('pc-ficha')) return;
     const p = actual(), x = p.datos || {};
     const filas = PY.CAMPOS.filter(([k]) => x[k]).map(([k, t]) => `<div><dt>${t}</dt><dd>${PY.esc(x[k])}</dd></div>`).join('');
     $('pc-ficha').innerHTML = `<dl class="pc-ficha">${filas}${x.alcance ? `<div style="grid-column:1/-1"><dt>Alcance</dt><dd style="font-weight:400;white-space:pre-wrap">${PY.esc(x.alcance)}</dd></div>` : ''}</dl>`;
@@ -283,22 +345,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ------------------------------------------------------------ clics
+  function irA(k) { if (!pid) return; pagina = k; pintar(true); scrollTo(0, 0); }
+  $('pc-menu').addEventListener('click', (ev) => { const b = ev.target.closest('[data-ir]'); if (b) irA(b.dataset.ir); });
+
   cuerpo.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
     const x = b.dataset;
     if (x.etapa !== undefined) { sel = +x.etapa; pintarRuta(); return; }
-    if (x.vista) { vista = x.vista; pintarRuta(); return; }
+    if (x.ir) { irA(x.ir); return; }
     if (x.foto) { const [id, i] = x.foto.split('|'); verFoto(d.avances.find((a) => a.id === id), +i); return; }
     const tarea = x.png ? () => descargarPng(x.png)
-      : x.informe ? () => (x.informe === 'pdf' ? PYInforme.pdf : PYInforme.excel)(actual(), d)
+      : x.informe ? () => PYInforme[x.informe](actual(), d)
       : x.doc ? () => PY.bajarDocumento(pid, d.documentos.find((q) => q.id === x.doc)) : null;
     if (!tarea) return;
     b.disabled = true;
     const antes = b.innerHTML;
     b.textContent = 'Preparando…';
     try { await tarea(); b.innerHTML = antes; } catch (e) {
-      b.textContent = 'No se pudo, reintenta';
+      b.textContent = e.message === 'Sin datos' ? 'Todavía sin datos' : 'No se pudo, reintenta';
       setTimeout(() => { b.innerHTML = antes; }, 2500);
     }
     b.disabled = false;
@@ -347,7 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   let reloj = null;
-  const redibujar = () => { if (yo && pid && $('pc-ruta')) { pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
+  const redibujar = () => { if (yo && pid) { pintarKpis(); pintarRuta(); pintarCurva(); pintarPresupuesto(); } };
   addEventListener('resize', () => { clearTimeout(reloj); reloj = setTimeout(redibujar, 150); });
   document.querySelectorAll('#portal-dashboard [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setTimeout(redibujar, 0)));
 });
