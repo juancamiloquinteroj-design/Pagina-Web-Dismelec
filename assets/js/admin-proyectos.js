@@ -46,23 +46,26 @@ const PA = (() => {
 
   // Campanita, número en el menú y en la pestaña del navegador, y aviso
   // emergente: mensajes de clientes sin leer, con proyecto, quién y cuándo.
-  let nuevos = {}, vistos = null; // nuevos[proyecto] = {cu, l: mensajes sin leer, el último primero}
+  let nuevos = {}, vistos = null; // nuevos[proyecto] = {f: firma, l: mensajes sin leer, el último primero}
   const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
   const nombreDe = (k) => (lista.find((p) => p.id === k) || {}).nombre || 'Proyecto';
+  const firma = (k) => `${ms(buzon[k].cu)}|${ms(buzon[k].al)}|${buzon[k].ct}`;
+  // sin leer, salvo que el cliente ya haya borrado esos mensajes
+  const sinLeer = (k) => !!buzon[k] && PY.sinLeerEquipo(buzon[k]) && !(nuevos[k] && nuevos[k].f === firma(k) && !nuevos[k].l.length);
   async function traerNuevos() {
-    await Promise.all(Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k]) && (nuevos[k] || {}).cu !== ms(buzon[k].cu)).map(async (k) => {
-      const cu = ms(buzon[k].cu), al = ms(buzon[k].al);
+    await Promise.all(Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k]) && (nuevos[k] || {}).f !== firma(k)).map(async (k) => {
+      const f = firma(k), al = ms(buzon[k].al);
       const s = await PY.ref(k).collection('mensajes').orderBy('fecha', 'desc').limit(30).get();
-      nuevos[k] = { cu, l: s.docs.map((x) => x.data()).filter((x) => x.rol !== 'admin' && ms(x.fecha) > al) };
+      nuevos[k] = { f, l: s.docs.map((x) => x.data()).filter((x) => x.rol !== 'admin' && ms(x.fecha) > al) };
     })).catch(() => {});
     if (!yo) return;
     const antes = vistos; vistos = {};
     Object.keys(buzon).forEach((k) => { vistos[k] = ms(buzon[k].cu); });
     avisos();
-    if (antes) Object.keys(buzon).filter((k) => vistos[k] > (antes[k] || 0) && PY.sinLeerEquipo(buzon[k]) && !(A && A.id === k && tab === 'mensajes' && !raiz().hidden)).forEach(emergente);
+    if (antes) Object.keys(buzon).filter((k) => vistos[k] > (antes[k] || 0) && sinLeer(k) && !(A && A.id === k && tab === 'mensajes' && !raiz().hidden)).forEach(emergente);
   }
   function filaAviso(k) {
-    const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: buzon[k].ct || 'Mensaje nuevo', fecha: buzon[k].cu };
+    const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: (buzon[k].ct || '').trim() || 'Mensaje nuevo', fecha: buzon[k].cu };
     return `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E(nombreDe(k))}${l.length > 1 ? ` <em>${l.length}</em>` : ''}</strong><span>${u.nombre ? `<b>${E(u.nombre)}:</b> ` : ''}${E(u.texto)}</span><small>${PY.hora(u.fecha)}</small></button>`;
   }
   function emergente(k) {
@@ -81,7 +84,7 @@ const PA = (() => {
     if (A && A.id === id) pintar(); else abrir(id).catch((e) => alert(error(e)));
   }
   function avisos() {
-    const n = Object.keys(buzon).filter((k) => PY.sinLeerEquipo(buzon[k])).sort((a, b) => ms(buzon[b].cu) - ms(buzon[a].cu));
+    const n = Object.keys(buzon).filter(sinLeer).sort((a, b) => ms(buzon[b].cu) - ms(buzon[a].cu));
     const total = n.reduce((t, k) => t + Math.max(1, ((nuevos[k] || {}).l || []).length), 0);
     const btn = $('admin-notif-btn'), drop = $('admin-notif-drop'), lat = document.querySelector('[data-module="proyectos-gestion"]');
     document.querySelectorAll('.pa-globo').forEach((g) => g.remove());
@@ -124,7 +127,7 @@ const PA = (() => {
   function fila(p) {
     const r = PY.resumen(p), x = p.datos || {}, us = (p.clientes || []).map((u) => (clientes.find((c) => c.uid === u) || {}).nombre).filter(Boolean);
     const dif = Math.round(r.dif);
-    return `<tr data-abrir="${E(p.id)}"><td><strong>${E(p.nombre)}</strong>${PY.sinLeerEquipo(buzon[p.id] || {}) ? ' <span class="pa-globo lin" style="margin-left:4px">mensaje</span>' : ''}<small>${E([x.cliente, x.municipio].filter(Boolean).join(' · '))}</small></td>
+    return `<tr data-abrir="${E(p.id)}"><td><strong>${E(p.nombre)}</strong>${sinLeer(p.id) ? ' <span class="pa-globo lin" style="margin-left:4px">mensaje</span>' : ''}<small>${E([x.cliente, x.municipio].filter(Boolean).join(' · '))}</small></td>
       <td>${E(ESTADOS[p.estado] || ESTADOS.ejecucion)}</td><td>${r.etapa ? E(r.etapa.nombre) : r.total ? 'Terminado' : '--'}</td>
       <td data-tip="Real ${PY.pct(r.real, 1)}<br>Planeado a hoy ${PY.pct(r.plan, 1)}">${PY.pct(r.real)}<div class="pc-barra"><i style="width:${r.real}%"></i><b style="left:${r.plan}%"></b></div></td>
       <td>${PY.entrega(r)}${r.total && dif < -2 ? `<small style="color:#c0392b">${Math.abs(dif)} puntos por debajo de lo planeado</small>` : ''}</td>
@@ -478,7 +481,7 @@ const PA = (() => {
     C(`<div class="admin-card" style="max-width:820px"><div class="py-chat" id="pa-chat"></div><form class="py-escribir" id="pa-msj"><textarea id="pa-texto" maxlength="2000" placeholder="Responder al cliente" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pa-msj-error"></p></div>`);
     pintarChat();
   }
-  function pintarChat() { const el = $('pa-chat'); if (!el) return; el.innerHTML = PY.mensajesHtml(A.mensajes || [], true); el.scrollTop = el.scrollHeight; leer(); }
+  function pintarChat() { const el = $('pa-chat'); if (!el) return; el.innerHTML = PY.mensajesHtml(A.mensajes || [], true, () => true); el.scrollTop = el.scrollHeight; leer(); }
 
   // ---- usuarios y visibilidad
   const clave = () => { const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', r = new Uint32Array(10); crypto.getRandomValues(r); return [...r].map((x) => L[x % L.length]).join(''); };
@@ -490,7 +493,7 @@ const PA = (() => {
       <div class="admin-card"><h2 style="margin-bottom:8px">Crear usuario y asignarlo</h2><form id="pa-cta" class="pa-campos"><label>Nombre<input type="text" name="nombre" maxlength="80" required></label><label>Correo<input type="email" name="correo" required></label><label>Contraseña<input type="text" name="clave" minlength="6" autocomplete="off" value="${clave()}" required></label></form>
         <div class="pa-pie"><button class="btn btn-primary btn-sm" form="pa-cta">Crear y asignar</button>${cuenta && cuenta.pid === A.id ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="copiar">Copiar datos de acceso</button>' : ''}<span class="admin-status" id="pa-cta-estado">${cuenta && cuenta.pid === A.id ? `Cuenta creada para ${E(cuenta.correo)}` : ''}</span></div></div></div>
       <div class="admin-card"><h2 style="margin-bottom:8px">Qué ve el cliente</h2><div class="pa-checks"><label><input type="checkbox" data-k="p.publicado"${p.publicado ? ' checked' : ''}><span><b>Proyecto publicado</b> <small>Si está apagado, nadie lo ve en el portal</small></span></label>
-        ${PY.SECCIONES.map(([k, t]) => `<label><input type="checkbox" data-k="p.mostrar.${k}"${PY.ve(p, k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div><p class="pa-sub" style="margin-top:10px">El avance, la línea de tiempo y los datos del proyecto siempre se muestran. Los cambios aplican al guardar.</p></div></div>`);
+        ${PY.SECCIONES.map(([k, t]) => `<label><input type="checkbox" data-k="p.mostrar.${k}"${PY.ve(p, k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}<label><input type="checkbox" data-k="p.mostrar.borrarMensajes"${PY.ve(p, 'borrarMensajes') ? ' checked' : ''}><span>Puede borrar sus propios mensajes</span></label></div><p class="pa-sub" style="margin-top:10px">El avance, la línea de tiempo y los datos del proyecto siempre se muestran. Los cambios aplican al guardar.</p></div></div>`);
     Object.entries(escrito).forEach(([k, v]) => { const i = document.querySelector(`#pa-cta [name="${k}"]`); if (i && v) i.value = v; });
   }
   async function crearCuenta(fm) {
@@ -595,6 +598,7 @@ const PA = (() => {
         if (x.avEditar) { if (form && form.tocado && !confirm('Hay un avance sin guardar. ¿Descartarlo?')) return; const a = A.avances.find((q) => q.id === x.avEditar); form = { id: a.id, fecha: a.fecha, titulo: a.titulo, etapa: a.etapa || '', texto: a.texto || '', fotos: (a.fotos || []).map((f) => ({ ...f })), viejas: (a.fotos || []).map((f) => f.id), tocado: false }; pintarFormAvance(); return; }
         if (x.avBorrar) { const a = A.avances.find((q) => q.id === x.avBorrar); if (!confirm(`¿Eliminar el avance «${a.titulo}» y sus fotos?`)) return; const r = PY.ref(A.id); await r.collection('avances').doc(a.id).delete(); for (const f of a.fotos || []) await r.collection('fotos').doc(f.id).delete(); if (form && form.id === a.id) { form = formNuevo(); pintarFormAvance(); } return; }
         if (x.docBajar) { b.disabled = true; try { await PY.bajarDocumento(A.id, A.documentos.find((q) => q.id === x.docBajar)); } finally { b.disabled = false; } return; }
+        if (x.msjBorrar) { if (confirm('¿Borrar este mensaje? También se borra para el cliente.')) await PY.borrarMensaje(A.id, x.msjBorrar, buzon[A.id]); return; }
         if (x.docBorrar) { const d = A.documentos.find((q) => q.id === x.docBorrar); if (!confirm(`¿Eliminar «${d.nombre}»?`)) return; const r = PY.ref(A.id).collection('documentos').doc(d.id); await r.delete(); await borrarCol(r.collection('partes')); return; }
         if ('plQuitar' in x) b.closest('.pa-pl').remove();
       } catch (e) { alert(error(e)); }

@@ -56,6 +56,8 @@
 .py-msj.mio{align-self:flex-end;text-align:right}
 .py-msj.mio .py-msj-c{background:var(--blue-600);color:#fff;border-radius:12px 12px 3px 12px;text-align:left}
 .py-msj small{font-size:10.5px;color:var(--muted)}
+.py-borrar{border:0;background:none;padding:0;font:inherit;color:var(--muted);text-decoration:underline;cursor:pointer}
+.py-borrar:hover{color:#c0392b}
 .py-escribir{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
 .py-escribir textarea{flex:1;min-width:0;resize:none;height:40px;border:1.5px solid var(--border);border-radius:9px;padding:9px 11px;font:inherit;font-size:12.5px;line-height:1.4;color:var(--ink);background:var(--bg-soft)}
 .py-escribir textarea:focus{outline:none;border-color:var(--blue-500);height:74px}
@@ -154,6 +156,13 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 .pc-detalle{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;border-top:1px solid var(--border);margin-top:8px;padding-top:9px;font-size:12.5px}
 .pc-detalle strong{color:var(--ink)}
 .pc-detalle p{flex-basis:100%;margin:0}
+/* resumen: las dos líneas de tiempo van juntas en un solo bloque */
+.pc-par{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 0;min-width:0}
+.pc-par>.pc-card{border:0;background:none;border-radius:0;padding:0 14px}
+.pc-par>.pc-card+.pc-card{margin-top:4px}
+.pc-par .py-ruta{padding-top:0}
+.pc-par .py-paso button{padding-bottom:3px}
+.pc-par .pc-detalle{border:0;margin:0;padding:4px 12px;background:var(--bg-soft);border-radius:8px;font-size:12px}
 .pc-graf svg{display:block;max-width:100%;height:auto}
 .pc-cuerpo>.pc-7{grid-column:span 7}.pc-cuerpo>.pc-5{grid-column:span 5}.pc-cuerpo>.pc-6{grid-column:span 6}
 .pc-presu{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;align-items:center}
@@ -201,6 +210,12 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 .pc-ficha dt{font-size:11.5px;color:var(--muted)}
 .pc-ficha dd{margin:0;font-size:12.5px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .pc-centro{text-align:center;padding:60px 20px}
+@media (min-width:981px){
+  /* nota en el mismo renglón; completa al pasar el mouse y en su página */
+  .pc-par .pc-detalle{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .pc-par .pc-detalle>*{flex:none}
+  .pc-par .pc-detalle p{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
 @media (max-width:980px){
   .pc-cuerpo>.pc-7,.pc-cuerpo>.pc-5,.pc-cuerpo>.pc-6{grid-column:span 12}
   .pc{grid-template:auto auto 1fr/minmax(0,1fr)}

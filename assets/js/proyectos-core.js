@@ -179,6 +179,28 @@ const PY = (() => {
     return r;
   }
 
+  // Avance real en el tiempo: [[ms, %]…] hasta hoy. Desde que el panel empezó a
+  // guardar avances manda ese historial; lo anterior se reconstruye con las
+  // fechas de las etapas (terminada: de su inicio a su fin; en curso: de su
+  // inicio a hoy). Una etapa terminada cuenta desde su fecha aunque el
+  // proyecto se haya cargado después.
+  function serieReal(p, r) {
+    if (!r.inicio || r.hoy < r.inicio) return [];
+    const w = pesos(p), es = etapasDe(p);
+    const hecho = (f, soloTerminadas) => es.reduce((s, e, i) => {
+      const av = lim(num(e.avance), 0, 100);
+      if (!av || !esIso(e.inicio) || f < e.inicio || (soloTerminadas && av < 100)) return s;
+      const fin = av >= 100 && esIso(e.fin) && e.fin < r.hoy ? e.fin : r.hoy;
+      return s + w[i] * (f >= fin ? av : av * dias(e.inicio, f, p.jornada) / Math.max(1, dias(e.inicio, fin, p.jornada)));
+    }, 0);
+    const h = Object.entries(p.historial || {}).filter(([f]) => esIso(f) && f >= r.inicio && f < r.hoy).sort((m, n) => m[0].localeCompare(n[0]))
+      .map(([f, v]) => [f, Math.max(num(v), hecho(f, true))]);
+    const hasta = h.length ? h[0][0] : r.hoy, tope = h.length ? h[0][1] : r.real;
+    const a = ms(r.inicio), nd = Math.round((ms(hasta) - a) / DIA), paso = Math.max(1, Math.round(nd / 60)), q = nd > 0 ? [[a, 0]] : [];
+    for (let d = paso; d < nd; d += paso) q.push([a + d * DIA, Math.min(tope, hecho(iso(a + d * DIA)))]);
+    return q.concat(h.map(([f, v]) => [ms(f), v]), [[ms(r.hoy), r.real]]);
+  }
+
   // Curva planeado vs real
   function curva(p, W, H, C) {
     const r = resumen(p);
@@ -194,9 +216,7 @@ const PY = (() => {
     for (let d = 0; d < nd; d += paso) pts.push(a + d * DIA);
     pts.push(b);
     const plan = pts.map((t) => [t, avancePlan(p, iso(t))]);
-    const h = Object.entries(p.historial || {}).filter(([f]) => esIso(f) && f <= r.hoy && ms(f) >= a).map(([f, v]) => [ms(f), num(v)]);
-    const reales = h.filter(([t]) => t !== ms(r.hoy)).sort((m, n) => m[0] - n[0]);
-    if (ms(r.hoy) >= a) reales.push([Math.min(ms(r.hoy), b), r.real]);
+    const reales = serieReal(p, r).map(([t, v]) => [Math.min(t, b), v]);
     const ruta = (q) => q.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join('');
     const xh = x(ms(r.hoy));
     if (ms(r.hoy) >= a && ms(r.hoy) <= b) s += `<line x1="${xh}" x2="${xh}" y1="${T}" y2="${H - B}" stroke="${C.suave}" stroke-dasharray="2 3"/>`;
@@ -241,7 +261,9 @@ const PY = (() => {
     if (!r.inicio) return '';
     const es = etapasDe(p), alto = 28, T = 22, H = T + es.length * alto + 6;
     const L = W < 560 ? 108 : 190, R = W < 560 ? 8 : 78;
-    const a = ms(r.inicio), b = ms(r.fin) + DIA, x = (t) => L + (W - L - R) * (t - a) / (b - a);
+    // en curso y sin fecha final: la barra va de su inicio a hoy
+    const abierta = (e) => esIso(e.inicio) && !esIso(e.fin) && num(e.avance) > 0 && e.inicio <= r.hoy, ab = es.filter(abierta);
+    const a = Math.min(ms(r.inicio), ...ab.map((e) => ms(e.inicio))), b = Math.max(ms(r.fin), ab.length ? ms(r.hoy) : 0) + DIA, x = (t) => L + (W - L - R) * (t - a) / (b - a);
     let s = '', ult = -99;
     marcasMes(a, b, Math.max(3, Math.floor((W - L - R) / 48))).forEach((m) => {
       s += `<line x1="${x(m.t)}" x2="${x(m.t)}" y1="${T}" y2="${H}" stroke="${C.linea}"/>`;
@@ -250,9 +272,10 @@ const PY = (() => {
     es.forEach((e, i) => {
       const y = T + i * alto, st = estadoEtapa(e, r.hoy), col = st.k === 'ok' ? C.ok : st.k === 'tarde' ? C.tarde : C.azul;
       s += `<text x="0" y="${y + 18}" fill="${C.texto}">${esc(corto(e.nombre, Math.floor(L / 6.4)))}</text>`;
-      if (!esIso(e.inicio) || !esIso(e.fin)) { s += `<text x="${L + 4}" y="${y + 18}" fill="${C.suave}" font-style="italic">${porDefinir(e) ? 'Sin fecha prevista' : st.t}</text>`; return; }
-      const x0 = x(ms(e.inicio)), an = Math.max(4, x(ms(e.fin) + DIA) - x0), av = lim(num(e.avance), 0, 100), d = dias(e.inicio, e.fin, p.jornada);
-      const tip = `<b>${esc(e.nombre)}</b><br>${fLarga(e.inicio)} a ${fLarga(e.fin)}<br>Tiempo estimado: ${plural(d, 'día')}<br>${st.t} · ${pct(av)}`;
+      const abi = abierta(e), fin = abi ? r.hoy : e.fin;
+      if (!esIso(e.inicio) || !esIso(fin)) { s += `<text x="${L + 4}" y="${y + 18}" fill="${C.suave}" font-style="italic">${porDefinir(e) ? 'Sin fecha prevista' : st.t}</text>`; return; }
+      const x0 = x(ms(e.inicio)), an = Math.max(4, x(ms(fin) + DIA) - x0), av = lim(num(e.avance), 0, 100), d = dias(e.inicio, fin, p.jornada);
+      const tip = `<b>${esc(e.nombre)}</b><br>${abi ? `Desde ${fLarga(e.inicio)}, sin fecha final<br>Lleva ${plural(d, 'día')}` : `${fLarga(e.inicio)} a ${fLarga(e.fin)}<br>Tiempo estimado: ${plural(d, 'día')}`}<br>${st.t} · ${pct(av)}`;
       s += `<g data-tip="${esc(tip)}"><rect x="${L}" y="${y}" width="${W - L}" height="${alto}" fill="transparent"/>
         <rect x="${x0}" y="${y + 7}" width="${an}" height="14" rx="4" fill="${C.pista}"/>
         ${av > 0 ? `<rect class="py-barra" x="${x0}" y="${y + 7}" width="${Math.max(3, an * av / 100)}" height="14" rx="4" fill="${col}"/>` : ''}
@@ -269,7 +292,7 @@ const PY = (() => {
     const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     return `<ol class="py-ruta" style="--n:${r.total}">${etapasDe(p).map((e, i) => {
       const st = estadoEtapa(e, r.hoy), av = lim(num(e.avance), 0, 100), d = diasEtapa(e, p.jornada);
-      return `<li class="py-paso ${st.k}${i === r.actual ? ' actual' : ''}${i === sel ? ' sel' : ''}" style="--i:${i};--av:${av / 100}">
+      return `<li class="py-paso ${st.k}${i === r.actual || (av > 0 && av < 100) ? ' actual' : ''}${i === sel ? ' sel' : ''}" style="--i:${i};--av:${av / 100}">
         <button type="button" data-etapa="${i}" aria-pressed="${i === sel}">
           <span class="py-punto"><i>${av >= 100 ? CHECK : av > 0 ? `${Math.round(av)}%` : i + 1}</i></span>
           <strong>${esc(e.nombre)}</strong>
@@ -361,14 +384,23 @@ const PY = (() => {
     const d = f && f.toDate ? f.toDate() : new Date();
     return `${d.getDate()} ${MES[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}, ${d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}`;
   };
-  const mensajesHtml = (lista, soyEquipo) => lista.length ? lista.map((m) => {
+  // puedeBorrar(m): si ese mensaje lleva el botón Borrar
+  const mensajesHtml = (lista, soyEquipo, puedeBorrar = () => false) => lista.length ? lista.map((m) => {
     const equipo = m.rol === 'admin';
-    return `<div class="py-msj${equipo === soyEquipo ? ' mio' : ''}"><div class="py-msj-c">${esc(m.texto)}</div><small>${esc(equipo ? `${m.nombre} · DISMELEC` : m.nombre)} · ${hora(m.fecha)}</small></div>`;
+    return `<div class="py-msj${equipo === soyEquipo ? ' mio' : ''}"><div class="py-msj-c">${esc(m.texto)}</div><small>${esc(equipo ? `${m.nombre} · DISMELEC` : m.nombre)} · ${hora(m.fecha)}${puedeBorrar(m) ? ` · <button type="button" class="py-borrar" data-msj-borrar="${esc(m.id)}">Borrar</button>` : ''}</small></div>`;
   }).join('') : '<p class="py-vacio">Todavía no hay mensajes.</p>';
   async function enviarMensaje(pid, texto, yo) {
     const ahora = firebase.firestore.FieldValue.serverTimestamp(), lote = dismelecDb.batch();
     lote.set(ref(pid).collection('mensajes').doc(), { texto, autor: yo.uid, nombre: yo.nombre, rol: yo.rol, fecha: ahora });
     lote.set(dismelecDb.collection('buzon').doc(pid), yo.rol === 'admin' ? { au: ahora } : { cu: ahora, ct: texto.slice(0, 120) }, { merge: true });
+    await lote.commit();
+  }
+  // Quita también el extracto del aviso. `ct` alterna entre '' y ' ' para que
+  // cada borrado sea un cambio y el panel vuelva a contar los mensajes.
+  async function borrarMensaje(pid, id, buzon) {
+    const lote = dismelecDb.batch();
+    lote.delete(ref(pid).collection('mensajes').doc(id));
+    lote.set(dismelecDb.collection('buzon').doc(pid), { ct: buzon && buzon.ct === '' ? ' ' : '' }, { merge: true });
     await lote.commit();
   }
   const marca = (t) => t && t.toMillis ? t.toMillis() : 0;
@@ -385,6 +417,6 @@ const PY = (() => {
   }
 
   return { esc, num, lim, ms, iso, esIso, hoy, fCorta, fLarga, JORNADAS, ajustar, siguiente, finDesde, dias, diasEtapa, porDefinir, fechaDe, entrega, festivos, pesos, avanceReal, avancePlan,
-    estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, PLANTILLA_LEGAL, legal, todas, CLARO, colores, curva, barras, gantt, recorrido,
-    activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
+    estadoEtapa, resumen, presupuesto, pct, plata, plataM, plural, CAMPOS, SECCIONES, ve, PLANTILLA, PLANTILLA_LEGAL, legal, todas, CLARO, colores, serieReal, curva, barras, gantt, recorrido,
+    activarTips, bajar, archivo, aPng, libreria, fotoSegura, enlaceSeguro, tam, ref, hora, mensajesHtml, enviarMensaje, borrarMensaje, sinLeerEquipo, sinLeerCliente, bajarDocumento, SENTIDOS, esCarta, diaDe, cartasHtml, etapasDe };
 })();

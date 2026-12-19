@@ -57,7 +57,7 @@ service cloud.firestore {
           allow write: if esAdmin();
         }
       }
-      // Mensajes: el cliente escribe, pero no puede editar, borrar ni
+      // Mensajes: el cliente escribe, pero no puede editar ni
       // hacerse pasar por otra persona.
       match /mensajes/{id} {
         allow read: if esAdmin() || ve(pid, 'mensajes');
@@ -70,7 +70,9 @@ service cloud.firestore {
           && request.resource.data.texto is string
           && request.resource.data.texto.size() > 0
           && request.resource.data.texto.size() <= 2000;
-        allow delete: if esAdmin();
+        // Borra solo los suyos, si el panel se lo permite en ese proyecto.
+        allow delete: if esAdmin() || (ve(pid, 'mensajes') && ve(pid, 'borrarMensajes')
+          && resource.data.autor == request.auth.uid);
       }
     }
 
