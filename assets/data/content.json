@@ -175,11 +175,13 @@
       },
       {
         "icon": "lineas",
-        "title": "Redes de media tensión",
+        "title": "Construcción subestación 34.5 kV Ladrillera Andina",
         "sectorLabel": "Sector infraestructura",
-        "ubicacion": "Valle del Cauca",
+        "ubicacion": "Aipe-Huila",
         "filtro": "infraestructura",
-        "anchor": "redes-media-tension"
+        "anchor": "redes-media-tension",
+        "photoPos": "50% 50%",
+        "photo": "assets/img/proyecto-1797686274722-ojhp3.jpeg"
       },
       {
         "icon": "medida",
