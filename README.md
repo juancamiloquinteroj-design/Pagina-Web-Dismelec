@@ -109,14 +109,19 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
 `firestore.rules`, que se publica a mano en Firebase).
 
 - **Materiales y personal**: cinco listas de precios (materiales, personal,
-  equipos, EPP y dotación, transporte). Se editan en la tabla o se cargan
+  equipos, EPP y dotación, transporte). El personal se calcula con el factor
+  salarial de cada cargo, el salario mínimo y los porcentajes de parafiscales,
+  prestaciones y seguridad social; equipos, EPP y transporte se escriben por
+  mes o por día. Se editan en la tabla o se cargan
   con la plantilla de Excel; antes de guardar se muestra qué es nuevo y qué
   precios cambian. Lo que no viene en el archivo no se borra.
-- **Biblioteca de APUs**: materiales y EPP = precio x cantidad; personal,
-  equipos y transporte = tarifa x cantidad / rendimiento por día. Unidad
+- **Biblioteca de APUs**: materiales = precio x cantidad; equipos,
+  EPP y transporte = valor día x cantidad / rendimiento por día; personal =
+  valor día x personas x dedicación % / rendimiento. Unidad
   `%MO` = porcentaje de la mano de obra (herramienta menor).
-- **Propuestas**: capítulos y actividades con AIU e IVA, versiones, y
-  descarga en PDF (portada y membrete) o Excel con fórmulas, con la hoja
+- **Propuestas**: capítulos y actividades con AIU, descuento e IVA,
+  versiones, y descarga en PDF de una página, PDF completo (portada y
+  membrete) o Excel con fórmulas, con la hoja
   "Resumen general". Una aprobada se convierte en proyecto.
 - Cada propuesta guarda su copia de precios y APUs: cambiar la lista no la
   mueve hasta usar "Actualizar precios".

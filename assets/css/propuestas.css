@@ -75,14 +75,28 @@
 .pp-dcab>div:last-child{text-align:right;white-space:nowrap}.pp-dcab small{display:block;color:var(--muted);font-size:11.5px}.pp-dcab strong{color:var(--ink);font-size:14.5px;line-height:1.3}
 .pp-ficha{display:grid;grid-template-columns:1fr 80px 1.2fr;gap:7px 9px;margin-bottom:8px}
 .pp-ficha label{font-size:11.5px;font-weight:600;color:var(--muted)}.pp-ficha .ancho{grid-column:1/-1}
+.pp-rend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}.pp .pp-rend input{width:72px !important;padding:3px 6px !important}
 .pp-apu{table-layout:fixed}.pp-apu td,.pp-apu th{padding:2px 4px}.pp-apu .n{white-space:nowrap}
 .pp-apu td:first-child{line-height:1.25}
 .pp-apu .gr td{background:var(--bg-soft-2);font-weight:700;color:var(--ink);padding:5px 6px}
 .pp-apu .mas td{padding:3px 4px 8px;border-bottom:0}
 .pp-apu .gr td:nth-child(2),.pp-apu tfoot td{white-space:nowrap}
-.pp .pp-apu tfoot td{border-top:1.5px solid var(--border);padding:7px 6px}.pp .pp-apu tfoot .fin td{border-top:0;padding-top:0;font-weight:600;color:var(--body)}
+.pp .pp-apu tfoot td{border-top:1.5px solid var(--border);padding:7px 6px}.pp .pp-apu tfoot .fin td{border-top:0;padding:1px 6px;font-weight:400;font-size:12px;color:var(--body)}.pp .pp-apu tfoot .fuerte td{border-top:1px solid var(--border);padding:4px 6px;margin-top:2px;background:var(--bg-soft-2)}
+.pp-apu .gr td.n:not(:last-child):not([data-v]){font-size:11px;font-weight:600;color:var(--muted)}
 
 /* Precios */
+.pp-ins td .pp-n[readonly]{background:transparent !important;font-weight:700;color:var(--ink)}
+.pp-ins.mo td:nth-child(2) input{min-width:190px}.pp-ins.mo td.n{white-space:nowrap}
+/* Porcentajes del personal: como la hoja "Costo de personal" */
+.pp-per{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px;margin-top:14px;align-items:start}
+.pp-per table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:12.5px}
+.pp-per th{background:#1f4e79;color:#fff;text-align:left;padding:6px 10px;font-size:12px}
+.pp-per td{padding:2px 10px;color:var(--body)}.pp-per tbody tr:first-child td{padding-top:6px}.pp-per tbody tr:last-child td{padding-bottom:6px}
+.pp-per td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pp .pp-per input{width:96px !important;padding:3px 6px !important;display:inline-block}
+.pp-per tfoot td{background:var(--bg-soft-2);color:var(--ink);font-weight:700;padding:5px 10px}.pp-per .fin td{background:var(--sel);font-size:14px;color:var(--blue-600)}
+:root[data-theme="dark"] .pp-per .fin td{color:var(--blue-400)}
+.pp .pp-aux{display:flex;gap:8px;align-items:center;margin:12px 0 4px;font-size:12.5px;color:var(--ink);cursor:pointer}.pp .pp-aux input{width:auto !important;margin:0 !important;accent-color:var(--blue-600)}
 .pp-ins td{padding:2px 3px}.pp-ins td:nth-child(2) input{min-width:230px}
 .pp-sube{color:#b03427}.pp-baja{color:#147347}:root[data-theme="dark"] .pp-sube{color:#f3a297}:root[data-theme="dark"] .pp-baja{color:#63d199}
 .pp-sube,.pp-baja{white-space:nowrap;font-size:12px}
@@ -106,3 +120,5 @@
 @media (max-width:1450px){.pp-dos{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}.pp-apu td,.pp-apu th{padding:2px}}
 @media (max-width:1180px){.pp-dos{grid-template-columns:1fr}.pp-der{position:static;max-height:none}.pp-alto{max-height:340px}}
 @media (max-width:760px){.pp-cierre{grid-template-columns:1fr}.pp-arbol{min-width:600px}.pp-apu{min-width:500px}#pp-arbol{overflow-x:auto}.pp-ficha{grid-template-columns:1fr 1fr}}
+
+.pp .pa-lista td.n{white-space:nowrap}

@@ -46,19 +46,21 @@ const PP = (() => {
   }
   function pintarFallo() { raiz().innerHTML = `<div class="pa pp"><div class="admin-card"><h2>No se pudo abrir el módulo</h2><p class="pa-sub">${E(fallo)}</p></div></div>`; faltan = null; soltar.forEach((x) => x()); soltar = []; }
   // Lista de precios <-> texto compacto
-  const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant'];
-  function abrirLista(d) { try { return JSON.parse((d && d.datos) || '[]').map((v) => Object.fromEntries(CI.map((k, i) => [k, v[i]]))); } catch (e) { return []; } }
-  async function cambiarLista(t, fn) {
+  const CI = ['id', 'cod', 'nombre', 'unidad', 'precio', 'prov', 'fecha', 'ant', 'sal']; // sal: solo personal, en salarios mínimos
+  function abrirLista(d) { try { return JSON.parse((d && d.datos) || '[]').map((v) => Object.fromEntries(CI.map((k, i) => [k, v[i] == null ? '' : v[i]]))); } catch (e) { return []; } }
+  async function cambiarLista(t, fn, extra) {
     const ref = com().doc(`insumos_${t}`);
     await dismelecDb.runTransaction(async (tx) => {
       const l = fn(abrirLista((await tx.get(ref)).data())) , datos = JSON.stringify(l.map((x) => CI.map((k) => x[k] == null ? '' : x[k])));
       if (new Blob([datos]).size > 950000) throw new Error(`La lista de ${PR.TIPOS[t].hoja} es demasiado grande (${l.length} filas). Deja solo los insumos que usas.`);
       tx.set(ref, { datos, modificado_en: ahora(), modificado_por: yo.nombre });
+      if (extra) extra(tx);
     });
   }
   const ajustes = () => ({ ...PR.AJUSTES, ...cfg, textos: { ...PR.AJUSTES.textos, ...(cfg.textos || {}) } });
+  const per = () => ({ ...PR.PERSONAL, ...(cfg.personal || {}) });
   // Línea de la biblioteca {t,id,cant,rend} -> línea completa con su precio actual
-  const completa = (l) => { const x = de[l.id]; return { t: l.t, id: l.id, cod: x ? x.cod : '', nombre: x ? x.nombre : 'Insumo eliminado de la lista', unidad: x ? x.unidad : '', precio: x ? x.precio : 0, cant: l.cant, rend: l.rend }; };
+  const completa = (l) => { const x = de[l.id]; return { t: l.t, id: l.id, cod: x ? x.cod : '', nombre: x ? x.nombre : 'Insumo eliminado de la lista', unidad: x ? x.unidad : '', precio: x ? x.precio : 0, cant: l.cant, rend: l.rend, ...(l.t === 'mo' ? { ded: PR.dedicacion(l) } : {}) }; };
   const costoApu = (a) => PR.apu((a.lineas || []).map(completa));
   const usos = (id) => apus.filter((a) => (a.lineas || []).some((l) => l.id === id));
 
@@ -120,7 +122,7 @@ const PP = (() => {
   function repintar(k) {
     const a = document.activeElement, en = a && raiz().contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
     if (P) return;
-    if (tab === 'props') { if (k === 'props') filasLista(); } else if (tab === 'apus') { if (!U || !U.sucio) { if (U && U.id && !en) { const x = apus.find((q) => q.id === U.id); U = x ? abrirApu(x) : null; pintarPanelApu(); } } filasApus(); } else if (tab === 'ins' && !(en && a.closest('#pp-ins'))) pintarIns();
+    if (tab === 'props') { if (k === 'props') filasLista(); } else if (tab === 'apus') { if (!U || !U.sucio) { if (U && U.id && !en) { const x = apus.find((q) => q.id === U.id); U = x ? abrirApu(x) : null; pintarPanelApu(); } } filasApus(); } else if (tab === 'ins') { if (en && a.closest('#pp-ins')) refrescarIns(); else pintarIns(); }
   }
 
   // ------------------------------------------------------------ listado de propuestas
@@ -164,7 +166,7 @@ const PP = (() => {
     ptab = 'presu'; sel = ''; cerrados = new Set();
     await guardar(); pintar();
   }
-  const CUERPO = ['cliente', 'a', 'i', 'u', 'iva', 'ivaSobre', 'textos', 'caps', 'descarga'];
+  const CUERPO = ['cliente', 'subtitulo', 'ejecucion', 'equipo', 'a', 'i', 'u', 'desc', 'iva', 'ivaSobre', 'textos', 'caps', 'descarga'];
   const cuerpoDe = (p) => JSON.stringify(Object.fromEntries(CUERPO.map((k) => [k, p[k]])));
   async function traer(id) {
     const ref = propsRef().doc(id), [a, b] = await Promise.all([ref.get(), ref.collection('contenido').doc('actual').get()]);
@@ -218,6 +220,7 @@ const PP = (() => {
       <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div><table class="pp-totales"><tbody>
         <tr><td>Costo directo</td><td></td><td class="n" data-v="dir"></td></tr>
         ${[['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad']].map(([k, t]) => `<tr><td>${t}</td><td>${campoN(`P.${k}`, P[k], 'c', `aria-label="${t}, porcentaje"`)} %</td><td class="n" data-v="x${k}"></td></tr>`).join('')}
+        <tr><td>Descuento comercial</td><td>${campoN('P.desc', P.desc, 'c', 'aria-label="Descuento, porcentaje"')} %</td><td class="n" data-v="desc"></td></tr>
         <tr><td><select data-k="P.ivaSobre" aria-label="Cómo se calcula el IVA">${opciones({ utilidad: 'IVA sobre la utilidad', total: 'IVA sobre el total', no: 'Sin IVA' }, P.ivaSobre)}</select></td><td>${campoN('P.iva', P.iva, 'c', 'aria-label="IVA, porcentaje"')} %</td><td class="n" data-v="iva"></td></tr></tbody>
         <tfoot><tr><td colspan="2">Valor total</td><td class="n" data-v="tot"></td></tr></tfoot></table></div></div>
       <div class="admin-card pp-der" id="pp-panel"></div></div>`);
@@ -252,13 +255,21 @@ const PP = (() => {
   // biblioteca el precio viene de la lista y no se edita aquí.
   function tablaLineas(conPrecio) {
     const l = lineas(), r = rutaLineas();
-    return `<div data-h="barra"></div><div class="pa-scroll"><table class="pa-tabla pp-apu"><thead><tr><th>Insumo</th><th style="width:42px">Und</th><th class="n" style="width:82px">Precio</th><th class="n" style="width:58px">Cantidad</th><th class="n" style="width:58px" title="Cuántas unidades del APU se hacen en un día">Rend. día</th><th class="n" style="width:82px">Valor</th><th style="width:22px"></th></tr></thead>
-      ${PR.ORDEN.map((t) => { const T = PR.TIPOS[t]; return `<tbody><tr class="gr"><td colspan="5"><i class="t-${t}"></i>${T.t}</td><td class="n" data-v="S${t}"></td><td></td></tr>${l.map((x, k) => { if (x.t !== t) return ''; const pc = PR.esPct(x); return `<tr><td title="${E([x.cod, x.nombre].filter(Boolean).join(' · '))}">${E(x.nombre)}</td><td>${pc ? '%MO' : E(x.unidad)}</td>
+    return `<div data-h="barra"></div><label class="pp-rend" title="Lo cambia en todas las filas por día">Rendimiento del APU <input type="text" inputmode="decimal" class="pp-n" data-rend data-n="c"> por día</label><div class="pa-scroll"><table class="pa-tabla pp-apu"><thead><tr><th>Insumo</th><th style="width:54px">Und</th><th class="n" style="width:82px">Precio</th><th class="n" style="width:58px">Cantidad</th><th class="n" style="width:58px" title="Cuántas unidades del APU se hacen en un día">Rend. día</th><th class="n" style="width:82px">Valor</th><th style="width:22px"></th></tr></thead>
+      ${PR.ORDEN.map((t) => { const T = PR.TIPOS[t]; return `<tbody><tr class="gr">${t === 'mo' ? `<td><i class="t-mo"></i>${T.t}</td><td class="n" title="Qué parte de su tiempo le dedica cada persona a esta actividad">Dedic. %</td><td class="n">Valor día</td><td class="n">Personas</td><td class="n">Rend. día</td>` : `<td colspan="5"><i class="t-${t}"></i>${T.t}</td>`}<td class="n" data-v="S${t}"></td><td></td></tr>${l.map((x, k) => { if (x.t !== t) return ''; const pc = PR.esPct(x); return `<tr><td title="${E([x.cod, x.nombre].filter(Boolean).join(' · '))}">${E(x.nombre)}</td><td${t === 'mo' ? ' class="n"' : ''}>${t === 'mo' ? campoN(`${r}.${k}.ded`, PR.dedicacion(x), 'c', 'aria-label="Dedicación, porcentaje"') : pc ? '%MO' : E(x.unidad)}</td>
           <td class="n">${conPrecio ? campoN(`${r}.${k}.precio`, x.precio, 'p', 'aria-label="Precio"') : pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio)}</td><td class="n">${campoN(`${r}.${k}.cant`, x.cant, 'c', 'aria-label="Cantidad"')}</td><td class="n">${PR.porDia(t) && !pc ? campoN(`${r}.${k}.rend`, x.rend, 'c', 'aria-label="Rendimiento por día"') : ''}</td><td class="n" data-v="L${k}"></td><td><button type="button" class="pa-x" data-sin-linea="${k}" title="Quitar">×</button></td></tr>`; }).join('')}
         <tr class="mas"><td colspan="7"><input type="text" class="pp-bus" data-busca="ins|${t}" placeholder="Agregar ${{ mat: 'material', mo: 'personal', eq: 'equipo o herramienta', epp: 'EPP o dotación', tra: 'transporte o viáticos' }[t]}" autocomplete="off" aria-label="Agregar ${T.t}"></td></tr></tbody>`; }).join('')}
-      <tfoot><tr><td colspan="5">Costo directo unitario</td><td class="n" data-v="T"></td><td></td></tr>${P ? '<tr class="fin"><td colspan="5" data-v="conaiu"></td><td class="n" data-v="TF"></td><td></td></tr>' : ''}</tfoot></table></div>`;
+      <tfoot><tr><td colspan="5">Costo directo unitario</td><td class="n" data-v="T"></td><td></td></tr>${['a', 'i', 'u', 's', 'v', 't'].map((q) => `<tr class="${q === 's' || q === 't' ? 'fuerte' : 'fin'}"><td colspan="5" data-v="tz${q}"></td><td class="n" data-v="z${q}"></td><td></td></tr>`).join('')}</tfoot></table></div>`;
   }
 
+  // Rendimiento común de las filas por día ('' si hay varios)
+  const conRend = (l) => l.filter((x) => PR.porDia(x.t) && !PR.esPct(x));
+  const comun = (l) => { const r = [...new Set(conRend(l).map((x) => PR.n0(x.rend)))]; return r.length === 1 ? r[0] : ''; };
+  function rendTodo(v) {
+    conRend(lineas()).forEach((x) => { x.rend = v; });
+    raiz().querySelectorAll('#pp-panel [data-k$=".rend"]').forEach((e) => { e.value = PR.verCant(v); });
+    ensuciar(); refrescar();
+  }
   // Recalcula y escribe solo los números: el cursor nunca se pierde
   function refrescar() {
     const v = {}, h = {}, l = lineas();
@@ -267,14 +278,17 @@ const PP = (() => {
       l.forEach((x, k) => { v[`L${k}`] = PY.plata(PR.linea(x, s.mo)); });
       PR.ORDEN.forEach((t) => { v[`S${t}`] = s[t] ? PY.plata(s[t]) : ''; });
       v.T = PY.plata(s.total); h.barra = barra(s);
+      const q = P || ajustes(), z = PR.cierre(s.total, q), pc = (n) => `${PR.ver(n, 2)} %`;
+      Object.assign(v, { tza: `Administración ${pc(q.a)}`, za: PY.plata(z.a), tzi: `Imprevistos ${pc(q.i)}`, zi: PY.plata(z.i), tzu: `Utilidad ${pc(q.u)}`, zu: PY.plata(z.u), tzs: 'Total APU', zs: PY.plata(z.antes), tzv: q.ivaSobre === 'no' ? 'Sin IVA' : `IVA ${pc(q.iva)}${q.ivaSobre === 'utilidad' ? ' sobre la utilidad' : ''}`, zv: PY.plata(z.iva), tzt: 'Total con IVA', zt: PY.plata(z.total) });
+      const r = raiz().querySelector('[data-rend]'), c = comun(l); if (r && r !== document.activeElement) { r.value = c === '' ? '' : PR.verCant(c); r.placeholder = conRend(l).length ? 'varios' : ''; r.disabled = !conRend(l).length; }
     }
     if (P) {
       const c = PR.propuesta(P), it = item(), m = Object.fromEntries(PR.ORDEN.map((t) => [t, 0]));
       c.caps.forEach((q, i) => { v[`c${i}`] = PY.plata(q.sub); q.items.forEach((x, j) => { v[`u${i}.${j}`] = PY.plata(x.u); v[`v${i}.${j}`] = PY.plata(x.v); const y = P.caps[i].items[j]; if (y.lineas) { const s = PR.apu(y.lineas); PR.ORDEN.forEach((t) => { m[t] += s[t] * PR.n0(y.cant); }); } }); });
       const pct = PR.n0(P.a) + PR.n0(P.i) + PR.n0(P.u);
-      Object.assign(v, { dir: PY.plata(c.directo), tot: PY.plata(c.total), xa: PY.plata(c.a), xi: PY.plata(c.i), xu: PY.plata(c.u), aiu: PY.plata(c.a + c.i + c.u), aiut: `AIU (${PR.ver(pct, 2)} %)`, iva: PY.plata(c.iva), n: String(P.caps.reduce((s, q) => s + q.items.length, 0)) });
+      Object.assign(v, { dir: PY.plata(c.directo), tot: PY.plata(c.total), xa: PY.plata(c.a), xi: PY.plata(c.i), xu: PY.plata(c.u), aiu: PY.plata(c.a + c.i + c.u), aiut: `AIU (${PR.ver(pct, 2)} %)`, desc: c.desc ? `-${PY.plata(c.desc)}` : PY.plata(0), iva: PY.plata(c.iva), n: String(P.caps.reduce((s, q) => s + q.items.length, 0)) });
       h.mezcla = barra(m) && `<p class="pa-sub">En qué se va el costo directo</p>${barra(m)}`;
-      if (it) { const u = PR.unitario(it); v.T = PY.plata(u); v.nom = it.nombre || 'Sin descripción'; v.uni = it.unidad || 'unidad'; v.conaiu = `Con AIU (${PR.ver(pct, 2)} %)`; v.TF = PY.plata(u * (1 + pct / 100)); }
+      if (it) { const u = PR.unitario(it); v.T = PY.plata(u); v.nom = it.nombre || 'Sin descripción'; v.uni = it.unidad || 'unidad'; }
     }
     raiz().querySelectorAll('[data-v]').forEach((e) => { const x = v[e.dataset.v] || ''; if (e.textContent !== x) e.textContent = x; });
     raiz().querySelectorAll('[data-h]').forEach((e) => { const x = h[e.dataset.h] || ''; if (e._h !== x) { e.innerHTML = x; e._h = x; } });
@@ -282,7 +296,7 @@ const PP = (() => {
 
   function pintarDatos() {
     const c = P.cliente, k = (n, t, x = 140) => `<label>${t}<input type="text" data-k="P.cliente.${n}" value="${E(c[n])}" maxlength="${x}"${n === 'nombre' ? ' list="pp-clientes"' : ''}></label>`;
-    C(`<div class="admin-card"><div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label></div></div>
+    C(`<div class="admin-card"><div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label style="grid-column:span 2">Descripción corta (opcional)<input type="text" data-k="P.subtitulo" value="${E(P.subtitulo)}" maxlength="160" placeholder="Servicio de mano de obra especializada"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label><label>Ejecución (opcional)<input type="text" data-k="P.ejecucion" value="${E(P.ejecucion)}" maxlength="60" placeholder="1,5 jornadas"></label><label>Equipo de trabajo (opcional)<input type="text" data-k="P.equipo" value="${E(P.equipo)}" maxlength="80" placeholder="1 técnico + 1 ayudante"></label></div></div>
       <div class="admin-card"><h2>Cliente</h2><div class="pa-campos">${k('nombre', 'Cliente o empresa')}${k('nit', 'NIT o cédula', 40)}${k('contacto', 'Atención a')}${k('telefono', 'Teléfono', 40)}${k('correo', 'Correo')}${k('municipio', 'Municipio')}${k('direccion', 'Dirección')}</div>${listaClientes()}</div>
       <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="duplicar">Duplicar propuesta</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="eliminar">Eliminar propuesta</button></div>`);
   }
@@ -329,7 +343,7 @@ const PP = (() => {
     // un cambio llegado de la base repinta el panel sin borrar el «Guardado»
     refrescar(); if (U.sucio) estado(); else $('pp-guardar').disabled = true;
   }
-  const fichaApu = (u) => ({ codigo: String(u.codigo || '').trim() || PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: String(u.nombre || '').trim(), unidad: String(u.unidad || '').trim() || 'und', grupo: String(u.grupo || '').trim(), nota: u.nota || '', lineas: u.lineas.map((l) => ({ t: l.t, id: l.id, cant: PR.n0(l.cant), rend: PR.n0(l.rend) })), modificado_en: ahora(), modificado_por: yo.nombre });
+  const fichaApu = (u) => ({ codigo: String(u.codigo || '').trim() || PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: String(u.nombre || '').trim(), unidad: String(u.unidad || '').trim() || 'und', grupo: String(u.grupo || '').trim(), nota: u.nota || '', lineas: u.lineas.map((l) => ({ t: l.t, id: l.id, cant: PR.n0(l.cant), rend: PR.n0(l.rend), ...(l.t === 'mo' ? { ded: PR.dedicacion(l) } : {}) })), modificado_en: ahora(), modificado_por: yo.nombre });
   async function guardarApu() {
     const d = fichaApu(U);
     if (!d.nombre) { estado('Escribe el nombre del APU.', true); return; }
@@ -343,33 +357,115 @@ const PP = (() => {
   const aItem = (a, cant) => ({ id: uid(), apu: a.id, cod: a.codigo, nombre: a.nombre, unidad: a.unidad, cant, lineas: (a.lineas || []).map(completa) });
 
   // ------------------------------------------------------------ materiales y personal
-  function pintarIns() {
-    const T = PR.TIPOS[tipo], L = ins[tipo], ver = L.filter((x) => PR.coincide(f.ins, x.cod, x.nombre, x.prov)).sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'es', { numeric: true }));
-    const nUso = {}; apus.forEach((a) => new Set((a.lineas || []).map((l) => l.id)).forEach((id) => { nUso[id] = (nUso[id] || 0) + 1; }));
-    C(`<div class="admin-card" id="pp-ins"><div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="Buscar código, descripción o proveedor" value="${E(f.ins)}"></div>
-      ${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins"><thead><tr><th style="width:92px">Código</th><th>Descripción</th><th style="width:74px">Unidad</th><th class="n" style="width:124px">${T.precio}</th><th style="width:180px">Proveedor</th><th style="width:140px">Fecha del precio</th><th class="n">Cambio</th><th class="n" title="APUs de la biblioteca que lo usan">APUs</th><th></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => {
-        const d = x.ant > 0 && x.precio !== x.ant ? (x.precio / x.ant - 1) * 100 : 0, k = (n, v, m) => `<input type="text" data-i="${E(x.id)}|${n}" value="${E(v)}" maxlength="${m}" aria-label="${n}">`;
-        return `<tr><td>${k('cod', x.cod, 40)}</td><td>${k('nombre', x.nombre, 300)}</td><td>${k('unidad', x.unidad, 20)}</td><td><input type="text" inputmode="decimal" class="pp-n" data-i="${E(x.id)}|precio" value="${PR.ver(x.precio, 2)}" aria-label="Precio"></td><td>${k('prov', x.prov, 120)}</td><td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>
-          <td class="n" ${x.ant > 0 ? `title="Antes: ${PY.plata(x.ant)}"` : ''}>${d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`;
-      }).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
-        : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}</div>`);
+  // Equipos, EPP y transporte se pueden escribir por mes o por día
+  const porMes = (x) => /^d[ií]as?$/i.test(String(x.unidad || '').trim());
+  const aMes = (x) => (porMes(x) ? PR.ver(PR.peso(x.precio * (PR.n0(per().dias) || 21)), 0) : '');
+  // Lo que muestra cada celda que se edita: clave "id|campo"
+  function celda(x, k) {
+    if (k === 'precio') return PR.ver(x.precio, 2);
+    if (k === 'mes') return aMes(x);
+    if (k === 'sal') return x.sal ? PR.verCant(x.sal) : '';
+    if (k === 'of') return x.sal ? PR.ver(PR.cargo(x.sal, per()).salario, 0) : '';
+    return x[k];
   }
+  // Y lo que solo se calcula: "id|campo" del cargo, o un total de los porcentajes
+  function calculos() {
+    const p = per(), o = { min: PY.plata(PR.minimo(p)), aux: PY.plata(PR.auxilio(p)), factor: `${PR.ver(PR.factor(p), 2)} %` };
+    PR.APORTES.forEach(([, l], i) => { o[`sub${i}`] = `${PR.ver(PR.suma(p, l), 2)} %`; });
+    ins.mo.forEach((x) => { const c = x.sal ? PR.cargo(x.sal, p) : null; ['aux', 'sueldo', 'prest', 'total'].forEach((k) => { o[`${x.id}|${k}`] = c ? PY.plata(c[k]) : ''; }); });
+    return o;
+  }
+  const cambio = (x) => { const d = x.ant > 0 && x.precio !== x.ant ? (x.precio / x.ant - 1) * 100 : 0; return d ? `<span class="pp-${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${PY.pct(Math.abs(d), 1)}</span>` : ''; };
+  // Pone al día la tabla sin rehacerla, para no interrumpir a quien escribe
+  function refrescarIns() {
+    const c = $('pp-ins');
+    if (!c) return;
+    c.querySelectorAll('[data-i]').forEach((e) => {
+      const [id, k] = e.dataset.i.split('|'), x = de[id];
+      if (!x || e === document.activeElement) return;
+      const v = String(celda(x, k) || ''); if (e.value !== v) e.value = v;
+      if (k === 'precio' && tipo === 'mo') e.readOnly = !!x.sal;
+    });
+    c.querySelectorAll('[data-d]').forEach((e) => { const x = de[e.dataset.d]; if (x) e.innerHTML = cambio(x); });
+    if (tipo !== 'mo') return;
+    const o = calculos(), p = per();
+    c.querySelectorAll('[data-o]').forEach((e) => { e.textContent = o[e.dataset.o] || ''; });
+    c.querySelectorAll('[data-p]').forEach((e) => { if (e === document.activeElement) return; if (e.type === 'checkbox') e.checked = !!p[e.dataset.p]; else e.value = verPer(e.dataset.p, p); });
+  }
+  const verPer = (k, p) => (k === 'smmlv' || k === 'auxilio' ? PR.ver(p[k], 0) : PR.verCant(p[k]));
+  function parametros() {
+    const p = per(), c = (k, t) => `<input type="text" inputmode="decimal" class="pp-n" data-p="${k}" value="${verPer(k, p)}" aria-label="${t}">`;
+    const tabla = (titulo, filas, pie = '') => `<table><thead><tr><th colspan="2">${titulo}</th></tr></thead><tbody>${filas}</tbody>${pie}</table>`;
+    return `<div class="pp-per">${tabla('Salario mínimo', `<tr><td>Año de referencia</td><td>${c('anio', 'Año de referencia')}</td></tr><tr><td>Salario mínimo (SMMLV)</td><td>${c('smmlv', 'Salario mínimo')}</td></tr><tr><td>Auxilio de transporte</td><td>${c('auxilio', 'Auxilio de transporte')}</td></tr><tr><td>Aumento proyectado (%)</td><td>${c('inc', 'Aumento proyectado')}</td></tr><tr><td>Días de trabajo al mes</td><td>${c('dias', 'Días de trabajo al mes')}</td></tr>`,
+      '<tfoot><tr><td>Salario mínimo usado</td><td data-o="min"></td></tr><tr><td>Auxilio usado</td><td data-o="aux"></td></tr></tfoot>')}
+      ${PR.APORTES.map(([t, l], i) => tabla(t, l.map(([k, n]) => `<tr><td>${n} (%)</td><td>${c(k, n)}</td></tr>`).join(''), `<tfoot><tr><td>Subtotal</td><td data-o="sub${i}"></td></tr>${i === 2 ? '<tr class="fin"><td>Factor total</td><td data-o="factor"></td></tr>' : ''}</tfoot>`)).join('')}</div>
+      <label class="pp-aux"><input type="checkbox" data-p="conAux"${p.conAux ? ' checked' : ''}> Sumar el auxilio de transporte al valor día</label>
+      <p class="pa-sub">Escribe el factor o el salario de cada cargo y lo demás se calcula. Los cargos de más de dos salarios mínimos no llevan auxilio. El valor día es el que usan los APUs.</p>`;
+  }
+  function pintarIns() {
+    const T = PR.TIPOS[tipo], L = ins[tipo], mo = tipo === 'mo', mat = tipo === 'mat', ver = L.filter((x) => PR.coincide(f.ins, x.cod, x.nombre, x.prov)).sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'es', { numeric: true }));
+    const nUso = {}; apus.forEach((a) => new Set((a.lineas || []).map((l) => l.id)).forEach((id) => { nUso[id] = (nUso[id] || 0) + 1; }));
+    const ROT = { cod: 'Código', nombre: mo ? 'Cargo' : 'Descripción', unidad: 'Unidad', precio: T.precio, prov: 'Proveedor', sal: 'Factor salarial', of: 'Salario ofertado', mes: 'Valor mes' };
+    const k = (x, n, m) => `<td><input type="text" data-i="${E(x.id)}|${n}" value="${E(celda(x, n))}" maxlength="${m}" aria-label="${ROT[n]}"></td>`;
+    const num = (x, n, extra = '') => `<td><input type="text" inputmode="decimal" class="pp-n" data-i="${E(x.id)}|${n}" value="${E(celda(x, n))}" aria-label="${ROT[n]}" ${extra}></td>`;
+    const th = (t, w, n = 'n', tit = '') => `<th${n ? ` class="${n}"` : ''}${w ? ` style="width:${w}px"` : ''}${tit ? ` title="${tit}"` : ''}>${t}</th>`;
+    const cab = mo ? th('Factor', 74, 'n', 'Cuántos salarios mínimos gana') + th('Salario ofertado', 116) + th('Auxilio de transporte', 104) + th('Sueldo', 104) + th('Prestaciones', 104) + th('Total mes', 108) + th('Valor día', 112, 'n', T.precio)
+      : mat ? th('Unidad', 74, '') + th(T.precio, 124) + th('Proveedor', 180, '') + th('Fecha del precio', 140, '') : th('Unidad', 84, '') + th('Valor mes', 130) + th('Valor día', 130);
+    const fila = (x) => (mo ? num(x, 'sal') + num(x, 'of') + ['aux', 'sueldo', 'prest', 'total'].map((q) => `<td class="n" data-o="${E(x.id)}|${q}"></td>`).join('') + num(x, 'precio', x.sal ? 'readonly' : '')
+      : mat ? k(x, 'unidad', 20) + num(x, 'precio') + k(x, 'prov', 120) + `<td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>` : k(x, 'unidad', 20) + num(x, 'mes') + num(x, 'precio'));
+    C(`<div class="admin-card" id="pp-ins"><div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="${mat ? 'Buscar código, descripción o proveedor' : 'Buscar código o descripción'}" value="${E(f.ins)}"></div>
+      ${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins${mo ? ' mo' : ''}"><thead><tr>${th('Código', 92, '')}${th(ROT.nombre, 0, '')}${cab}${th('Cambio', 74)}${th('APUs', 48, 'n', 'APUs de la biblioteca que lo usan')}<th style="width:26px"></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => `<tr>${k(x, 'cod', 40)}${k(x, 'nombre', 300)}${fila(x)}
+          <td class="n" data-d="${E(x.id)}" title="${x.ant > 0 ? `Antes: ${PY.plata(x.ant)}` : ''}">${cambio(x)}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
+        : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}${mo ? parametros() : ''}</div>`);
+    if (mo) refrescarIns();
+  }
+  // Precio nuevo: guarda el anterior y la fecha
+  const conPrecio = (q, precio) => (precio === q.precio ? q : { ...q, precio, ant: q.precio, fecha: PY.hoy() });
+  const conFactor = (q, p) => (q.sal ? conPrecio(q, PR.cargo(q.sal, p).dia) : q);
   async function guardarCelda(el) {
-    const [id, k] = el.dataset.i.split('|'), t = tipo, x = de[id];
-    let v = k === 'precio' ? PR.numero(el.value) : el.value.trim();
-    if (!x || (k === 'precio' && (v == null || v < 0)) || (!v && (k === 'nombre' || k === 'cod'))) { if (x) el.value = k === 'precio' ? PR.ver(x.precio, 2) : x[k]; return; }
-    if (k === 'precio') el.value = PR.ver(v, 2);
-    if (v === x[k]) return;
-    if (k === 'cod' && ins[t].some((q) => q.id !== id && PR.norma(q.cod) === PR.norma(v))) { estado(`El código ${v} ya existe en la lista.`, true); el.value = x.cod; return; }
+    const [id, k] = el.dataset.i.split('|'), t = tipo, x = de[id], p = per(), vuelve = () => { el.value = celda(de[id] || x, k); };
+    if (!x) return;
+    const esN = ['precio', 'mes', 'sal', 'of'].includes(k), v = esN ? PR.numero(el.value, k === 'sal') : el.value.trim(), vacia = !el.value.trim();
+    let fn;
+    if (k === 'sal' || k === 'of') { // vacío: el valor día se escribe a mano
+      if (!vacia && (v == null || v < 0)) { vuelve(); return; }
+      const sal = k === 'sal' ? v || '' : v ? Math.round(v / (PR.minimo(p) || 1) * 1e9) / 1e9 : '';
+      if (sal === x.sal || (k === 'of' && el.value === celda(x, k))) { vuelve(); return; }
+      fn = (q) => conFactor({ ...q, sal }, p);
+    } else if (esN) {
+      if (v == null || v < 0) { vuelve(); return; }
+      if (k === 'mes' && el.value === celda(x, k)) return;
+      const precio = k === 'mes' && porMes(x) ? PR.cent(v / (PR.n0(p.dias) || 21)) : v;
+      if (precio === x.precio) { vuelve(); return; }
+      fn = (q) => conPrecio(q, precio);
+    } else {
+      if (v === x[k]) return;
+      if (!v && (k === 'nombre' || k === 'cod')) { vuelve(); return; }
+      if (k === 'cod' && ins[t].some((q) => q.id !== id && PR.norma(q.cod) === PR.norma(v))) { estado(`El código ${v} ya existe en la lista.`, true); vuelve(); return; }
+      fn = (q) => ({ ...q, [k]: v });
+    }
+    if (esN && v != null) el.value = k === 'sal' ? PR.verCant(v) : PR.ver(v, k === 'precio' ? 2 : 0);
     estado('Guardando...');
-    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : { ...q, [k]: v, ...(k === 'precio' ? { ant: q.precio, fecha: PY.hoy() } : {}) }))); if (k === 'precio') { const g = el.closest('tr') && el.closest('tr').querySelector('[type=date]'); if (g) g.value = PY.hoy(); } estado('Guardado'); } catch (e) { el.value = k === 'precio' ? PR.ver(x.precio, 2) : x[k]; estado(error(e), true); }
+    try { await cambiarLista(t, (l) => l.map((q) => (q.id !== id ? q : fn(q)))); refrescarIns(); estado('Guardado'); } catch (e) { vuelve(); estado(error(e), true); }
+  }
+  // Salario mínimo y porcentajes: recalcula todos los cargos con factor
+  async function guardarPersonal(el) {
+    const k = el.dataset.p, antes = per(), v = el.type === 'checkbox' ? el.checked : PR.numero(el.value, k !== 'smmlv' && k !== 'auxilio');
+    if (v == null || v < 0 || (k === 'dias' && !v) || v === antes[k]) { if (el.type !== 'checkbox') el.value = verPer(k, antes); return; }
+    const p = { ...antes, [k]: v };
+    cfg = { ...cfg, personal: p }; refrescarIns(); estado('Guardando...');
+    try { await cambiarLista('mo', (l) => l.map((q) => conFactor(q, p)), (tx) => tx.set(com().doc('config'), { personal: { [k]: v } }, { merge: true })); refrescarIns(); estado('Guardado'); } catch (e) { cfg = { ...cfg, personal: antes }; refrescarIns(); if (el.type === 'checkbox') el.checked = antes[k]; else el.value = verPer(k, antes); estado(error(e), true); }
   }
   async function insumoNuevo(t, nombre = '') {
-    const T = PR.TIPOS[t], r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campo('unidad', 'Unidad', T.und, 'maxlength="20"')}${campo('precio', T.precio, '', 'inputmode="decimal" required')}${campo('cod', 'Código', PR.siguiente(T.pre, ins[t].map((x) => x.cod)), 'maxlength="40"')}${campo('prov', 'Proveedor', '', 'maxlength="120"')}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en la tarifa (por ejemplo, 5).</p>' : ''}` });
+    const T = PR.TIPOS[t], mo = t === 'mo', mat = t === 'mat', n = 'inputmode="decimal"', cod = campo('cod', 'Código', PR.siguiente(T.pre, ins[t].map((x) => x.cod)), 'maxlength="40"');
+    const campos = mo ? campo('sal', 'Factor salarial (× salario mínimo)', '', n) + campo('precio', 'O el valor día', '', n) + cod
+      : mat ? campo('unidad', 'Unidad', T.und, 'maxlength="20"') + campo('precio', T.precio, '', `${n} required`) + cod + campo('prov', 'Proveedor', '', 'maxlength="120"') : campo('mes', 'Valor mes', '', n) + campo('precio', 'O el valor día', '', n) + campo('unidad', 'Unidad', T.und, 'maxlength="20"') + cod;
+    const r = await dialogo({ titulo: `Agregar a ${T.t}`, ok: 'Agregar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', mo ? 'Cargo' : 'Descripción', nombre, 'required maxlength="300"')}<div class="pa-campos">${campos}</div></div>${t === 'eq' ? '<p class="pa-sub" style="margin-top:8px">Para herramienta menor escribe %MO en Unidad y el porcentaje en el valor día (por ejemplo, 5).</p>' : ''}` });
     if (!r || !r.nombre.trim()) return null;
-    const precio = PR.numero(r.precio);
-    if (precio == null || precio < 0) { alert('El precio no es un número válido.'); return null; }
-    const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad: r.unidad.trim() || T.und, precio, prov: r.prov.trim(), fecha: PY.hoy(), ant: 0 };
+    const p = per(), unidad = (r.unidad || '').trim() || T.und, sal = mo ? PR.numero(r.sal, true) || '' : '', mes = PR.numero(r.mes);
+    const precio = sal ? PR.cargo(sal, p).dia : PR.numero(r.precio) == null && mes != null ? (porMes({ unidad }) ? PR.cent(mes / (PR.n0(p.dias) || 21)) : mes) : PR.numero(r.precio);
+    if (precio == null || precio < 0 || sal < 0) { alert(mo ? 'Escribe el factor salarial o el valor día.' : 'El precio no es un número válido.'); return null; }
+    const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal };
     await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });
     if (!de[x.id]) { ins[t].push(x); de[x.id] = { ...x, t }; }
     return x;
@@ -380,7 +476,7 @@ const PP = (() => {
   async function cargarExcel(arch) {
     estado('Leyendo el Excel...');
     let plan;
-    try { plan = await (await archivos()).leer(arch, ins, apus); } catch (e) { estado(error(e), true); return; }
+    try { plan = await (await archivos()).leer(arch, ins, apus, per()); } catch (e) { estado(error(e), true); return; }
     estado();
     const cam = PR.ORDEN.flatMap((t) => plan.ins[t].map((o) => ({ ...o, t }))), nv = cam.filter((o) => o.nuevo), pr = cam.filter((o) => !o.nuevo && o.x.precio !== o.antes.precio), ot = cam.filter((o) => !o.nuevo && o.x.precio === o.antes.precio), an = plan.apus.filter((a) => !a.id), ac = plan.apus.filter((a) => a.id);
     const n = cam.length + plan.apus.length, tabla = (t, cab, l, fila) => (l.length ? `<h3>${t} (${l.length})</h3><div class="pa-scroll"><table class="pa-tabla"><thead><tr>${cab}</tr></thead><tbody>${l.slice(0, 200).map(fila).join('')}</tbody></table></div>${l.length > 200 ? `<p class="pa-sub">Y ${l.length - 200} más.</p>` : ''}` : '');
@@ -406,8 +502,8 @@ const PP = (() => {
 
   // ------------------------------------------------------------ ajustes
   function pintarAjustes() {
-    if (!G) { const a = ajustes(), anio = PY.hoy().slice(0, 4); G = { prefijo: a.prefijo, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, sigue: PR.n0((a.consecutivo || {})[anio]) + 1, sucio: false }; G.sigue0 = G.sigue; }
-    C(`<div class="admin-card"><h2>Valores para las propuestas nuevas</h2><div class="pa-campos pp-chicos"><label>Prefijo del número<input type="text" data-k="G.prefijo" value="${E(G.prefijo)}" maxlength="12"></label><label>Siguiente número de ${PY.hoy().slice(0, 4)}${campoN('G.sigue', G.sigue, 'c')}</label><label>Vigencia (días)${campoN('G.vigencia', G.vigencia, 'c')}</label><label>Administración (%)${campoN('G.a', G.a, 'c')}</label><label>Imprevistos (%)${campoN('G.i', G.i, 'c')}</label><label>Utilidad (%)${campoN('G.u', G.u, 'c')}</label><label>IVA (%)${campoN('G.iva', G.iva, 'c')}</label><label>IVA<select data-k="G.ivaSobre">${opciones(PR.IVA, G.ivaSobre)}</select></label></div></div>
+    if (!G) { const a = ajustes(), anio = PY.hoy().slice(0, 4); G = { prefijo: a.prefijo, nit: a.nit, ciudad: a.ciudad, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, sigue: PR.n0((a.consecutivo || {})[anio]) + 1, sucio: false }; G.sigue0 = G.sigue; }
+    C(`<div class="admin-card"><h2>Valores para las propuestas nuevas</h2><div class="pa-campos pp-chicos"><label>Prefijo del número<input type="text" data-k="G.prefijo" value="${E(G.prefijo)}" maxlength="12"></label><label>Siguiente número de ${PY.hoy().slice(0, 4)}${campoN('G.sigue', G.sigue, 'c')}</label><label>Vigencia (días)${campoN('G.vigencia', G.vigencia, 'c')}</label><label>Administración (%)${campoN('G.a', G.a, 'c')}</label><label>Imprevistos (%)${campoN('G.i', G.i, 'c')}</label><label>Utilidad (%)${campoN('G.u', G.u, 'c')}</label><label>IVA (%)${campoN('G.iva', G.iva, 'c')}</label><label>IVA<select data-k="G.ivaSobre">${opciones(PR.IVA, G.ivaSobre)}</select></label><label>NIT de DISMELEC<input type="text" data-k="G.nit" value="${E(G.nit)}" maxlength="20"></label><label>Ciudad<input type="text" data-k="G.ciudad" value="${E(G.ciudad)}" maxlength="60"></label></div></div>
       <div class="admin-card"><h2>Condiciones</h2>${cajasTexto('G.textos', G.textos)}</div>`);
   }
   async function guardarAjustes() {
@@ -455,7 +551,7 @@ const PP = (() => {
     const l = lineas(), x = o.nuevo ? await insumoNuevo(k, o.nuevo) : o.x;
     if (!x || lineas() !== l) return;
     if (l.some((q) => q.id === x.id && !PR.esPct(q)) && !confirm(`«${x.nombre}» ya está en este APU. ¿Agregarlo otra vez?`)) return;
-    l.push({ ...completa({ t: k, id: x.id, cant: 1, rend: 1 }), nombre: x.nombre, unidad: x.unidad, precio: x.precio, cod: x.cod });
+    l.push({ ...completa({ t: k, id: x.id, cant: 1, rend: comun(l) || 1 }), nombre: x.nombre, unidad: x.unidad, precio: x.precio, cod: x.cod });
     ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); refrescar(); estado();
     foco(`${rutaLineas()}.${l.length - 1}.cant`);
   }
@@ -465,15 +561,24 @@ const PP = (() => {
   async function bajarPropuesta(p) {
     const avisos = PR.revisar(p), d = p.descarga || {};
     const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`;
-    const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'pdf', 'PDF con portada y membrete', d.tipo !== 'excel')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
-      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Todas las actividades', d.detalle !== 'caps')}${radio('detalle', 'caps', 'Solo el valor de cada capítulo', d.detalle === 'caps')}
+    const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'resumen', 'PDF resumido de una página', d.tipo === 'resumen')}${radio('tipo', 'pdf', 'PDF completo con portada y membrete', !d.tipo || d.tipo === 'pdf')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
+      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Todas las actividades', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo el valor de cada capítulo', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
       <h3>Costos</h3><label><input type="checkbox" name="apus"${d.apus ? ' checked' : ''}> Incluir los APUs (materiales, personal, equipos y precios)</label><p class="pa-sub">Sin esta opción, el cliente no ve cómo se compone cada valor unitario.</p></div>
-      ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}` });
+      ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}`,
+      alAbrir: (w) => { // solo se puede marcar lo que aplica a cada formato
+        const $$ = (s) => w.querySelector(s), ver = () => {
+          const t = $$('[name=tipo]:checked').value, g = $$('[value=grupos]');
+          g.disabled = t !== 'resumen'; if (g.disabled && g.checked) $$('[value=items]').checked = true;
+          $$('[name=apus]').disabled = t === 'resumen';
+          w.querySelectorAll('[name=detalle]').forEach((e) => { if (e !== g) e.disabled = t === 'excel'; });
+        };
+        w.addEventListener('change', ver); ver();
+      } });
     if (!r) return;
-    const op = { tipo: r.tipo, detalle: r.detalle, apus: !!r.apus };
+    const op = { tipo: r.tipo, detalle: r.detalle || d.detalle || 'items', apus: r.tipo === 'resumen' ? !!d.apus : !!r.apus };
     if (P && p === P && JSON.stringify(op) !== JSON.stringify(P.descarga)) { P.descarga = op; ensuciar(); }
     estado('Generando el archivo...');
-    try { await (await archivos())[r.tipo]({ ...p, descarga: op }); estado(); } catch (e) { estado(error(e), true); }
+    try { await (await archivos())[r.tipo]({ ...p, descarga: op, empresa: ajustes() }); estado(); } catch (e) { estado(error(e), true); }
   }
   async function actualizarPrecios() {
     const cambios = new Map(), nuevo = JSON.parse(JSON.stringify(P.caps));
@@ -487,7 +592,10 @@ const PP = (() => {
   async function crearProyecto() {
     if (P.sucio && !(await guardar())) return;
     const c = PR.propuesta(P), cl = P.cliente, aiu = c.a + c.i + c.u;
-    const rubros = [...P.caps.map((q, i) => ({ nombre: q.nombre || `Capítulo ${i + 1}`, valor: c.caps[i].sub, ejecutado: 0 })), ...(aiu ? [{ nombre: 'Administración, imprevistos y utilidad', valor: aiu, ejecutado: 0 }] : []), ...(c.iva ? [{ nombre: 'IVA', valor: c.iva, ejecutado: 0 }] : [])];
+    // El descuento se reparte entre los rubros; el último se lleva el redondeo
+    const base = [...P.caps.map((q, i) => [q.nombre || `Capítulo ${i + 1}`, c.caps[i].sub]), ...(aiu ? [['Administración, imprevistos y utilidad', aiu]] : [])].map(([nombre, v]) => ({ nombre, valor: PR.peso(v * (1 - PR.n0(P.desc) / 100)), ejecutado: 0 }));
+    if (base.length) base[base.length - 1].valor += c.base - base.reduce((s, x) => s + x.valor, 0);
+    const rubros = [...base, ...(c.iva ? [{ nombre: 'IVA', valor: c.iva, ejecutado: 0 }] : [])];
     const datos = Object.fromEntries(Object.entries({ cliente: cl.nombre, municipio: cl.municipio, direccion: cl.direccion, contrato: `Propuesta ${P.numero}`, alcance: P.textos.alcance }).filter(([, v]) => v));
     const p = P, id = await PA.crearDesde({ nombre: P.titulo, datos, rubros });
     if (!id) return;
@@ -528,7 +636,7 @@ const PP = (() => {
     'apu-guardar': guardarApu,
     'apu-duplicar': () => { if (!salir()) return; U = { ...U, id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: `${U.nombre} (copia)`, lineas: U.lineas.map((l) => ({ ...l })), sucio: true }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
     'apu-eliminar': async () => { if (!confirm(`¿Eliminar ${U.codigo} de la biblioteca? Las propuestas que ya lo usan conservan su copia.`)) return; const id = U.id; U = null; await apusRef().doc(id).delete(); apus = apus.filter((a) => a.id !== id); pintarApus(); },
-    plantilla: async () => { estado('Generando la plantilla...'); try { await (await archivos()).plantilla(ins, apus); estado(); } catch (e) { estado(error(e), true); } },
+    plantilla: async () => { estado('Generando la plantilla...'); try { await (await archivos()).plantilla(ins, apus, per()); estado(); } catch (e) { estado(error(e), true); } },
     'ins-nuevo': async () => { if (await insumoNuevo(tipo)) { pintarIns(); estado('Guardado'); } },
     mas: () => { tope += 300; pintarIns(); },
     'ajustes-guardar': guardarAjustes,
@@ -601,12 +709,14 @@ const PP = (() => {
     m.addEventListener('input', (ev) => {
       const el = ev.target, x = el.dataset;
       if (x.k) escribir(el);
+      else if ('rend' in x) rendTodo(Math.max(0, PR.numero(el.value, true) || 0));
       else if (x.busca) sugerir(el);
       else if (x.filtro) { f[x.filtro] = el.value; if (x.filtro === 'props') filasLista(); else if (x.filtro === 'apus') filasApus(); else { tope = 150; pintarIns(); const n = m.querySelector('[data-filtro=ins]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
     });
     m.addEventListener('change', (ev) => {
       const el = ev.target, x = el.dataset;
       if (x.n) el.value = x.n === 'p' ? PR.ver(PR.numero(el.value) || 0, 2) : PR.verCant(PR.numero(el.value, true) || 0);
+      else if (x.p) guardarPersonal(el).catch(mal);
       else if (x.i) guardarCelda(el).catch(mal);
       else if ('grupo' in x && el.tagName === 'SELECT') { f.grupo = el.value; filasApus(); }
       else if (x.k === 'P.cliente.nombre') { // cliente conocido: trae sus datos

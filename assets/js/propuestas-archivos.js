@@ -23,9 +23,13 @@ const PPArchivos = (() => {
 
   // ------------------------------------------------------------ plantilla de precios
   const TIPO_TXT = { mat: 'Material', mo: 'Personal', eq: 'Equipo', epp: 'EPP', tra: 'Transporte' };
-  const COLS = (t) => [['Código', 13], ['Descripción', 62], ['Unidad', 11], [PR.TIPOS[t].precio, 20, COP], ['Proveedor', 28], ['Fecha del precio', 16, 'dd/mm/yyyy']];
-  const COLS_APU = [['Código APU', 13], ['Nombre del APU', 52], ['Unidad del APU', 12], ['Grupo', 18], ['Tipo', 13], ['Código del insumo', 14], ['Insumo', 48], ['Cantidad', 11], ['Rendimiento por día', 14]];
-  async function plantilla(ins, apus) {
+  const COLS = (t) => (t === 'mo' ? [['Código', 13], ['Cargo', 50], ['Factor salarial (× SMMLV)', 18], [PR.TIPOS.mo.precio, 22, COP]]
+    : t === 'mat' ? [['Código', 13], ['Descripción', 62], ['Unidad', 11], [PR.TIPOS.mat.precio, 20, COP], ['Proveedor', 28], ['Fecha del precio', 16, 'dd/mm/yyyy']]
+      : [['Código', 13], ['Descripción', 62], ['Unidad', 11], ['Valor mes', 20, COP], ['Valor día', 20, COP]]);
+  const esDia = (u) => /^d[ií]as?$/i.test(String(u || '').trim());
+  const COLS_APU = [['Código APU', 13], ['Nombre del APU', 52], ['Unidad del APU', 12], ['Grupo', 18], ['Tipo', 13], ['Código del insumo', 14], ['Insumo', 48], ['Cantidad', 11], ['Rendimiento por día', 14], ['Dedicación % (personal)', 14]];
+  async function plantilla(ins, apus, per) {
+    const dias = PR.n0(per.dias) || 21;
     const wb = await libro();
     const g = wb.addWorksheet('Instrucciones', { views: [{ showGridLines: false }] });
     g.columns = [{ width: 24 }, { width: 100 }];
@@ -45,17 +49,18 @@ const PPArchivos = (() => {
     sec('Qué va en cada columna', [
       ['Código', 'Si ya existe, actualiza ese insumo. Si lo dejas vacío, se busca por la descripción; si tampoco está, se crea con un código nuevo.'],
       ['Materiales', 'Precio por unidad puesto en obra.'],
-      ['Personal', 'Valor de un día de trabajo con prestaciones.'],
-      ['Equipos', 'Tarifa por día. Para la herramienta menor escribe %MO en Unidad y el porcentaje en la tarifa (5 = 5 % de la mano de obra).'],
-      ['EPP y dotación', 'Precio por unidad, igual que los materiales.'],
-      ['Transporte', 'Tarifa por día o por viaje. Los viáticos también van aquí.'],
+      ['Personal', 'Escribe el factor salarial (cuántos salarios mínimos gana) y el valor día se calcula al cargar con los porcentajes del panel. Si dejas el factor vacío, escribe el valor día con prestaciones.'],
+      ['Equipos', `Escribe el valor mes o el valor día (mes ÷ ${dias}). Para la herramienta menor escribe %MO en Unidad y el porcentaje en Valor día (5 = 5 % de la mano de obra).`],
+      ['EPP y dotación', 'Lo mismo: valor mes o valor día de uso.'],
+      ['Transporte', 'Valor mes o valor día. Si se paga por viaje, escribe viaje en Unidad y el precio en Valor día. Los viáticos también van aquí.'],
       ['Fecha del precio', 'Si la dejas vacía y el precio cambió, queda la fecha de hoy.'],
-      ['Rendimiento por día', 'Solo en APUs, para personal, equipos y transporte: cuántas unidades del APU se hacen en un día. En materiales y EPP se deja vacío.'],
+      ['Rendimiento por día', 'Solo en APUs, para personal, equipos, EPP y transporte: cuántas unidades del APU se hacen en un día. En materiales se deja vacío.'],
+      ['Dedicación %', 'Solo en APUs, para personal: qué parte de su tiempo le dedica la persona a la actividad (100 = todo, 6,25 = un dieciseisavo). Vacío es 100. Valor = valor día x personas x dedicación / rendimiento.'],
       ['Lo que no está en el Excel', 'No se borra. Solo se actualiza o se agrega lo que venga en el archivo.'],
     ]);
     sec('Ejemplo de filas (no se cargan)', [
       ['Materiales', 'M-001  |  Cable de cobre THHN N.º 12 AWG  |  m  |  3.200  |  Proveedor  |  15/01/2026'],
-      ['Personal', 'MO-001  |  Técnico electricista  |  día  |  150.000'],
+      ['Personal', 'MO-001  |  Técnico electricista  |  2  |  (se calcula)'],
       ['APUs', 'APU-001  |  Salida de tomacorriente  |  und  |  Instalaciones  |  Material  |  M-001  |  Cable de cobre THHN N.º 12 AWG  |  12'],
       ['', 'APU-001  |  Salida de tomacorriente  |  und  |  Instalaciones  |  Personal  |  MO-001  |  Técnico electricista  |  1  |  8'],
     ]);
@@ -68,11 +73,13 @@ const PPArchivos = (() => {
       return h;
     };
     PR.ORDEN.forEach((k) => {
-      const h = tabla(PR.TIPOS[k].hoja, COLS(k), ins[k].map((x) => [x.cod, x.nombre, x.unidad, x.precio, x.prov, fechaX(x.fecha)]));
-      if (k === 'eq') ins.eq.forEach((x, i) => { if (PR.esPct({ ...x, t: 'eq' })) h.getCell(i + 2, 4).numFmt = 'General'; });
+      const h = tabla(PR.TIPOS[k].hoja, COLS(k), ins[k].map((x, i) => (k === 'mat' ? [x.cod, x.nombre, x.unidad, x.precio, x.prov, fechaX(x.fecha)]
+        : k === 'mo' ? [x.cod, x.nombre, x.sal || null, x.precio]
+          : [x.cod, x.nombre, x.unidad, ...(esDia(x.unidad) ? [PR.peso(x.precio * dias), PR.cent(PR.peso(x.precio * dias) / dias) === x.precio ? { formula: `ROUND(D${i + 2}/${dias},2)`, result: x.precio } : x.precio] : [null, x.precio])])));
+      if (k === 'eq') ins.eq.forEach((x, i) => { if (PR.esPct({ ...x, t: 'eq' })) h.getCell(i + 2, 5).numFmt = 'General'; });
     });
     const de = {}; PR.ORDEN.forEach((k) => ins[k].forEach((x) => { de[x.id] = x; }));
-    const h = tabla('APUs', COLS_APU, apus.flatMap((a) => a.lineas.map((l) => [a.codigo, a.nombre, a.unidad, a.grupo, TIPO_TXT[l.t], (de[l.id] || {}).cod, (de[l.id] || {}).nombre, l.cant, PR.porDia(l.t) ? l.rend : null])));
+    const h = tabla('APUs', COLS_APU, apus.flatMap((a) => a.lineas.map((l) => [a.codigo, a.nombre, a.unidad, a.grupo, TIPO_TXT[l.t], (de[l.id] || {}).cod, (de[l.id] || {}).nombre, l.cant, PR.porDia(l.t) ? l.rend : null, l.t === 'mo' ? PR.dedicacion(l) : null])));
     for (let i = 2, n = h.rowCount + 300; i <= n; i++) h.getCell(i, 5).dataValidation = { type: 'list', allowBlank: true, formulae: [`"${Object.values(TIPO_TXT).join(',')}"`] };
     await bajar(wb, `Plantilla precios DISMELEC ${PY.hoy()}`);
   }
@@ -97,8 +104,8 @@ const PPArchivos = (() => {
   const HOJAS = [[/^apus?$/, 'apu'], [/material/, 'mat'], [/\bepp\b|dotacion|proteccion/, 'epp'], [/equip|herramient/, 'eq'], [/transport|viatic/, 'tra'], [/personal|mano de obra|cuadrilla/, 'mo']];
   const tipoDe = (s, l) => { const x = PR.norma(s); return (l.find(([re]) => re.test(x)) || [])[1]; };
   const CAMPOS = { cod: /^(codigo|cod\b|item|ref)/, nombre: /descripcion|nombre|insumo|material|cargo|recurso/, unidad: /^(unidad|und|un|u m)\b/, precio: /precio|tarifa|valor|salario|costo|jornal/, prov: /proveedor|marca/ };
-  const CAMPOS_P = { fecha: /fecha/, ...CAMPOS }; // "Fecha del precio" antes que "precio"
-  const CAMPOS_APU = { acod: /^codigo (del )?apu|^apu$/, anom: /^nombre|^actividad/, auni: /^unidad/, grupo: /^grupo|^capitulo/, tipo: /^tipo/, cod: /^codigo (del )?insumo/, nombre: /^insumo|^descripcion/, cant: /^cantidad/, rend: /^rendimiento/ };
+  const CAMPOS_P = { fecha: /fecha/, sal: /factor|smmlv/, mes: /\bmes\b|mensual/, ...CAMPOS }; // los más específicos, antes que "precio"
+  const CAMPOS_APU = { acod: /^codigo (del )?apu|^apu$/, anom: /^nombre|^actividad/, auni: /^unidad/, grupo: /^grupo|^capitulo/, tipo: /^tipo/, cod: /^codigo (del )?insumo/, nombre: /^insumo|^descripcion/, cant: /^cantidad/, rend: /^rend/, ded: /^dedicacion/ };
   // Busca la fila de títulos en las primeras 20 y dice en qué columna va cada campo
   function titulos(h, campos, minimos) {
     for (let i = 1; i <= Math.min(20, h.rowCount); i++) {
@@ -113,13 +120,13 @@ const PPArchivos = (() => {
   }
 
   // No guarda nada: devuelve el plan de cambios para mostrarlo antes
-  async function leer(archivo, ins, apus) {
+  async function leer(archivo, ins, apus, per) {
     if (/\.xls$/i.test(archivo.name)) throw new Error('Ese archivo es del Excel antiguo (.xls). Ábrelo y guárdalo como .xlsx.');
     if (archivo.size > 25e6) throw new Error('El archivo pesa más de 25 MB.');
     const wb = await libro();
     try { await wb.xlsx.load(await archivo.arrayBuffer()); } catch (e) { throw new Error('No se pudo abrir el archivo. Debe ser un Excel .xlsx sin contraseña.'); }
     const plan = { ins: { mat: [], mo: [], eq: [], epp: [], tra: [] }, apus: [], errores: [], notas: [], iguales: 0, apusIguales: 0 };
-    const hojas = wb.worksheets.filter((h) => h.rowCount).map((h) => ({ h, t: tipoDe(h.name, HOJAS), p: titulos(h, CAMPOS_P, ['nombre', 'precio']) }));
+    const hojas = wb.worksheets.filter((h) => h.rowCount).map((h) => ({ h, t: tipoDe(h.name, HOJAS), p: titulos(h, CAMPOS_P, ['nombre', 'precio']) || titulos(h, CAMPOS_P, ['nombre', 'mes']) }));
     const ha = hojas.find((x) => x.t === 'apu');
     let precios = hojas.filter((x) => x.p && x.t && x.t !== 'apu');
     if (!precios.length && !ha) { // lista suelta de un proveedor
@@ -133,10 +140,19 @@ const PPArchivos = (() => {
       const porCod = new Map(L.filter((x) => x.cod).map((x) => [PR.norma(x.cod), x])), porNom = new Map(L.map((x) => [PR.norma(x.nombre), x]));
       for (let i = fila + 1; i <= h.rowCount; i++) {
         const f = h.getRow(i), v = (k) => (c[k] ? valor(f.getCell(c[k])) : '');
-        const cod = texto(v('cod')).slice(0, 40), nombre = texto(v('nombre')).slice(0, 300), crudo = v('precio');
+        const cod = texto(v('cod')).slice(0, 40), nombre = texto(v('nombre')).slice(0, 300);
+        let crudo = v('precio');
         if (!cod && !nombre) continue;
         const mal = (m) => plan.errores.push(`${h.name}, fila ${i}${nombre ? ` (${nombre.slice(0, 50)})` : ''}: ${m}`);
-        const ex = (cod && porCod.get(PR.norma(cod))) || (nombre && porNom.get(PR.norma(nombre)));
+        // Con código nuevo, el mismo nombre solo enlaza si no salió ya en el archivo
+        const otro = nombre && porNom.get(PR.norma(nombre)), ex = (cod && porCod.get(PR.norma(cod))) || (otro && !(cod && vistos.has(otro.id)) ? otro : null);
+        const unidad = texto(v('unidad')).slice(0, 20) || (ex && ex.unidad) || PR.TIPOS[t].und;
+        // Personal: el factor manda sobre el valor día. Equipos: si falta el día, sale del mes
+        let sal = ex ? ex.sal || '' : '';
+        if (t === 'mo' && c.sal) {
+          const x = PR.numero(v('sal'), true);
+          if (x > 0) { sal = Math.abs(x - PR.n0(sal)) < 5e-5 ? sal : x; crudo = PR.cargo(sal, per).dia; } else if (crudo !== '') sal = '';
+        } else if (t !== 'mat' && t !== 'mo' && crudo === '' && c.mes && PR.numero(v('mes')) > 0) crudo = esDia(unidad) ? PR.cent(PR.numero(v('mes')) / (PR.n0(per.dias) || 21)) : PR.numero(v('mes'));
         const precio = crudo === '' && ex ? ex.precio : PR.numero(crudo);
         if (!nombre && !ex) { mal('falta la descripción.'); continue; }
         if (precio == null ? crudo !== '' : precio < 0) { mal('el precio no es un número válido.'); continue; }
@@ -144,7 +160,7 @@ const PPArchivos = (() => {
         if (ex && vistos.has(ex.id)) { mal('está repetido en el archivo; se usó la primera fila.'); continue; }
         const nv = ex ? { ...ex } : { id: uid(), cod: cod || PR.siguiente(PR.TIPOS[t].pre, L.map((x) => x.cod)), prov: '', fecha: '', ant: 0 };
         if (nombre) nv.nombre = nombre;
-        nv.unidad = texto(v('unidad')).slice(0, 20) || nv.unidad || PR.TIPOS[t].und;
+        nv.unidad = unidad; nv.sal = sal;
         nv.prov = texto(v('prov')).slice(0, 120) || nv.prov;
         nv.precio = Math.round(precio * 100) / 100;
         const cambia = !!ex && nv.precio !== ex.precio, fecha = aIso(v('fecha'));
@@ -153,7 +169,7 @@ const PPArchivos = (() => {
         if (cambia) nv.ant = ex.precio;
         vistos.add(nv.id);
         if (!ex) { L.push(nv); porCod.set(PR.norma(nv.cod), nv); porNom.set(PR.norma(nv.nombre), nv); plan.ins[t].push({ nuevo: true, x: { ...nv } }); continue; }
-        if (['nombre', 'unidad', 'prov', 'precio', 'fecha'].every((k) => nv[k] === ex[k])) { plan.iguales++; continue; }
+        if (['nombre', 'unidad', 'prov', 'precio', 'fecha', 'sal'].every((k) => (nv[k] || '') === (ex[k] || ''))) { plan.iguales++; continue; }
         plan.ins[t].push({ x: nv, antes: { ...ex } });
         Object.assign(ex, nv);
       }
@@ -179,15 +195,17 @@ const PPArchivos = (() => {
         const t = tipoDe(texto(v('tipo')), HOJAS) || PR.ORDEN.find(busca), x = t && t !== 'apu' && busca(t);
         if (!x) { mal(`«${inom || icod}» no está en la lista${PR.TIPOS[t] ? ` de ${PR.TIPOS[t].hoja}` : ' de insumos'}.`); continue; }
         const cant = PR.numero(v('cant'), true), rend = PR.numero(v('rend'), true);
+        // 6,25 o una celda con formato de porcentaje (0,0625)
+        const cd = c.ded && f.getCell(c.ded), nd = cd ? PR.numero(valor(cd), true) : null, ded = nd > 0 ? (/%/.test(cd.numFmt || '') && typeof valor(cd) === 'number' ? Math.round(nd * 1e8) / 1e6 : nd) : 100;
         if (!(cant > 0)) { mal(`falta la cantidad de «${x.nombre}».`); continue; }
         if (PR.porDia(t) && !PR.esPct({ ...x, t }) && !(rend > 0)) { mal(`falta el rendimiento de «${x.nombre}».`); continue; }
-        ult.lineas.push({ t, id: x.id, cant, rend: PR.porDia(t) ? rend || 1 : 1 });
+        ult.lineas.push({ t, id: x.id, cant, rend: PR.porDia(t) ? rend || 1 : 1, ...(t === 'mo' ? { ded } : {}) });
       }
       const cods = apus.map((a) => a.codigo);
-      const firma = (a) => JSON.stringify([a.nombre, a.unidad, a.grupo, a.lineas.map((l) => [l.t, l.id, l.cant, l.rend].join('|')).sort()]);
+      const firma = (a) => JSON.stringify([a.nombre, a.unidad, a.grupo, a.lineas.map((l) => [l.t, l.id, l.cant, l.rend, PR.dedicacion(l)].join('|')).sort()]);
       grupos.forEach((g) => {
         if (g.mal || !g.lineas.length || !g.nombre) { plan.errores.push(`APU «${g.nombre || g.codigo}»: no se carga hasta corregir sus filas.`); return; }
-        const ex = apus.find((a) => g.codigo && PR.norma(a.codigo) === PR.norma(g.codigo)) || apus.find((a) => PR.norma(a.nombre) === PR.norma(g.nombre));
+        const ex = apus.find((a) => g.codigo && PR.norma(a.codigo) === PR.norma(g.codigo)) || apus.find((a) => !g.codigo && PR.norma(a.nombre) === PR.norma(g.nombre));
         const a = { nombre: g.nombre, unidad: g.unidad || (ex && ex.unidad) || 'und', grupo: g.grupo || (ex && ex.grupo) || '', nota: (ex && ex.nota) || '', lineas: g.lineas };
         if (ex && firma(ex) === firma(a)) { plan.apusIguales++; return; }
         a.codigo = ex ? ex.codigo : g.codigo || PR.siguiente('APU', cods); cods.push(a.codigo);
@@ -203,6 +221,8 @@ const PPArchivos = (() => {
   const ivaTxt = (p) => `IVA ${pctTxt(p.iva)}${p.ivaSobre === 'utilidad' ? ' sobre la utilidad' : ''}`;
   const nombreArchivo = (p) => `${p.numero} v${p.version} ${p.titulo}`;
   const aiuDe = (p, c) => [['Administración', p.a, c.a], ['Imprevistos', p.i, c.i], ['Utilidad', p.u, c.u]].filter(([, k]) => PR.n0(k));
+  // Filas bajo el costo directo de un APU: rótulo, campo del porcentaje, valor, fuerte
+  const cierreApu = (d, p) => { const z = PR.cierre(d, p); return [[`Administración ${pctTxt(p.a)}`, 'a', z.a], [`Imprevistos ${pctTxt(p.i)}`, 'i', z.i], [`Utilidad ${pctTxt(p.u)}`, 'u', z.u], ['Total APU', 's', z.antes, 1], ...(p.ivaSobre === 'no' ? [] : [[ivaTxt(p), 'iva', z.iva], ['Total con IVA', 't', z.total, 1]])]; };
   const tieneApu = (it) => !!(it.lineas && it.lineas.length);
 
   // ------------------------------------------------------------ PDF
@@ -233,6 +253,7 @@ const PPArchivos = (() => {
     const der = { halign: 'right' }, fuerte = { fontStyle: 'bold', fillColor: CELESTE, textColor: TINTA }, grupo = { fontStyle: 'bold', fillColor: [238, 245, 251], textColor: TINTA };
     const est = { font: 'helvetica', fontSize: 8.2, cellPadding: 1.6, textColor: TEXTO, lineColor: [205, 214, 224], lineWidth: 0.2, valign: 'middle' };
     const tabla = (o) => { doc.autoTable({ startY: y, margin: { left: M, right: M, top: ARR, bottom: ABA }, theme: 'grid', rowPageBreak: 'avoid', styles: est, headStyles: { fillColor: MARINO, textColor: [255, 255, 255] }, ...o }); y = doc.lastAutoTable.finalY; };
+    const liso = { fontStyle: 'normal', fillColor: [255, 255, 255], textColor: TEXTO };
     const presupuesto = () => {
       parrafo('Valores en pesos colombianos (COP).');
       if (op.detalle === 'caps') {
@@ -243,7 +264,7 @@ const PPArchivos = (() => {
             ...q.items.map((it, j) => [`${i + 1}.${j + 1}`, it.nombre, it.unidad, PR.verCant(it.cant), PY.plata(c.caps[i].items[j].u), PY.plata(c.caps[i].items[j].v)])]),
           columnStyles: { 0: { cellWidth: 12 }, 2: { cellWidth: 15 }, 3: { ...der, cellWidth: 17 }, 4: { ...der, cellWidth: 27 }, 5: { ...der, cellWidth: 29 } } });
       }
-      const filas = [...aiuDe(p, c).map(([a, k, v]) => [`${a} ${pctTxt(k)}`, PY.plata(v)]), ...(p.ivaSobre === 'no' ? [] : [[ivaTxt(p), PY.plata(c.iva)]])];
+      const filas = [...aiuDe(p, c).map(([a, k, v]) => [`${a} ${pctTxt(k)}`, PY.plata(v)]), ...(c.desc ? [[`Descuento comercial ${pctTxt(p.desc)}`, `-${PY.plata(c.desc)}`]] : []), ...(p.ivaSobre === 'no' ? [] : [[ivaTxt(p), PY.plata(c.iva)]])];
       if (filas.length) filas.unshift([aiuDe(p, c).length ? 'Costo directo' : 'Subtotal', PY.plata(c.directo)]);
       const t = { fontStyle: 'bold', fillColor: MARINO, textColor: [255, 255, 255] };
       y += 3; cabe(filas.length * 6.8 + 20);
@@ -273,11 +294,11 @@ const PPArchivos = (() => {
         const body = PR.ORDEN.flatMap((t) => {
           const l = it.lineas.filter((x) => x.t === t);
           if (!l.length) return [];
-          return [[{ content: PR.TIPOS[t].t, colSpan: 5, styles: { ...grupo, halign: 'left' } }, { content: PY.plata(s[t]), styles: { ...grupo, ...der } }],
-            ...l.map((x) => { const pc = PR.esPct(x); return [x.nombre, pc ? '% M. de obra' : x.unidad, pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio), PR.verCant(x.cant), !PR.porDia(t) || pc ? '' : PR.verCant(x.rend), PY.plata(PR.linea(x, s.mo))]; })];
+          return [[...(t === 'mo' ? [PR.TIPOS.mo.t, 'Dedicación', 'Valor día', 'Personas', 'Rend./día'].map((x, k) => ({ content: x, styles: { ...grupo, halign: k > 1 ? 'right' : 'left' } })) : [{ content: PR.TIPOS[t].t, colSpan: 5, styles: { ...grupo, halign: 'left' } }]), { content: PY.plata(s[t]), styles: { ...grupo, ...der } }],
+            ...l.map((x) => { const pc = PR.esPct(x); return [x.nombre, t === 'mo' ? pctTxt(PR.dedicacion(x)) : pc ? '% M. de obra' : x.unidad, pc ? `${PR.ver(x.precio)} %` : PY.plata(x.precio), PR.verCant(x.cant), !PR.porDia(t) || pc ? '' : PR.verCant(x.rend), PY.plata(PR.linea(x, s.mo))]; })];
         });
         tabla({ head: [[{ content: `${n}  ${it.nombre}`, colSpan: 5 }, { content: it.unidad, styles: der }], ['Insumo', 'Und', ...['Precio', 'Cant.', 'Rend./día', 'Valor'].map((x) => ({ content: x, styles: der }))]], body,
-          foot: [[{ content: 'Costo directo unitario', colSpan: 5 }, { content: PY.plata(s.total), styles: der }]], pageBreak: 'avoid', showFoot: 'lastPage', footStyles: { fillColor: CELESTE, textColor: TINTA },
+          foot: [[{ content: 'Costo directo unitario', colSpan: 5 }, { content: PY.plata(s.total), styles: der }], ...cierreApu(s.total, p).map(([a, , v, f]) => [{ content: a, colSpan: 5, styles: f ? {} : liso }, { content: PY.plata(v), styles: { ...(f ? {} : liso), ...der } }])], pageBreak: 'avoid', showFoot: 'lastPage', footStyles: { fillColor: CELESTE, textColor: TINTA },
           columnStyles: { 1: { cellWidth: 20 }, 2: { ...der, cellWidth: 25 }, 3: { ...der, cellWidth: 16 }, 4: { ...der, cellWidth: 18 }, 5: { ...der, cellWidth: 27 } } });
         y += 6;
       });
@@ -285,6 +306,116 @@ const PPArchivos = (() => {
     if (ind) ind.llenar();
     cerrar(`Propuesta ${p.numero}`, p.titulo);
     PY.bajar(doc.output('blob'), `${PY.archivo(nombreArchivo(p))}.pdf`);
+  }
+
+  // ------------------------------------------------------------ PDF resumido
+  // Una hoja: encabezado, alcance, oferta económica y condiciones. Si no cabe,
+  // se compacta un poco; si aún así no cabe, sigue en otra hoja.
+  function conceptos(p, c) {
+    const op = p.descarga || {}, l = [];
+    if (op.detalle === 'caps') p.caps.forEach((q, i) => { if (q.items.length) l.push([q.nombre || `Capítulo ${i + 1}`, c.caps[i].sub]); });
+    else if (op.detalle === 'grupos') {
+      const s = {}; let otros = 0;
+      p.caps.forEach((q, i) => q.items.forEach((it, j) => {
+        const v = c.caps[i].items[j].v;
+        if (!tieneApu(it)) { otros += v; return; }
+        const a = PR.apu(it.lineas), ts = PR.ORDEN.filter((t) => a[t]);
+        let queda = v; // el último grupo se lleva el redondeo
+        ts.forEach((t, k) => { const x = k === ts.length - 1 ? queda : PR.peso(a[t] * PR.n0(it.cant)); queda -= x; s[t] = (s[t] || 0) + x; });
+      }));
+      PR.ORDEN.forEach((t) => { if (s[t]) l.push([PR.TIPOS[t].t, s[t]]); });
+      if (otros) l.push(['Otros servicios', otros]);
+    } else p.caps.forEach((q, i) => q.items.forEach((it, j) => l.push([`${it.nombre}${PR.n0(it.cant) === 1 && /^(gl|glb|global|und?)$/i.test(it.unidad || '') ? '' : ` (${PR.verCant(it.cant)} ${it.unidad || ''})`.replace(' )', ')')}`, c.caps[i].items[j].v])));
+    const aiu = c.a + c.i + c.u;
+    if (aiu) l.push(['Administración, imprevistos y utilidad (global)', aiu]);
+    return l;
+  }
+  async function resumen(p) {
+    const logo = await B.imagen('assets/img/logo-dismelec.png');
+    let doc = await hojaResumen(p, logo, 1);
+    for (const k of [0.93, 0.86]) { if (doc.getNumberOfPages() === 1) break; const d = await hojaResumen(p, logo, k); if (d.getNumberOfPages() === 1) doc = d; }
+    PY.bajar(doc.output('blob'), `${PY.archivo(`${p.numero} v${p.version} resumida ${p.titulo}`)}.pdf`);
+  }
+  async function hojaResumen(p, logo, z) { // z: escala de letra y espacios
+    const { doc, W, H, letra } = await B.documento();
+    const AZUL = [10, 116, 187], NEGRO = [15, 23, 32], TINTA = [22, 42, 66], TEXTO = [62, 74, 88], GRIS = [104, 118, 134], CLARO = [239, 245, 250], RAYA = [216, 224, 232];
+    const M = 17, AN = W - 2 * M, ABA = 22, c = PR.propuesta(p), cl = p.cliente || {}, tx = p.textos || {}, em = p.empresa || {};
+    const der = { align: 'right' }, e = (n) => n * z;
+    const franja = () => { doc.setFillColor(...NEGRO).rect(0, 0, W, 4.2, 'F'); doc.setFillColor(...AZUL).rect(0, 4.2, W, 1.1, 'F'); doc.triangle(W - 74, 0, W - 66, 0, W - 74, 4.2, 'F'); doc.rect(0, 0, W - 74, 4.2, 'F'); };
+    franja();
+    let y = 11;
+    if (logo) { const h = 23, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, y, w, h, 'logo', 'FAST'); }
+    letra('bold', 10.5, AZUL).text('PROPUESTA COMERCIAL', W - M, y + 6, der);
+    letra('bold', 9.5, TINTA).text(String(p.numero), W - M, y + 11, der);
+    letra('normal', 9.5, GRIS).text(PY.fLarga(p.fecha), W - M, y + 15.8, der);
+    if (em.nit) doc.text(`NIT ${em.nit}`, W - M, y + 20.6, der);
+    y += 26.5; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, y, W - M, y); y += e(7);
+    letra('bold', 9, AZUL).text('SERVICIOS DE INGENIERÍA ELÉCTRICA', M, y); y += e(8.5);
+    let tam = 22 * z, t;
+    do { letra('bold', tam, TINTA); t = doc.splitTextToSize(p.titulo, AN); } while (t.length > 2 && (tam -= 1) > 12);
+    doc.text(t, M, y, { lineHeightFactor: 1.15 }); y += (t.length - 1) * tam * 0.406 + e(6.5);
+    if (p.subtitulo) { letra('normal', 11.5 * z, GRIS); const s = doc.splitTextToSize(p.subtitulo, AN); doc.text(s, M, y); y += s.length * e(5); }
+    // Cliente a la izquierda; ejecución (o vigencia) a la derecha
+    const lug = [cl.direccion, cl.municipio].filter(Boolean).join(', '), ej = p.ejecucion || p.equipo;
+    const izq = cl.nombre || lug ? ['CLIENTE', cl.nombre || lug, cl.nombre ? lug : ''] : null, dr = ej ? ['EJECUCIÓN', p.ejecucion || p.equipo, p.ejecucion ? p.equipo : ''] : PR.n0(p.vigencia) ? ['VIGENCIA', `${p.vigencia} días`, ''] : null;
+    if (izq || dr) {
+      const alto = (izq && izq[2]) || (dr && dr[2]) ? 19 : 15;
+      doc.setFillColor(...CLARO).rect(M, y, AN, alto, 'F'); doc.setFillColor(...AZUL).rect(M, y, 1.2, alto, 'F');
+      [[izq, M + 5.5, {}, 100], [dr, W - M - 5, der, 66]].forEach(([d, x, al, an]) => {
+        if (!d) return;
+        letra('bold', 7.5, GRIS).text(d[0], x, y + 5.3, al);
+        let q = 11; do letra('bold', q, TINTA); while (doc.getTextWidth(d[1]) > an && (q -= 0.5) > 7);
+        doc.text(d[1], x, y + 10.8, al);
+        if (d[2]) { letra('normal', 8.8, GRIS).text(doc.splitTextToSize(d[2], an)[0], x, y + 15.4, al); }
+      });
+      y += alto + e(7.5);
+    } else y += 3;
+    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); franja(); y = 16; } };
+    let ns = 0;
+    const seccion = (s) => { cabe(16); letra('bold', 12.5 * z, AZUL).text(String(++ns).padStart(2, '0'), M, y); letra('bold', 12.5 * z, TINTA).text(s, M + 9, y); y += e(5.8); };
+    const parrafo = (s, rot) => {
+      const tam2 = 9.3 * z;
+      letra('bold', tam2, TINTA); const sangra = rot ? doc.getTextWidth(`${rot}: `) : 0;
+      letra('normal', tam2, TEXTO);
+      // La primera línea empieza después del rótulo en negrilla
+      const pal = s.split(' '); let prim = '';
+      while (pal.length && doc.getTextWidth(`${prim} ${pal[0]}`.trim()) <= AN - sangra) prim = `${prim} ${pal.shift()}`.trim();
+      const l = [prim, ...(pal.length ? doc.splitTextToSize(pal.join(' '), AN) : [])];
+      l.forEach((q, i) => { cabe(4.5); if (!i && rot) letra('bold', tam2, TINTA).text(`${rot}:`, M, y); letra('normal', tam2, TEXTO).text(q, M + (i ? 0 : sangra), y); y += e(4.3); });
+      y += e(1.5);
+    };
+    const juntar = (k) => String(tx[k] || '').split('\n').map((s) => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean).map((s, i, a) => (i < a.length - 1 && !/[.;:,]$/.test(s) ? `${s}.` : s)).join(' ');
+    if (juntar('alcance')) { seccion('Alcance técnico'); parrafo(juntar('alcance')); y += e(3.5); }
+    seccion('Oferta económica'); y -= e(1.8);
+    const cel = { top: e(2.1), bottom: e(2.1), left: 4.5, right: 4.5 };
+    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [['Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]], body: conceptos(p, c).map(([a, v]) => [a, PY.plata(v)]),
+      styles: { font: 'helvetica', fontSize: 9.5 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle' }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold' }, alternateRowStyles: { fillColor: [255, 255, 255] }, bodyStyles: { fillColor: CLARO },
+      columnStyles: { 1: { halign: 'right', fontStyle: 'bold', textColor: TINTA, cellWidth: 42 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
+    y = doc.lastAutoTable.finalY;
+    const conIva = p.ivaSobre !== 'no', cuentas = [];
+    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, 'bold', TINTA], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, 'bold', AZUL], ['Subtotal con descuento', c.base, 'bold', TINTA]);
+    else if (conIva) cuentas.push(['Subtotal', c.antes, 'bold', TINTA]);
+    if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, 'normal', TEXTO]);
+    cabe(cuentas.length * e(6) + 24);
+    doc.setDrawColor(...RAYA).line(M, y, W - M, y); y += e(5.6);
+    cuentas.forEach(([a, v, f, col]) => { letra(f, 9.5 * z, col).text(a, M + 4.5, y); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 4.5, y, der); y += e(6); });
+    y -= e(2.2);
+    const at = e(17);
+    doc.setFillColor(...AZUL).rect(M, y, AN, at, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.8, at, 'F');
+    letra('bold', 10.5 * z, [255, 255, 255]).text('VALOR TOTAL', M + 6, y + at * 0.42);
+    letra('normal', 8.5 * z, [226, 240, 250]).text(`${conIva ? 'IVA incluido  |  ' : ''}Pesos colombianos`, M + 6, y + at * 0.72);
+    letra('bold', 22 * z, [255, 255, 255]).text(PY.plata(c.total), W - M - 5, y + at * 0.64, der);
+    y += at + e(8);
+    const cond = [['incluye', 'Incluye'], ['exclusiones', 'No incluye'], ['plazo', 'Plazo'], ['pago', 'Forma de pago'], ['garantia', 'Garantía'], ['notas', 'Observaciones']].map(([k, r]) => [r, juntar(k)]).filter(([, s]) => s);
+    if (PR.n0(p.vigencia)) cond.push(['Validez', `${p.vigencia} días calendario a partir de la fecha de la oferta.`]);
+    if (cond.length) { seccion('Condiciones comerciales'); cond.forEach(([r, s]) => parrafo(s, r)); }
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, H - 15, W - M, H - 15);
+      letra('bold', 8.3, TINTA).text(`DISMELEC INGENIEROS S.A.S.${em.ciudad ? `  |  ${em.ciudad}` : ''}`, M, H - 10.5);
+      letra('normal', 8.3, GRIS).text(`Propuesta comercial  •  ${i} / ${n}`, W - M, H - 10.5, der);
+    }
+    return doc;
   }
 
   // ------------------------------------------------------------ Excel con fórmulas
@@ -319,7 +450,7 @@ const PPArchivos = (() => {
       if (!tieneApu(it)) return;
       it.lineas.forEach((l) => { if (!uso.has(clave(l))) uso.set(clave(l), { l }); });
       celda[`${i}.${j}`] = fA + 2 + tiposDe(it).length + it.lineas.length;
-      fA = celda[`${i}.${j}`] + 2;
+      fA = celda[`${i}.${j}`] + 2 + (p.ivaSobre === 'no' ? 4 : 6);
     }));
     // Columnas H en adelante (fuera de lo que se imprime): el costo de cada
     // ítem repartido por grupo. El último grupo se lleva el redondeo.
@@ -355,7 +486,8 @@ const PPArchivos = (() => {
     n++;
     const dir = pie('Costo directo', '', { formula: subs.join('+') || '0', result: c.directo }, { bold: true }), fa = {};
     [['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad']].forEach(([k, t]) => { fa[k] = pie(t, PR.n0(p[k]) / 100, { formula: `ROUND(F${dir}*E${n + 1},0)`, result: c[k] }); });
-    if (p.ivaSobre !== 'no') fa.iva = pie(p.ivaSobre === 'total' ? 'IVA' : 'IVA sobre la utilidad', PR.n0(p.iva) / 100, { formula: `ROUND(${p.ivaSobre === 'total' ? `SUM(F${dir}:F${fa.u})` : `F${fa.u}`}*E${n + 1},0)`, result: c.iva });
+    if (c.desc) fa.desc = pie('Descuento comercial', PR.n0(p.desc) / 100, { formula: `-ROUND(SUM(F${dir}:F${fa.u})*E${n + 1},0)`, result: -c.desc });
+    if (p.ivaSobre !== 'no') fa.iva = pie(p.ivaSobre === 'total' ? 'IVA' : 'IVA sobre la utilidad', PR.n0(p.iva) / 100, { formula: `ROUND(${p.ivaSobre === 'total' ? `SUM(F${dir}:F${fa.desc || fa.u})` : `F${fa.u}${fa.desc ? `*(1-E${fa.desc})` : ''}`}*E${n + 1},0)`, result: c.iva });
     fa.tot = n + 1;
     pintar(h.getRow(pie('VALOR TOTAL', '', { formula: `SUM(F${dir}:F${n})`, result: c.total }, { bold: true, size: 12, color: { argb: 'FFFFFFFF' } })), AZ);
     n++;
@@ -389,16 +521,23 @@ const PPArchivos = (() => {
         tipos.forEach((t) => {
           const l = it.lineas.filter((x) => x.t === t);
           let r = a.getRow(fs[t]);
-          r.values = [PR.TIPOS[t].t, '', '', '', '', { formula: `SUM(F${fs[t] + 1}:F${fs[t] + l.length})`, result: z[t] }]; r.font = F({ bold: true }); pintar(r, SUAVE); r.getCell(6).numFmt = COP;
+          r.values = [PR.TIPOS[t].t, ...(t === 'mo' ? ['Dedicación', 'Valor día', 'Personas', 'Rend./día'] : ['', '', '', '']), { formula: `SUM(F${fs[t] + 1}:F${fs[t] + l.length})`, result: z[t] }]; r.font = F({ bold: true }); pintar(r, SUAVE); r.getCell(6).numFmt = COP; aDerecha(r, [3, 4, 5]);
           l.forEach((x, w) => {
             const m = fs[t] + 1 + w, pc = PR.esPct(x);
-            const formula = pc ? (fs.mo ? `ROUND(F${fs.mo}*C${m}*D${m}/100,0)` : '0') : !PR.porDia(t) ? `ROUND(C${m}*D${m},0)` : `IF(E${m}=0,0,ROUND(C${m}*D${m}/E${m},0))`;
+            const formula = pc ? (fs.mo ? `ROUND(F${fs.mo}*C${m}*D${m}/100,0)` : '0') : !PR.porDia(t) ? `ROUND(C${m}*D${m},0)` : `IF(E${m}=0,0,ROUND(C${m}*D${m}${t === 'mo' ? `*B${m}` : ''}/E${m},0))`;
             r = a.getRow(m);
-            r.values = [x.nombre, x.unidad, { formula: `Insumos!D${uso.get(clave(x)).f}`, result: PR.n0(x.precio) }, PR.n0(x.cant), !PR.porDia(t) || pc ? '' : PR.n0(x.rend), { formula, result: PR.linea(x, z.mo) }];
-            r.font = F(); r.getCell(1).alignment = { wrapText: true }; r.getCell(3).numFmt = pc ? 'General' : COP; r.getCell(6).numFmt = COP; borde(r);
+            r.values = [x.nombre, t === 'mo' ? PR.dedicacion(x) / 100 : x.unidad, { formula: `Insumos!D${uso.get(clave(x)).f}`, result: PR.n0(x.precio) }, PR.n0(x.cant), !PR.porDia(t) || pc ? '' : PR.n0(x.rend), { formula, result: PR.linea(x, z.mo) }];
+            r.font = F(); if (t === 'mo') { r.getCell(2).numFmt = '0.00%'; r.getCell(2).alignment = { horizontal: 'left' }; } r.getCell(1).alignment = { wrapText: true }; r.getCell(3).numFmt = pc ? 'General' : COP; r.getCell(6).numFmt = COP; borde(r);
           });
         });
         const r = a.getRow(fin); r.values = ['Costo directo unitario', '', '', '', '', { formula: tipos.map((t) => `F${fs[t]}`).join('+'), result: z.total }]; r.font = F({ bold: true }); r.getCell(6).numFmt = COP; pintar(r, CEL);
+        const fz = { d: fin };
+        cierreApu(z.total, p).forEach(([rot, k, v, fuerte], w) => {
+          const m = fin + 1 + w, x = a.getRow(m); fz[k] = m;
+          const formula = k === 's' ? `SUM(F${fin}:F${m - 1})` : k === 't' ? `F${fz.s}+F${fz.iva}` : `ROUND(${k === 'iva' ? `F${p.ivaSobre === 'total' ? fz.s : fz.u}` : `F${fin}`}*E${m},0)`;
+          x.values = [fuerte ? rot : rot.replace(/ [\d.,]+ %/, ''), '', '', '', fa[k] ? { formula: `Presupuesto!E${fa[k]}`, result: PR.n0(p[k]) / 100 } : '', { formula, result: v }];
+          x.font = F({ bold: !!fuerte }); x.getCell(5).numFmt = '0.0%'; x.getCell(6).numFmt = COP; if (fuerte) pintar(x, SUAVE); else borde(x);
+        });
       }));
     }
     h.pageSetup.printArea = `A1:F${n}`;
@@ -410,7 +549,7 @@ const PPArchivos = (() => {
   function resumenGeneral(wb, h, p, c, { logo, grupos, GT, cg, capFila, dir, fa, L, colG }) {
     const cl = p.cliente || {}, conIva = p.ivaSobre !== 'no', C = { argb: 'FF0F1720' };
     const gs = grupos.length > 1 ? grupos : [], ini = 5, jD = ini + gs.length; // jD: columna Total costo directo
-    const ind = [['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad'], ...(conIva ? [['iva', p.ivaSobre === 'total' ? 'IVA' : 'IVA sobre utilidad']] : [])];
+    const ind = [['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad'], ...(c.desc ? [['desc', 'Descuento']] : []), ...(conIva ? [['iva', p.ivaSobre === 'total' ? 'IVA' : 'IVA sobre utilidad']] : [])];
     const jI = jD + ind.length + 1, jT = jI + 1; // total indirecto y total del ítem
     h.columns = Array.from({ length: jT }, (_, k) => ({ width: k === 0 ? 22 : k === 1 ? 50 : k === 2 ? 9 : k === 3 ? 12 : 18 }));
     h.pageSetup = { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.25 } };
@@ -457,8 +596,8 @@ const PPArchivos = (() => {
       num(r, jD, gs.length ? `SUM(${L(ini)}${r}:${L(jD - 1)}${r})` : `Presupuesto!F${capFila[i]}`, d, { bold: true });
       ind.forEach(([k], w) => {
         const col = jD + 1 + w;
-        par[k] = k === 'iva' ? (p.ivaSobre === 'total' ? d + par.a + par.i + par.u : par.u) * PR.n0(p.iva) / 100 : d * PR.n0(p[k]) / 100;
-        num(r, col, k === 'iva' ? `${p.ivaSobre === 'total' ? `SUM(${L(jD)}${r}:${L(col - 1)}${r})` : `${L(col - 1)}${r}`}*${L(col)}$10` : `$${L(jD)}${r}*${L(col)}$10`, par[k]);
+        par[k] = k === 'desc' ? -(d + par.a + par.i + par.u) * PR.n0(p.desc) / 100 : k === 'iva' ? (p.ivaSobre === 'total' ? d + par.a + par.i + par.u + (par.desc || 0) : par.u * (1 - PR.n0(p.desc) / 100)) * PR.n0(p.iva) / 100 : d * PR.n0(p[k]) / 100;
+        num(r, col, k === 'desc' ? `-SUM(${L(jD)}${r}:${L(col - 1)}${r})*${L(col)}$10` : k === 'iva' ? `${p.ivaSobre === 'total' ? `SUM(${L(jD)}${r}:${L(col - 1)}${r})` : c.desc ? `${L(col - 2)}${r}*(1-${L(col - 1)}$10)` : `${L(col - 1)}${r}`}*${L(col)}$10` : `$${L(jD)}${r}*${L(col)}$10`, par[k]);
       });
       const s = Object.values(par).reduce((x, z) => x + z, 0);
       num(r, jI, `SUM(${L(jD + 1)}${r}:${L(jI - 1)}${r})`, s); num(r, jT, `${L(jD)}${r}+${L(jI)}${r}`, d + s, { bold: true });
@@ -471,7 +610,7 @@ const PPArchivos = (() => {
     unir(f, 1, f, 4); pon(f, 1, 'TOTAL', b);
     gs.forEach((g, k) => num(f, ini + k, S(ini + k), p.caps.reduce((s, _, i) => s + cg[i][g], 0), b));
     num(f, jD, S(jD), c.directo, b);
-    ind.forEach(([k], w) => num(f, jD + 1 + w, `Presupuesto!F${fa[k]}`, c[k], b));
+    ind.forEach(([k], w) => num(f, jD + 1 + w, `Presupuesto!F${fa[k]}`, k === 'desc' ? -c.desc : c[k], b));
     num(f, jI, `SUM(${L(jD + 1)}${f}:${L(jI - 1)}${f})`, c.total - c.directo, b); num(f, jT, `Presupuesto!F${fa.tot}`, c.total, b);
     h.getRow(f).height = 25; for (let k = 1; k <= jT; k++) relleno(h.getCell(f, k), CEL);
     caja(8, f);
@@ -479,5 +618,5 @@ const PPArchivos = (() => {
     h.pageSetup.printArea = `A1:${L(jT)}${f}`;
   }
 
-  return { plantilla, leer, pdf, excel };
+  return { plantilla, leer, pdf, resumen, excel };
 })();

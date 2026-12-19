@@ -33,9 +33,17 @@ body[data-page="admin"]{font-size:13px}
    buscador, campanita de notificaciones y usuario a la derecha, no una
    barra oscura sola con 2 botones. */
 .admin-topbar{
-  background:var(--surface);color:var(--ink);padding:12px 0;border-bottom:1px solid var(--border);
-  display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface);color:var(--ink);padding:15px 0 11px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;position:relative;
 }
+/* Franja de marca: negro con el azul de DISMELEC en diagonal */
+.admin-topbar::before,.auth-topbar::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:5px;pointer-events:none;
+  background:linear-gradient(115deg,#0077c8 0 62%,#4db5f5 62% 62.6%,#0f1720 62.6%);
+}
+:root[data-theme="dark"] .admin-topbar::before,:root[data-theme="dark"] .auth-topbar::before{background:linear-gradient(115deg,#0077c8 0 62%,#4db5f5 62% 62.6%,#02060a 62.6%)}
+.auth-topbar{position:relative}
+.brand-portal{font-size:14px;font-weight:700;color:var(--ink);padding-left:12px;border-left:2px solid #0077c8;line-height:1.5;white-space:nowrap}
 .admin-topbar .container{
   display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;
   max-width:none;margin:0;width:100%;padding-left:16px;padding-right:clamp(20px,3vw,48px);

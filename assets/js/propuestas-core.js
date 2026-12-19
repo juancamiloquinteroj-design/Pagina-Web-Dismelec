@@ -7,21 +7,29 @@ const PR = (() => {
   const TIPOS = {
     mat: { t: 'Materiales', corto: 'Materiales', hoja: 'Materiales', pre: 'M', precio: 'Precio unitario', und: 'und' },
     mo: { t: 'Mano de obra', corto: 'Personal', hoja: 'Personal', pre: 'MO', precio: 'Valor día con prestaciones', und: 'día' },
-    eq: { t: 'Equipos y herramientas', corto: 'Equipos', hoja: 'Equipos', pre: 'EYH', precio: 'Tarifa por día', und: 'día' },
-    epp: { t: 'EPP y dotación', corto: 'EPP y dotación', hoja: 'EPP y dotación', pre: 'EPP', precio: 'Precio unitario', und: 'und' },
-    tra: { t: 'Transporte y viáticos', corto: 'Transporte', hoja: 'Transporte', pre: 'T', precio: 'Tarifa por día', und: 'día' },
+    eq: { t: 'Equipos y herramientas', corto: 'Equipos', hoja: 'Equipos', pre: 'EYH', precio: 'Valor día', und: 'día' },
+    epp: { t: 'EPP y dotación', corto: 'EPP y dotación', hoja: 'EPP y dotación', pre: 'EPP', precio: 'Valor día', und: 'día' },
+    tra: { t: 'Transporte y viáticos', corto: 'Transporte', hoja: 'Transporte', pre: 'T', precio: 'Valor día', und: 'día' },
   };
   const ESTADOS = { borrador: 'Borrador', enviada: 'Enviada', aprobada: 'Aprobada', rechazada: 'No aceptada' };
   const TEXTOS = [['alcance', 'Alcance'], ['incluye', 'La propuesta incluye'], ['exclusiones', 'No incluye'], ['plazo', 'Plazo de ejecución'], ['pago', 'Forma de pago'], ['garantia', 'Garantía'], ['notas', 'Observaciones']];
   const IVA = { utilidad: 'Sobre la utilidad', total: 'Sobre el total', no: 'Sin IVA' };
   const AJUSTES = {
-    prefijo: 'DIS', vigencia: 30, a: 15, i: 3, u: 7, iva: 19, ivaSobre: 'utilidad',
+    prefijo: 'DIS', nit: '901983717-8', ciudad: 'Neiva, Huila', vigencia: 30, a: 15, i: 3, u: 7, iva: 19, ivaSobre: 'utilidad',
     textos: {
       pago: '50 % de anticipo con la firma del contrato u orden de servicio.\n50 % contra entrega y recibo a satisfacción.',
       garantia: 'Un (1) año sobre la mano de obra, contado desde la entrega. Los equipos y materiales tienen la garantía de su fabricante.',
       exclusiones: 'Obras civiles, permisos y trámites que no estén descritos en el presupuesto.',
     },
   };
+
+  // Costo del personal: cada cargo es un factor del salario mínimo y los
+  // porcentajes se suman en un factor único de prestaciones.
+  const PERSONAL = { anio: 2026, smmlv: 1754000, auxilio: 249095, inc: 10, dias: 21, conAux: true,
+    sena: 0, caja: 4, icbf: 0, seguro: 1, ces: 8.33, prima: 8.33, vac: 4.17, inter: 1, eps: 14.21, pension: 12, arl: 6.96 };
+  const APORTES = [['Aportes parafiscales', [['sena', 'SENA'], ['caja', 'Caja de compensación'], ['icbf', 'ICBF'], ['seguro', 'Seguro de vida (opcional)']]],
+    ['Prestaciones sociales', [['ces', 'Cesantías'], ['prima', 'Prima'], ['vac', 'Vacaciones'], ['inter', 'Intereses a las cesantías']]],
+    ['Seguridad social', [['eps', 'EPS (salud) y otros'], ['pension', 'AFP (pensión)'], ['arl', 'ARL']]]];
 
   // "1.234.567,50", "$ 1,234.50", "12,5" o 1234.5 -> número; null si no lo es.
   // En cantidades y rendimientos (esCant) un punto solo siempre es decimal.
@@ -47,21 +55,38 @@ const PR = (() => {
   // El redondeo de Excel (mitad hacia arriba), sin el error de 1.005
   const peso = (v) => Math.round(v + 1e-7);
 
-  // Materiales y EPP van por cantidad; lo demás, por día y rendimiento
-  const porDia = (t) => t !== 'mat' && t !== 'epp';
+  const suma = (p, l) => Math.round(l.reduce((s, [k]) => s + n0(p[k]), 0) * 1e6) / 1e6;
+  const factor = (p) => suma(p, APORTES.flatMap(([, l]) => l));
+  const minimo = (p) => peso(n0(p.smmlv) * (1 + n0(p.inc) / 100)), auxilio = (p) => peso(n0(p.auxilio) * (1 + n0(p.inc) / 100));
+  // sal = cuántos salarios mínimos gana el cargo. Más de dos: sin auxilio
+  function cargo(sal, p) {
+    const S = minimo(p), F = factor(p) / 100, salario = peso(S * n0(sal)), aux = salario > 2 * S ? 0 : auxilio(p), sueldo = salario + aux, prest = peso(sueldo * F);
+    return { salario, aux, sueldo, prest, total: sueldo + prest, dia: cent((p.conAux ? sueldo : salario) * (1 + F) / (n0(p.dias) || 21)) };
+  }
+  const cent = (v) => Math.round(v * 100 + 1e-7) / 100;
+
+  // Materiales van por cantidad; lo demás, por día y rendimiento
+  const porDia = (t) => t !== 'mat';
   // Unidad %MO: porcentaje de la mano de obra (herramienta menor)
   const esPct = (l) => l.t === 'eq' && /^%\s*(mo|m\.o\.?|mano de obra)?$/i.test(String(l.unidad || '').trim());
+  // Del personal: qué parte de su tiempo le dedica a la actividad (100 = todo)
+  const dedicacion = (l) => (l.t !== 'mo' || l.ded == null || l.ded === '' ? 100 : n0(l.ded));
   function linea(l, mo) {
     const p = n0(l.precio), c = n0(l.cant), r = n0(l.rend);
     if (esPct(l)) return peso(mo * p * c / 100);
     if (!porDia(l.t)) return peso(p * c);
-    return r > 0 ? peso(p * c / r) : 0;
+    return r > 0 ? peso(p * c * dedicacion(l) / 100 / r) : 0;
   }
   function apu(lineas) {
     const s = { mat: 0, mo: 0, eq: 0, epp: 0, tra: 0 }, l = lineas || [];
     l.forEach((x) => { if (x.t === 'mo') s.mo += linea(x, 0); });
     l.forEach((x) => { if (x.t !== 'mo') s[x.t] += linea(x, s.mo); });
     return { ...s, total: s.mat + s.mo + s.eq + s.epp + s.tra };
+  }
+  // Cierre de un APU: del costo directo al valor con AIU e IVA
+  function cierre(d, p) {
+    const k = (x) => peso(d * n0(p[x]) / 100), a = k('a'), i = k('i'), u = k('u'), antes = d + a + i + u, iva = p.ivaSobre === 'no' ? 0 : peso((p.ivaSobre === 'total' ? antes : u) * n0(p.iva) / 100);
+    return { a, i, u, antes, iva, total: antes + iva };
   }
   // Un ítem trae su APU (lineas) o un precio escrito a mano
   const unitario = (it) => (it.lineas ? apu(it.lineas).total : peso(n0(it.precio)));
@@ -72,8 +97,9 @@ const PR = (() => {
     });
     const directo = caps.reduce((s, c) => s + c.sub, 0), k = (x) => peso(directo * n0(p[x]) / 100);
     const a = k('a'), i = k('i'), u = k('u'), antes = directo + a + i + u;
-    const iva = p.ivaSobre === 'no' ? 0 : peso((p.ivaSobre === 'total' ? antes : u) * n0(p.iva) / 100);
-    return { caps, directo, a, i, u, antes, iva, total: antes + iva };
+    const desc = peso(antes * n0(p.desc) / 100), base = antes - desc;
+    const iva = p.ivaSobre === 'no' ? 0 : peso((p.ivaSobre === 'total' ? base : u * (1 - n0(p.desc) / 100)) * n0(p.iva) / 100);
+    return { caps, directo, a, i, u, antes, desc, base, iva, total: base + iva };
   }
   // Lo que falta o no cuadra, para avisarlo antes de enviar
   function revisar(p) {
@@ -106,5 +132,5 @@ const PR = (() => {
     return `${pre}-${String(m + 1).padStart(3, '0')}`;
   }
 
-  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, linea, apu, unitario, propuesta, revisar, letras, siguiente };
+  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, dedicacion, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
 })();
