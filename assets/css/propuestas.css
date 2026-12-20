@@ -138,6 +138,7 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-sube{color:#b03427}.pp-baja{color:#147347}:root[data-theme="dark"] .pp-sube{color:#f3a297}:root[data-theme="dark"] .pp-baja{color:#63d199}
 .pp-sube,.pp-baja{white-space:nowrap;font-size:12px}
 .pp-textos{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px 14px}
+.pp .pp-tit{margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--border)}.pp-der .pp-textos{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.pp-der .pp-textos textarea{min-height:58px !important}
 .pp-textos textarea{field-sizing:content;min-height:84px !important}
 .pa-campos.pp-chicos{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .pa-campos.pp-uno{grid-template-columns:1fr}

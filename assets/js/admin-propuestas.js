@@ -111,7 +111,7 @@ const PP = (() => {
     cerrarSug();
     if (!faltan || faltan.size) return;
     if (P) { pintarPropuesta(); return; }
-    const acc = { props: '<button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
+    const acc = { props: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="sencilla" title="Solo el PDF: escribes los renglones y sus valores, sin APUs">Propuesta sencilla</button><button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
       apus: '<button type="button" class="btn btn-primary btn-sm" data-a="apu-nuevo">Crear APU</button>',
       ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
       ajustes: '<button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="ajustes-guardar">Guardar</button>' }[tab];
@@ -148,7 +148,7 @@ const PP = (() => {
     const ver = props.filter((p) => (!f.estado || p.estado === f.estado) && PR.coincide(f.props, p.numero, p.titulo, p.cliente)), hoy = PY.hoy();
     c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Número</th><th>Propuesta</th><th>Fecha</th><th>Estado</th><th class="n">Costo directo</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${ver.map((p) => {
       const v = vence(p), tarde = v && v < hoy;
-      return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.version > 1 ? `<small>Versión ${E(p.version)}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
+      return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.simple || p.version > 1 ? `<small>${[p.simple && 'Sencilla', p.version > 1 && `Versión ${E(p.version)}`].filter(Boolean).join(' · ')}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
         <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button> <button type="button" class="pc-mini py-borrar" data-prop-borrar="${E(p.id)}">Eliminar</button></td></tr>`;
     }).join('')}</tbody></table>` : `<p class="py-vacio">${props.length ? 'Ninguna propuesta coincide.' : 'Todavía no hay propuestas. Crea la primera con «Nueva propuesta».'}</p>`;
   }
@@ -163,12 +163,16 @@ const PP = (() => {
   }
   const nombresClientes = () => [...new Set([...props.map((p) => p.cliente), ...PA.proyectos().map((p) => (p.datos || {}).cliente)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const listaClientes = () => `<datalist id="pp-clientes">${nombresClientes().map((n) => `<option value="${E(n)}">`).join('')}</datalist>`;
-  async function nueva() {
-    const r = await dialogo({ titulo: 'Nueva propuesta', ok: 'Crear', cuerpo: `<div class="pa-campos pp-uno">${campo('titulo', 'Nombre del proyecto u obra', '', 'required maxlength="200" placeholder="Subestación 112,5 kVA, Planta Norte"')}${campo('cliente', 'Cliente', '', 'maxlength="140" list="pp-clientes"')}${campo('municipio', 'Municipio', '', 'maxlength="80"')}</div>${listaClientes()}` });
+  const renglon = () => ({ id: uid(), apu: '', cod: '', nombre: '', unidad: 'und', cant: 1, precio: 0 });
+  // simple: propuesta de renglones con valor escrito a mano, sin APUs
+  async function nueva(simple) {
+    const r = await dialogo({ titulo: simple ? 'Propuesta sencilla' : 'Nueva propuesta', sub: simple ? 'Escribes los renglones con su valor y descargas el PDF. No necesita APUs.' : '', ok: 'Crear', cuerpo: `<div class="pa-campos pp-uno">${campo('titulo', 'Nombre del proyecto u obra', '', 'required maxlength="200" placeholder="Subestación 112,5 kVA, Planta Norte"')}${campo('cliente', 'Cliente', '', 'maxlength="140" list="pp-clientes"')}${campo('municipio', 'Municipio', '', 'maxlength="80"')}</div>${listaClientes()}` });
     if (!r || !r.titulo.trim()) return;
     const a = ajustes(), ant = props.find((p) => p.cliente && p.cliente === r.cliente.trim());
     const p = { titulo: r.titulo.trim(), cliente: { ...((ant && ant.contacto) || {}), nombre: r.cliente.trim(), municipio: r.municipio.trim() || ((ant && ant.contacto) || {}).municipio || '' }, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, caps: [{ nombre: 'Obras eléctricas', items: [] }], descarga: {} };
+    if (simple) Object.assign(p, { simple: true, a: 0, i: 0, u: 0, ivaSobre: 'no', caps: [{ nombre: '', items: [renglon()] }] });
     await crear(p);
+    if (simple) foco('P.caps.0.items.0.nombre');
   }
   async function crear(p) {
     const ref = propsRef().doc();
@@ -176,7 +180,7 @@ const PP = (() => {
     ptab = 'presu'; sel = ''; cerrados = new Set();
     await guardar(); pintar();
   }
-  const CUERPO = ['cliente', 'subtitulo', 'ejecucion', 'equipo', 'a', 'i', 'u', 'desc', 'iva', 'ivaSobre', 'textos', 'caps', 'descarga'];
+  const CUERPO = ['cliente', 'subtitulo', 'ejecucion', 'equipo', 'a', 'i', 'u', 'desc', 'iva', 'ivaSobre', 'textos', 'caps', 'descarga', 'simple'];
   const cuerpoDe = (p) => JSON.stringify(Object.fromEntries(CUERPO.map((k) => [k, p[k]])));
   async function traer(id) {
     const ref = propsRef().doc(id), [a, b] = await Promise.all([ref.get(), ref.collection('contenido').doc('actual').get()]);
@@ -186,7 +190,7 @@ const PP = (() => {
   }
   async function abrir(id) { if (!salir()) return; U = G = null; P = await traer(id); ptab = 'presu'; sel = ''; cerrados = new Set(); pintar(); raiz().scrollIntoView({ block: 'start' }); }
   async function guardar() {
-    if (!String(P.titulo || '').trim()) { ptab = 'datos'; pintar(); estado('Escribe el nombre de la propuesta.', true); return false; }
+    if (!String(P.titulo || '').trim()) { ptab = P.simple ? 'presu' : 'datos'; pintar(); estado('Escribe el nombre de la propuesta.', true); return false; }
     const p = P, c = PR.propuesta(p), datos = cuerpoDe(p), ref = propsRef().doc(p.id);
     if (new Blob([datos]).size > 950000) { estado('La propuesta es demasiado grande. Divídela en dos.', true); return false; }
     ocupado = true; p.sucio = false; estado('Guardando...');
@@ -194,7 +198,7 @@ const PP = (() => {
       const rev = await dismelecDb.runTransaction(async (tx) => {
         const x = (await tx.get(ref)).data();
         if (x && (x.rev || 0) !== p.rev) throw new Error('Otra persona guardó cambios en esta propuesta. Ciérrala y vuelve a abrirla.');
-        tx.set(ref, { numero: p.numero, titulo: p.titulo.trim(), cliente: (p.cliente.nombre || '').trim(), contacto: p.cliente, fecha: p.fecha, vigencia: PR.n0(p.vigencia), estado: p.estado, version: p.version, total: c.total, directo: c.directo, proyecto: p.proyecto || '', rev: p.rev + 1, modificado_en: ahora(), modificado_por: yo.nombre });
+        tx.set(ref, { numero: p.numero, titulo: p.titulo.trim(), cliente: (p.cliente.nombre || '').trim(), contacto: p.cliente, fecha: p.fecha, vigencia: PR.n0(p.vigencia), estado: p.estado, version: p.version, total: c.total, directo: c.directo, proyecto: p.proyecto || '', simple: !!p.simple, rev: p.rev + 1, modificado_en: ahora(), modificado_por: yo.nombre });
         tx.set(ref.collection('contenido').doc('actual'), { datos });
         return p.rev + 1;
       });
@@ -210,11 +214,11 @@ const PP = (() => {
   function pintarPropuesta() {
     const e = P.estado;
     raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Propuestas</button><h1 id="pp-titulo">${E(P.numero)} · ${E(P.titulo)}</h1><button type="button" class="py-chip pp-version" data-ptab="versiones" title="Estás trabajando en esta versión. Clic para ver las demás">Versión ${E(P.version)}</button>
-      <div class="der"><span id="pp-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="descargar">Descargar PDF o Excel</button><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="guardar">Guardar</button></div></div>
-      <div class="pp-franja"><div><span>Valor total</span><strong data-v="tot"></strong></div><div><span>Costo directo</span><strong data-v="dir"></strong></div><div><span data-v="aiut"></span><strong data-v="aiu"></strong></div><div><span>IVA</span><strong data-v="iva"></strong></div><div><span>Actividades</span><strong data-v="n"></strong></div>
+      <div class="der"><span id="pp-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="descargar">${P.simple ? 'Descargar PDF' : 'Descargar PDF o Excel'}</button><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="guardar">Guardar</button></div></div>
+      <div class="pp-franja"><div><span>Valor total</span><strong data-v="tot"></strong></div>${P.simple ? '<div><span>Subtotal</span><strong data-v="dir"></strong></div>' : '<div><span>Costo directo</span><strong data-v="dir"></strong></div><div><span data-v="aiut"></span><strong data-v="aiu"></strong></div>'}<div><span>IVA</span><strong data-v="iva"></strong></div><div><span>${P.simple ? 'Renglones' : 'Actividades'}</span><strong data-v="n"></strong></div>
         <div><label>Estado<select data-k="P.estado">${opciones(PR.ESTADOS, e)}</select></label></div></div>
       <div id="pp-nota"></div>
-      <div class="admin-tabs">${PTABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === ptab ? ' active' : ''}" data-ptab="${k}">${t}</button>`).join('')}</div><div id="pp-cuerpo"></div></div>`;
+      <div class="admin-tabs">${(P.simple ? [['presu', 'Propuesta'], PTABS[3]] : PTABS).map(([k, t]) => `<button type="button" class="admin-tab-btn${k === ptab ? ' active' : ''}" data-ptab="${k}">${t}</button>`).join('')}</div><div id="pp-cuerpo"></div></div>`;
     ({ presu: pintarPresu, datos: pintarDatos, textos: pintarTextos, versiones: pintarVersiones })[ptab]();
     nota(); refrescar(); estado();
   }
@@ -223,20 +227,33 @@ const PP = (() => {
       : P.estado === 'enviada' ? '<span>Esta versión ya se envió. Si el cliente pide cambios, crea una versión nueva para conservar la enviada.</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="version">Crear versión nueva</button>' : '';
     $('pp-nota').innerHTML = h && `<div class="pp-nota">${h}</div>`;
   }
-  // Estructura a la izquierda, desglose del APU a la derecha
-  function pintarPresu() {
-    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
-      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="subcap" title="Va en el capítulo de la actividad elegida, o en el último">Agregar subcapítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
-      <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div><table class="pp-totales"><tbody>
-        <tr><td>Costo directo</td><td></td><td class="n" data-v="dir"></td></tr>
+  const totales = () => `<table class="pp-totales"><tbody>
+        <tr><td>${P.simple ? 'Subtotal' : 'Costo directo'}</td><td></td><td class="n" data-v="dir"></td></tr>
         ${[['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad']].map(([k, t]) => `<tr><td>${t}</td><td>${campoN(`P.${k}`, P[k], 'c', `aria-label="${t}, porcentaje"`)} %</td><td class="n" data-v="x${k}"></td></tr>`).join('')}
         <tr><td>Descuento comercial</td><td>${campoN('P.desc', P.desc, 'c', 'aria-label="Descuento, porcentaje"')} %</td><td class="n" data-v="desc"></td></tr>
         <tr><td><select data-k="P.ivaSobre" aria-label="Cómo se calcula el IVA">${opciones({ utilidad: 'IVA sobre la utilidad', total: 'IVA sobre el total', no: 'Sin IVA' }, P.ivaSobre)}</select></td><td>${campoN('P.iva', P.iva, 'c', 'aria-label="IVA, porcentaje"')} %</td><td class="n" data-v="iva"></td></tr></tbody>
-        <tfoot><tr><td colspan="2">Valor total</td><td class="n" data-v="tot"></td></tr></tfoot></table></div></div>
+        <tfoot><tr><td colspan="2">Valor total</td><td class="n" data-v="tot"></td></tr></tfoot></table>`;
+  // Propuesta sencilla: renglones y total a la izquierda; cliente y condiciones a la derecha
+  function pintarSimple() {
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="renglon">Agregar renglón</button></div>
+      <div class="pp-cierre"><p class="pa-sub">Si el valor ya incluye todo, deja los porcentajes en cero. Lo que esté en cero no sale en el PDF.</p>${totales()}</div></div>
+      <div class="admin-card pp-der">${camposDatos()}<h2 class="pp-tit">Cliente</h2>${camposCliente()}<h2 class="pp-tit">Condiciones</h2>${cajasTexto('P.textos', P.textos)}
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="duplicar">Duplicar</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="completa" title="Conserva los renglones y permite armar sus APUs">Pasar a presupuesto con APUs</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="eliminar">Eliminar</button></div></div></div>`);
+    pintarArbol();
+  }
+  const tablaSimple = () => { const l = P.caps[0].items; return `<table class="pa-tabla pp-arbol"><thead><tr><th>Descripción</th><th style="width:60px">Unidad</th><th class="n" style="width:70px">Cantidad</th><th class="n" style="width:116px">Vr. unitario</th><th class="n" style="width:112px">Vr. total</th><th style="width:62px"></th></tr></thead><tbody>${l.map((it, j) => { const r = `P.caps.0.items.${j}`; return `<tr><td><div class="pp-cap"><b>${j + 1}</b><textarea rows="1" data-k="${r}.nombre" maxlength="300" placeholder="Qué se ofrece" aria-label="Descripción del renglón ${j + 1}">${E(it.nombre)}</textarea></div></td><td><input type="text" data-k="${r}.unidad" value="${E(it.unidad)}" maxlength="20" aria-label="Unidad"></td><td>${campoN(`${r}.cant`, it.cant, 'c', 'aria-label="Cantidad"')}</td><td>${campoN(`${r}.precio`, it.precio, 'p', 'aria-label="Valor unitario"')}</td><td class="n" data-v="v0.${j}"></td><td class="n pp-acc">${flechas(`it|0|${j}`, j > 0, j < l.length - 1)}</td></tr>`; }).join('')}</tbody></table>`; };
+  // Estructura a la izquierda, desglose del APU a la derecha
+  function pintarPresu() {
+    if (P.simple) { pintarSimple(); return; }
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="subcap" title="Va en el capítulo de la actividad elegida, o en el último">Agregar subcapítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
+      <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div>${totales()}</div></div>
       <div class="admin-card pp-der" id="pp-panel"></div></div>`);
     pintarArbol(); pintarPanel();
   }
   function pintarArbol() {
+    if (P.simple) { $('pp-arbol').innerHTML = tablaSimple(); refrescar(); return; }
     $('pp-arbol').innerHTML = `<table class="pa-tabla pp-arbol"><thead><tr><th>Actividad</th><th style="width:54px">Unidad</th><th class="n" style="width:66px">Cantidad</th><th class="n" style="width:94px">Vr. unitario</th><th class="n" style="width:106px">Vr. total</th><th style="width:62px"></th></tr></thead>
       ${P.caps.map((c, i) => { const cerrado = cerrados.has(c), e = PR.esquema(c, i), ult = P.caps.length - 1;
         const fila = ({ j, n }) => { const it = c.items[j]; return `<tr data-sel="${i}.${j}" class="it${sel === `${i}.${j}` ? ' sel' : ''}${it.sub && n.split('.').length > 2 ? ' hijo' : ''}"><td><div class="pp-cap"><b>${n}</b><textarea rows="1" data-k="P.caps.${i}.items.${j}.nombre" maxlength="300" aria-label="Actividad ${n}">${E(it.nombre)}</textarea></div></td><td><input type="text" data-k="P.caps.${i}.items.${j}.unidad" value="${E(it.unidad)}" maxlength="20" aria-label="Unidad"></td><td>${campoN(`P.caps.${i}.items.${j}.cant`, it.cant, 'c', 'aria-label="Cantidad"')}</td>
@@ -310,10 +327,15 @@ const PP = (() => {
     raiz().querySelectorAll('[data-h]').forEach((e) => { const x = h[e.dataset.h] || ''; if (e._h !== x) { e.innerHTML = x; e._h = x; } });
   }
 
-  function pintarDatos() {
+  const camposDatos = () => `<div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label style="grid-column:span 2">Descripción corta (opcional)<input type="text" data-k="P.subtitulo" value="${E(P.subtitulo)}" maxlength="160" placeholder="Servicio de mano de obra especializada"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label><label>Ejecución (opcional)<input type="text" data-k="P.ejecucion" value="${E(P.ejecucion)}" maxlength="60" placeholder="1,5 jornadas"></label><label>Equipo de trabajo (opcional)<input type="text" data-k="P.equipo" value="${E(P.equipo)}" maxlength="80" placeholder="1 técnico + 1 ayudante"></label></div>`;
+  const camposCliente = () => {
     const c = P.cliente, k = (n, t, x = 140) => `<label>${t}<input type="text" data-k="P.cliente.${n}" value="${E(c[n])}" maxlength="${x}"${n === 'nombre' ? ' list="pp-clientes"' : ''}></label>`;
-    C(`<div class="admin-card"><div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label style="grid-column:span 2">Descripción corta (opcional)<input type="text" data-k="P.subtitulo" value="${E(P.subtitulo)}" maxlength="160" placeholder="Servicio de mano de obra especializada"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label><label>Ejecución (opcional)<input type="text" data-k="P.ejecucion" value="${E(P.ejecucion)}" maxlength="60" placeholder="1,5 jornadas"></label><label>Equipo de trabajo (opcional)<input type="text" data-k="P.equipo" value="${E(P.equipo)}" maxlength="80" placeholder="1 técnico + 1 ayudante"></label></div></div>
-      <div class="admin-card"><h2>Cliente</h2><div class="pa-campos">${k('nombre', 'Cliente o empresa')}${k('nit', 'NIT o cédula', 40)}${k('contacto', 'Atención a')}${k('telefono', 'Teléfono', 40)}${k('correo', 'Correo')}${k('municipio', 'Municipio')}${k('direccion', 'Dirección')}</div>${listaClientes()}</div>
+    return `<div class="pa-campos">${k('nombre', 'Cliente o empresa')}${k('nit', 'NIT o cédula', 40)}${k('contacto', 'Atención a')}${k('telefono', 'Teléfono', 40)}${k('correo', 'Correo')}${k('municipio', 'Municipio')}${k('direccion', 'Dirección')}</div>${listaClientes()}`;
+  };
+  function pintarDatos() {
+    if (P.simple) { pintarPresu(); return; }
+    C(`<div class="admin-card">${camposDatos()}</div>
+      <div class="admin-card"><h2>Cliente</h2>${camposCliente()}</div>
       <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="duplicar">Duplicar propuesta</button><button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-a="eliminar">Eliminar propuesta</button></div>`);
   }
   const cajasTexto = (r, o) => `<div class="pp-textos">${PR.TEXTOS.map(([k, t]) => `<label class="pa-lab">${t}<textarea data-k="${r}.${k}" maxlength="6000" rows="4">${E(o[k])}</textarea></label>`).join('')}</div>`;
@@ -594,6 +616,12 @@ const PP = (() => {
 
   // ------------------------------------------------------------ acciones
   async function bajarPropuesta(p) {
+    if (p.simple) {
+      if (!PR.propuesta(p).total && !confirm('La propuesta está en $ 0. ¿Descargar el PDF de todas formas?')) return;
+      estado('Generando el archivo...');
+      try { await (await archivos()).resumen({ ...p, descarga: {}, empresa: ajustes() }); estado(); } catch (e) { estado(error(e), true); }
+      return;
+    }
     const avisos = PR.revisar(p), d = p.descarga || {};
     const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`;
     const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'resumen', 'PDF resumido de una página', d.tipo === 'resumen')}${radio('tipo', 'pdf', 'PDF completo con portada y membrete', !d.tipo || d.tipo === 'pdf')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
@@ -639,7 +667,7 @@ const PP = (() => {
     if (P.sucio && !(await guardar())) return;
     const c = PR.propuesta(P), cl = P.cliente, aiu = c.a + c.i + c.u;
     // El descuento se reparte entre los rubros; el último se lleva el redondeo
-    const base = [...P.caps.map((q, i) => [q.nombre || `Capítulo ${i + 1}`, c.caps[i].sub]), ...(aiu ? [['Administración, imprevistos y utilidad', aiu]] : [])].map(([nombre, v]) => ({ nombre, valor: PR.peso(v * (1 - PR.n0(P.desc) / 100)), ejecutado: 0 }));
+    const base = [...(P.simple ? P.caps[0].items.map((x, j) => [x.nombre || `Renglón ${j + 1}`, c.caps[0].items[j].v]) : P.caps.map((q, i) => [q.nombre || `Capítulo ${i + 1}`, c.caps[i].sub])), ...(aiu ? [['Administración, imprevistos y utilidad', aiu]] : [])].map(([nombre, v]) => ({ nombre, valor: PR.peso(v * (1 - PR.n0(P.desc) / 100)), ejecutado: 0 }));
     if (base.length) base[base.length - 1].valor += c.base - base.reduce((s, x) => s + x.valor, 0);
     const rubros = [...base, ...(c.iva ? [{ nombre: 'IVA', valor: c.iva, ejecutado: 0 }] : [])];
     const datos = Object.fromEntries(Object.entries({ cliente: cl.nombre, municipio: cl.municipio, direccion: cl.direccion, contrato: `Propuesta ${P.numero}`, alcance: P.textos.alcance }).filter(([, v]) => v));
@@ -650,7 +678,10 @@ const PP = (() => {
     adminIrAModulo('proyectos-gestion');
   }
   const ACC = {
-    nueva, guardar, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
+    nueva: () => nueva(), sencilla: () => nueva(true),
+    renglon: () => { const l = P.caps[0].items; l.push(renglon()); ensuciar(); pintarArbol(); foco(`P.caps.0.items.${l.length - 1}.nombre`); },
+    completa: () => { if (!confirm('Los renglones pasan a un presupuesto con capítulos y APUs. Los valores no cambian. ¿Continuar?')) return; P.simple = false; P.caps[0].nombre = P.caps[0].nombre || 'Obras eléctricas'; sel = ''; ensuciar(); pintar(); },
+    guardar, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
     'ver-proyecto': () => PA.irA(P.proyecto),
     volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
     descargar: () => bajarPropuesta(P),

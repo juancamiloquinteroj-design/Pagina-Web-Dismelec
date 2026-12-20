@@ -324,7 +324,9 @@ const PPArchivos = (() => {
   // al final, el costo directo con administración, imprevistos y utilidad.
   function conceptos(p, c) {
     const op = p.descarga || {}, l = [];
-    if (op.detalle === 'grupos') {
+    if (p.simple) { // renglones escritos a mano; los que quedaron vacíos no salen
+      p.caps.forEach((q, i) => q.items.forEach((it, j) => { const z = c.caps[i].items[j], n = String(it.nombre || '').trim(); if (n || z.v) l.push([l.length + 1, n || 'Sin descripción', z.v, 'it', it, z.u]); }));
+    } else if (op.detalle === 'grupos') {
       const s = {}; let otros = 0;
       p.caps.forEach((q, i) => q.items.forEach((it, j) => {
         const v = c.caps[i].items[j].v;
@@ -421,16 +423,19 @@ const PPArchivos = (() => {
     const filas = conceptos(p, c), tabla = filas.filter((q) => !/^(tot|aiu)$/.test(q[3])), suma = filas.filter((q) => /^(tot|aiu)$/.test(q[3]));
     const cel = { top: e(1.05), bottom: e(1.05), left: 3, right: 3.5 }, num = { ...cel, left: 3.5 };
     const est = { cap: { fontStyle: 'bold', textColor: TINTA, fillColor: [222, 235, 246] }, sub: {}, it: {} };
-    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 11, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [[{ content: 'Ítem', styles: { cellPadding: num } }, 'Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]],
-      body: tabla.map(([n, q, v, k]) => [{ content: n, styles: { ...est[k], cellPadding: num } }, { content: q, styles: { ...est[k], cellPadding: k === 'sub' ? { ...cel, left: 5.5 } : cel } }, { content: PY.plata(v), styles: est[k] }]),
+    // En la propuesta sencilla, cantidad y valor unitario solo si alguna cantidad no es 1
+    const conCant = p.simple && tabla.some((x) => PR.n0(x[4].cant) !== 1), dr = { halign: 'right' };
+    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 11, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [[{ content: 'Ítem', styles: { cellPadding: num } }, 'Concepto', ...(conCant ? [{ content: 'Cantidad', styles: dr }, { content: 'Vr. unitario', styles: dr }] : []), { content: 'Valor (COP)', styles: { halign: 'right' } }]],
+      body: tabla.map(([n, q, v, k, it, u]) => [{ content: n, styles: { ...est[k], cellPadding: num } }, { content: q, styles: { ...est[k], cellPadding: k === 'sub' ? { ...cel, left: 5.5 } : cel } }, ...(conCant ? [{ content: `${PR.verCant(it.cant)} ${it.unidad || ''}`.trim(), styles: dr }, { content: PY.plata(u), styles: dr }] : []), { content: PY.plata(v), styles: est[k] }]),
       styles: { font: 'helvetica', fontSize: 8.4 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle', lineColor: RAYA, lineWidth: { bottom: 0.15 } }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 * z },
-      columnStyles: { 0: { cellWidth: 13 }, 2: { halign: 'right', textColor: TINTA, cellWidth: 36 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
+      columnStyles: { 0: { cellWidth: 13 }, ...(conCant ? { 2: { cellWidth: 24 }, 3: { cellWidth: 30 } } : {}), [conCant ? 4 : 2]: { halign: 'right', textColor: TINTA, cellWidth: 36 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
     y = doc.lastAutoTable.finalY + e(2.5);
 
     // Abajo: cómo se llega al total y, cerrando, el valor en una franja a todo el ancho
     const conIva = p.ivaSobre !== 'no', cuentas = suma.map(([, q, v, k]) => [q, v, k === 'tot']);
-    if (c.desc) cuentas.push([`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false]);
+    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, true], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false], ['Subtotal con descuento', c.base, true]);
     if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, false]);
+    if (cuentas.length && !suma.length && !c.desc) cuentas.unshift(['Subtotal', c.directo, true]);
     const IF = e(4.6), pie = suma.length ? e(5) : 0, hp = cuentas.length ? cuentas.length * IF + e(2) + pie : 0; // pie: renglón pequeño con directos + indirectos
     const son = PR.letras(c.total), tv = PY.plata(c.total), av = letra('bold', 18, [255, 255, 255]).getTextWidth(tv);
     const ls = son ? letra('normal', 7.6, [226, 240, 250]).splitTextToSize(`Son: ${son}.`, AN - av - 18).slice(0, 2) : [], hc = 10.5 + ls.length * 3.2;
