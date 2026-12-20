@@ -429,16 +429,20 @@ const PPArchivos = (() => {
 
     // Abajo: cómo se llega al total y, cerrando, el valor en una franja a todo el ancho
     const conIva = p.ivaSobre !== 'no', cuentas = suma.map(([, q, v, k]) => [q, v, k === 'tot']);
-    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, true], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false], ['Subtotal con descuento', c.base, true]);
-    else if (conIva) cuentas.push(['Subtotal', c.antes, true]);
+    if (c.desc) cuentas.push([`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false]);
     if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, false]);
-    const IF = e(4.6), hp = cuentas.length ? cuentas.length * IF + e(2) : 0;
+    const IF = e(4.6), pie = suma.length ? e(5) : 0, hp = cuentas.length ? cuentas.length * IF + e(2) + pie : 0; // pie: renglón pequeño con directos + indirectos
     const son = PR.letras(c.total), tv = PY.plata(c.total), av = letra('bold', 18, [255, 255, 255]).getTextWidth(tv);
     const ls = son ? letra('normal', 7.6, [226, 240, 250]).splitTextToSize(`Son: ${son}.`, AN - av - 18).slice(0, 2) : [], hc = 10.5 + ls.length * 3.2;
     cabe(hp + hc + 2);
     if (hp) doc.setFillColor(...CLARO).rect(M, y, AN, hp, 'F');
     let yc = y + e(1) + IF * 0.68;
     cuentas.forEach(([q, v, f]) => { letra(f ? 'bold' : 'normal', 8.4 * z, f ? TINTA : TEXTO).text(q, M + 16, yc); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 3.5, yc, der); yc += IF; });
+    if (pie) {
+      const yl = y + hp - pie;
+      doc.setDrawColor(...RAYA).setLineWidth(0.2).line(M + 16, yl, W - M - 3.5, yl);
+      letra('normal', 7.2 * z, GRIS).text('Total costos directos + costos indirectos', M + 16, yl + e(3.3)); doc.text(PY.plata(c.antes), W - M - 3.5, yl + e(3.3), der);
+    }
     y += hp;
     doc.setFillColor(...AZUL).rect(M, y, AN, hc, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.4, hc, 'F');
     const yv = y + 6.6;
