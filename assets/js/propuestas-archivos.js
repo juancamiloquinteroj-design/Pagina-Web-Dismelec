@@ -239,6 +239,7 @@ const PPArchivos = (() => {
   // Subcapítulos con actividades, y cuánto suman (z: el capítulo ya calculado)
   const subsDe = (q, i) => PR.esquema(q, i).subs.filter((s) => s.items.length);
   const sumaSub = (s, z) => s.items.reduce((a, x) => a + z.items[x.j].v, 0);
+  const sumaSueltas = (q, i, z) => PR.esquema(q, i).sueltos.reduce((a, x) => a + z.items[x.j].v, 0);
   const tieneApu = (it) => !!(it.lineas && it.lineas.length);
 
   // ------------------------------------------------------------ PDF
@@ -274,7 +275,7 @@ const PPArchivos = (() => {
     const presupuesto = () => {
       parrafo('Valores en pesos colombianos (COP).');
       if (op.detalle === 'caps') {
-        tabla({ head: [['Ítem', 'Descripción', { content: 'Valor', styles: der }]], body: p.caps.flatMap((q, i) => { const e = subsDe(q, i), b = e.length ? { fontStyle: 'bold' } : {}; return [[{ content: i + 1, styles: b }, { content: q.nombre, styles: b }, { content: PY.plata(c.caps[i].sub), styles: { ...der, ...b } }], ...(e.length ? PR.esquema(q, i).sueltos.map(({ j, n }) => [n, q.items[j].nombre, PY.plata(c.caps[i].items[j].v)]) : []), ...e.map((s) => [s.n, s.nombre, PY.plata(sumaSub(s, c.caps[i]))])]; }), columnStyles: { 0: { cellWidth: 14 }, 2: { ...der, cellWidth: 38 } }, alternateRowStyles: { fillColor: [244, 248, 252] } });
+        tabla({ head: [['Ítem', 'Descripción', { content: 'Valor', styles: der }]], body: p.caps.flatMap((q, i) => { const e = subsDe(q, i), b = e.length ? { fontStyle: 'bold' } : {}; return [[{ content: i + 1, styles: b }, { content: q.nombre, styles: b }, { content: PY.plata(c.caps[i].sub), styles: { ...der, ...b } }], ...e.map((s) => [s.n, s.nombre, PY.plata(sumaSub(s, c.caps[i]))]), ...(e.length && sumaSueltas(q, i, c.caps[i]) ? [['', 'Otras actividades', PY.plata(sumaSueltas(q, i, c.caps[i]))]] : [])]; }), columnStyles: { 0: { cellWidth: 14 }, 2: { ...der, cellWidth: 38 } }, alternateRowStyles: { fillColor: [244, 248, 252] } });
       } else {
         tabla({ head: [['Ítem', 'Descripción', 'Und', { content: 'Cant.', styles: der }, { content: 'Valor unitario', styles: der }, { content: 'Valor total', styles: der }]],
           body: p.caps.flatMap((q, i) => [[{ content: i + 1, styles: fuerte }, { content: q.nombre, colSpan: 4, styles: { ...fuerte, halign: 'left' } }, { content: PY.plata(c.caps[i].sub), styles: { ...fuerte, ...der } }],
@@ -335,16 +336,14 @@ const PPArchivos = (() => {
       PR.ORDEN.forEach((t) => { if (s[t]) l.push([l.length + 1, PR.TIPOS[t].t, s[t], 'it']); });
       if (otros) l.push([l.length + 1, 'Otros servicios', otros, 'it']);
     } else {
-      const global = (it) => PR.n0(it.cant) === 1 && /^(gl|glb|global|und?)$/i.test(it.unidad || '');
-      const cant = (it) => (global(it) ? '' : ` (${`${PR.verCant(it.cant)} ${it.unidad || ''}`.trim()})`);
+      // Solo capítulos y subcapítulos, nunca los APUs. Lo que no está en un
+      // subcapítulo se junta en una fila para que la suma cuadre.
       p.caps.forEach((q, i) => {
         if (!q.items.length) return;
-        const z = c.caps[i], subs = subsDe(q, i), todo = op.detalle !== 'caps';
-        const act = ({ j, n }) => l.push([n, q.items[j].nombre + cant(q.items[j]), z.items[j].v, 'it']);
-        l.push([i + 1, q.nombre || `Capítulo ${i + 1}`, z.sub, 'cap']);
-        // Con subcapítulos, las actividades sueltas salen siempre: así la suma cuadra
-        if (todo || subs.length) PR.esquema(q, i).sueltos.forEach(act);
-        subs.forEach((s) => { l.push([s.n, s.nombre, sumaSub(s, z), 'sub']); if (todo) s.items.forEach(act); });
+        const z = c.caps[i], subs = subsDe(q, i), otras = subs.length ? sumaSueltas(q, i, z) : 0;
+        l.push([i + 1, String(q.nombre || '').trim() || `Capítulo ${i + 1}`, z.sub, 'cap']);
+        subs.forEach((s) => l.push([s.n, String(s.nombre || '').trim(), sumaSub(s, z), 'sub']));
+        if (otras) l.push(['', 'Otras actividades', otras, 'sub']);
       });
     }
     const aiu = aiuDe(p, c);

@@ -594,15 +594,19 @@ const PP = (() => {
     const avisos = PR.revisar(p), d = p.descarga || {};
     const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`;
     const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'resumen', 'PDF resumido de una página', d.tipo === 'resumen')}${radio('tipo', 'pdf', 'PDF completo con portada y membrete', !d.tipo || d.tipo === 'pdf')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
-      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Capítulos, subcapítulos y actividades', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo capítulos y subcapítulos', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
+      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Capítulos, subcapítulos y actividades (solo en el completo)', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo capítulos y subcapítulos', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
       <h3>Costos</h3><label><input type="checkbox" name="apus"${d.apus ? ' checked' : ''}> Incluir los APUs (materiales, personal, equipos y precios)</label><p class="pa-sub">Sin esta opción, el cliente no ve cómo se compone cada valor unitario.</p></div>
       ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}`,
       alAbrir: (w) => { // solo se puede marcar lo que aplica a cada formato
-        const $$ = (s) => w.querySelector(s), ver = () => {
+        let auto = d.tipo === 'resumen' && d.detalle !== 'grupos'; // el resumido nunca lleva actividades
+        const $$ = (s) => w.querySelector(s), ver = (ev) => {
+          if (ev && ev.target.name === 'detalle') auto = false;
           const t = $$('[name=tipo]:checked').value, g = $$('[value=grupos]');
           g.disabled = t !== 'resumen'; if (g.disabled && g.checked) $$('[value=items]').checked = true;
+          const it = $$('[value=items]');
+          if (t === 'resumen' && it.checked) { $$('[value=caps]').checked = true; auto = true; } else if (t !== 'resumen' && auto) { it.checked = true; auto = false; }
           $$('[name=apus]').disabled = t === 'resumen';
-          w.querySelectorAll('[name=detalle]').forEach((e) => { if (e !== g) e.disabled = t === 'excel'; });
+          w.querySelectorAll('[name=detalle]').forEach((e) => { if (e !== g) e.disabled = t === 'excel' || (e === it && t === 'resumen'); });
         };
         w.addEventListener('change', ver); ver();
       } });
