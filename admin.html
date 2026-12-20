@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=20261220c">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261220c">
-<link rel="stylesheet" href="assets/css/auth.css?v=20261220c">
-<link rel="stylesheet" href="assets/css/proyectos.css?v=20261220c">
-<link rel="stylesheet" href="assets/css/propuestas.css?v=20261220c">
-<link rel="stylesheet" href="assets/css/solar.css?v=20261220c">
-<script src="assets/js/theme.js?v=20261220c"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=20261220d">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261220d">
+<link rel="stylesheet" href="assets/css/auth.css?v=20261220d">
+<link rel="stylesheet" href="assets/css/proyectos.css?v=20261220d">
+<link rel="stylesheet" href="assets/css/propuestas.css?v=20261220d">
+<link rel="stylesheet" href="assets/css/solar.css?v=20261220d">
+<script src="assets/js/theme.js?v=20261220d"></script>
 </head>
 <body data-page="admin">
 
@@ -81,12 +81,38 @@
             <div class="admin-notif-drop" id="admin-notif-drop" hidden>No hay mensajes nuevos.</div>
           </div>
           <button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icono></span></button>
-          <div class="admin-user">
-            <div class="admin-user-avatar" id="admin-avatar">--</div>
-            <div class="admin-user-info">
-              <strong id="admin-quien">&nbsp;</strong>
-              <span id="admin-rol-label"></span>
-            </div>
+          <div class="admin-user-caja">
+            <button type="button" class="admin-user" id="admin-perfil-btn" aria-expanded="false" aria-controls="admin-perfil" title="Mi perfil">
+              <span class="admin-user-avatar" id="admin-avatar">--</span>
+              <span class="admin-user-info">
+                <strong id="admin-quien">&nbsp;</strong>
+                <span id="admin-rol-label"></span>
+              </span>
+              <svg class="admin-user-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <form class="admin-perfil" id="admin-perfil" aria-label="Mi perfil" autocomplete="off" hidden>
+              <div class="admin-perfil-cab">
+                <label class="admin-perfil-foto" title="Cambiar foto">
+                  <span class="admin-user-avatar" id="perfil-avatar">--</span>
+                  <span class="admin-perfil-camara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+                  <input type="file" id="perfil-foto" accept="image/*" aria-label="Cambiar foto">
+                </label>
+                <div>
+                  <strong id="perfil-correo"></strong>
+                  <button type="button" class="admin-perfil-enlace" id="perfil-clave">Cambiar contraseña</button>
+                  <button type="button" class="admin-perfil-enlace" id="perfil-quitar" hidden>Quitar foto</button>
+                </div>
+              </div>
+              <div class="admin-perfil-campos">
+                <label class="ancho">Nombre completo<input type="text" id="perfil-nombre" maxlength="120"></label>
+                <label>Cargo<input type="text" id="perfil-cargo" maxlength="80" placeholder="Director de proyectos"></label>
+                <label>Profesión<input type="text" id="perfil-profesion" maxlength="80" placeholder="Ingeniero electricista"></label>
+                <label>Matrícula profesional<input type="text" id="perfil-matricula" maxlength="40"></label>
+                <label>Celular<input type="tel" id="perfil-telefono" maxlength="30"></label>
+                <label class="ancho">Ciudad<input type="text" id="perfil-ciudad" maxlength="60"></label>
+              </div>
+              <div class="admin-perfil-pie"><span class="admin-status" id="perfil-estado" role="status"></span><button type="submit" class="btn btn-primary btn-sm" id="perfil-guardar">Guardar</button></div>
+            </form>
           </div>
           <a href="index.html" class="admin-icon-btn" title="Ver sitio" aria-label="Ver sitio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.6 3.9 9s-1.3 6.500-3.900 9c-2.600-2.500-3.900-5.600-3.900-9S9.400 5.500 12 3z"/></svg></a>
           <button type="button" class="admin-icon-btn" id="admin-salir" title="Cerrar sesión" aria-label="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg></button>
@@ -250,6 +276,7 @@
 
           <div class="admin-card">
             <h2>Crear cuenta nueva</h2>
+            <div class="admin-fila">
             <div class="admin-field">
               <label>Nombre</label>
               <input type="text" id="admin-nuevo-nombre" placeholder="Nombre completo">
@@ -262,15 +289,16 @@
               <label>Contraseña temporal</label>
               <input type="text" id="admin-nuevo-clave" placeholder="Mínimo 6 caracteres">
             </div>
-            <div class="admin-field" style="margin-bottom:0">
+            <div class="admin-field">
               <label>Tipo de cuenta</label>
               <select id="admin-nuevo-rol">
                 <option value="cliente">Cliente -- entra al Portal de Clientes</option>
                 <option value="admin">Equipo DISMELEC -- entra al Portal Privado</option>
               </select>
             </div>
-            <div style="margin-top:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary" id="admin-crear-usuario">Crear cuenta</button>
+            </div>
+            <div style="margin-top:6px">
               <span class="admin-status" id="admin-usuarios-status"></span>
             </div>
           </div>
@@ -354,17 +382,18 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/js/firebase-init.js?v=20261220c"></script>
-<script src="assets/js/auth.js?v=20261220c"></script>
-<script src="assets/js/icons.js?v=20261220c"></script>
-<script src="assets/js/site-content.js?v=20261220c"></script>
-<script src="assets/js/proyectos-core.js?v=20261220c"></script>
-<script src="assets/js/admin-proyectos.js?v=20261220c"></script>
-<script src="assets/js/propuestas-core.js?v=20261220c"></script>
-<script src="assets/js/admin-propuestas.js?v=20261220c"></script>
-<script src="assets/js/solar-core.js?v=20261220c"></script>
-<script src="assets/js/solar-vista.js?v=20261220c"></script>
-<script src="assets/js/admin-solar.js?v=20261220c"></script>
-<script src="assets/js/admin.js?v=20261220c"></script>
+<script src="assets/js/firebase-init.js?v=20261220d"></script>
+<script src="assets/js/auth.js?v=20261220d"></script>
+<script src="assets/js/icons.js?v=20261220d"></script>
+<script src="assets/js/site-content.js?v=20261220d"></script>
+<script src="assets/js/proyectos-core.js?v=20261220d"></script>
+<script src="assets/js/admin-proyectos.js?v=20261220d"></script>
+<script src="assets/js/propuestas-core.js?v=20261220d"></script>
+<script src="assets/js/admin-propuestas.js?v=20261220d"></script>
+<script src="assets/js/solar-core.js?v=20261220d"></script>
+<script src="assets/js/solar-vista.js?v=20261220d"></script>
+<script src="assets/js/admin-solar.js?v=20261220d"></script>
+<script src="assets/js/admin-perfil.js?v=20261220d"></script>
+<script src="assets/js/admin.js?v=20261220d"></script>
 </body>
 </html>

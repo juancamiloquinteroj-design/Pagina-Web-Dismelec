@@ -9,7 +9,13 @@
 .pp .pa-lista tr.sel td,.pp-arbol tr.sel td{background:var(--sel)}
 
 /* Totales arriba */
-.pp-franja,.pp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:12px;overflow:hidden}
+.pp-franja,.pp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:10px;overflow:hidden}
+/* En la propuesta, los totales van pegados entre el nombre y las pestañas */
+.pa-cab+.pp-franja{margin:calc(-1*var(--p)) calc(-1*var(--p)) 0;border-width:0 0 1px;border-radius:0}
+.pp-kpis{margin:calc(-1*var(--p)) calc(-1*var(--p)) 0;border-width:0 0 1px;border-radius:0}
+#pp-cuerpo>.pp-kpis+.admin-card,#pp-cuerpo>.admin-card:only-child{flex:1 0 auto}
+.pp .pp-kpis+.admin-card{margin:0 calc(-1*var(--p)) calc(-1*var(--p));border:0;border-radius:0}
+.pp>.pp-nota{margin:0 calc(-1*var(--p));border-radius:0}
 .pp-franja>div,.pp-kpis>button{padding:9px 14px;border-right:1px solid var(--border);min-width:0}
 .pp-franja>div:last-child,.pp-kpis>button:last-child{border-right:0}
 .pp-franja span,.pp-franja label,.pp-kpis span{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
@@ -25,14 +31,29 @@
 :root[data-theme="dark"] .pp .py-chip.pp-enviada{background:#1d3f66;color:#cfe3fb}:root[data-theme="dark"] .pp .py-chip.pp-aprobada{background:#17452e;color:#c3efd6}:root[data-theme="dark"] .pp .py-chip.pp-rechazada{background:#57231d;color:#f9d2cc}
 
 /* Dos paneles: estructura y desglose */
-.pp-dos{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start}
-.pp-der{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto}
+#modulo-propuestas:not([hidden]){min-height:100%;display:flex;flex-direction:column}
+#modulo-propuestas>.pp,#pp-cuerpo{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}#pp-cuerpo>*{flex:none}
+#pp-cuerpo>.pp-dos{flex:1 0 auto}
+.pp-dos{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);margin:calc(-1*var(--p));background:var(--surface)}
+.pp .pp-dos>.admin-card{margin:0;border:0;border-radius:0;box-shadow:none}.pp .pp-dos>.pp-izq,.pp .pp-dos>.admin-card:first-child{border-right:1px solid var(--border)}
+.pp-der{position:sticky;top:0;align-self:start;max-height:calc(100vh - 62px);overflow:hidden auto}
+@media (min-width:761px){.pp-der .pa-scroll{overflow:visible}}
 /* Biblioteca: lista angosta, desglose ancho y los totales siempre a la vista */
 .pp-dos.pp-bib{grid-template-columns:minmax(300px,390px) minmax(0,1fr)}
-.pp-bib .pp-der{padding-bottom:0;max-height:max(420px,calc(100vh - 164px))}
-.pp .pp-bib .pp-filtros .pa-buscar{flex:1 0 100%}.pp-bib .pp-filtros select{flex:1}.pp-bib .pa-lista td:first-child{white-space:nowrap}
+.pp .pp-bib .pp-der{padding-bottom:0}
+@media (min-width:1181px){
+  .admin-content:has(.admin-module:not([hidden]) .pp-bib){--p:0px;overflow:hidden}
+  #modulo-propuestas:not([hidden]):has(.pp-bib){height:100%}
+  #pp-cuerpo>.pp-bib{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+  .pp-bib .pp-izq{display:flex;flex-direction:column;min-height:0}.pp .pp-bib .pp-izq{padding-bottom:0}
+  .pp-bib .pp-alto{flex:1;min-height:0;max-height:none;margin:0 -14px;scrollbar-width:thin}
+  .pp-bib .pp-der{position:static;align-self:stretch;max-height:none;scrollbar-width:thin}
+}
+.pp-bib .pa-lista :is(td,th):first-child{padding-left:14px}.pp-bib .pa-lista :is(td,th):last-child{padding-right:14px}
+.pp-bib .pa-lista strong{font-size:12.5px;line-height:1.35;display:block}.pp-bib .pa-lista tr.sel td:first-child{box-shadow:inset 3px 0 var(--blue-500)}
+.pp .pp-bib .pp-filtros .pa-buscar{flex:1 0 100%}.pp-bib .pp-filtros select{flex:1}
 .pp-bib .pp-ficha{grid-template-columns:minmax(0,3fr) 110px 80px minmax(0,1.1fr)}.pp-bib .pp-ficha .ancho{grid-column:auto}
-.pp-fin{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:4px 14px;margin:0 -20px;padding:9px 20px;background:var(--surface);border-top:1px solid var(--border)}
+.pp-fin{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:4px 14px;margin:0 -14px;padding:8px 14px;background:var(--surface);border-top:1px solid var(--border)}
 .pp-fin span{display:block;font-size:11px;color:var(--muted);font-weight:600}.pp-fin strong{font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
 .pp-fin>div:last-child{text-align:right}.pp-fin>div:last-child strong{font-size:16px;color:var(--blue-600)}:root[data-theme="dark"] .pp-fin>div:last-child strong{color:var(--blue-400)}
 .pp-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}

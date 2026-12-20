@@ -121,11 +121,8 @@ document.addEventListener('DOMContentLoaded', () => {
       await authCerrarSesion();
       return;
     }
-    ADMIN_USER = { uid: user.uid, email: user.email, nombre: perfil.nombre || user.email, rol: perfil.rol };
-    document.getElementById('admin-quien').textContent = ADMIN_USER.nombre;
-    document.getElementById('admin-rol-label').textContent = ADMIN_USER.rol === 'admin' ? 'Administrador' : ADMIN_USER.rol;
-    document.getElementById('admin-avatar').textContent = _adminIniciales(ADMIN_USER.nombre);
-    document.getElementById('admin-saludo-nombre').textContent = ADMIN_USER.nombre;
+    ADMIN_USER = { uid: user.uid, email: user.email, nombre: perfil.nombre || user.email, rol: perfil.rol, perfil };
+    adminPerfil.iniciar(); // foto, nombre y cargo arriba a la derecha (admin-perfil.js)
     document.getElementById('admin-gate').hidden = true;
     document.getElementById('admin-panel').hidden = false;
     adminIniciarPanel();
@@ -1349,15 +1346,17 @@ async function adminCargarUsuarios() {
       const u = doc.data();
       const etiquetaRol = u.rol === 'admin' ? 'Equipo DISMELEC' : 'Cliente';
       return `
-        <div class="admin-card-item" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
-          <div>
+        <div class="admin-card-item" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="admin-user-avatar" data-avatar="${doc.id}"></span>
+          <div style="flex:1;min-width:200px">
             <strong style="font-size:14px;color:var(--ink)">${_dmEsc(u.nombre || '(sin nombre)')}</strong>
-            <div class="sub" style="margin:2px 0 0">${_dmEsc(u.email || '')} -- ${etiquetaRol}</div>
+            <div class="sub" style="margin:2px 0 0">${_dmEsc(u.email || '')} -- ${etiquetaRol}${u.cargo ? ` -- ${_dmEsc(u.cargo)}` : ''}${u.telefono ? ` -- ${_dmEsc(u.telefono)}` : ''}</div>
             ${u.rol === 'cliente' ? `<div class="sub" style="margin:2px 0 0" data-proyectos-de="${doc.id}"></div>` : ''}
           </div>
           <button type="button" class="btn btn-outline-dark btn-sm" data-revocar="${doc.id}">Revocar acceso</button>
         </div>`;
     }).join('');
+    snap.docs.forEach((d) => { const a = wrap.querySelector(`[data-avatar="${d.id}"]`); if (a) adminPerfil.avatar(a, d.data().nombre, d.data().foto); });
     PA.anotarUsuarios();
     wrap.querySelectorAll('[data-revocar]').forEach(btn => {
       btn.addEventListener('click', () => adminRevocarUsuario(btn.dataset.revocar, btn));

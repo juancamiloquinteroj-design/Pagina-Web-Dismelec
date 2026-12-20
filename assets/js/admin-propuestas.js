@@ -343,7 +343,7 @@ const PP = (() => {
   function filasApus() {
     const c = $('pp-filas'); if (!c || tab !== 'apus') return;
     const ver = verApus();
-    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Código</th><th>APU</th><th class="n">Costo directo</th></tr></thead><tbody>${ver.slice(0, 400).map((a) => `<tr data-apu="${E(a.id)}" class="${U && U.id === a.id ? 'sel' : ''}"><td>${E(a.codigo)}</td><td><strong>${E(a.nombre)}</strong>${a.grupo ? `<small>${E(a.grupo)}</small>` : ''}</td><td class="n">${PY.plata(costoApu(a).total)}<small>${E(a.unidad)}</small></td></tr>`).join('')}</tbody></table>${ver.length > 400 ? `<p class="pa-sub">Se muestran 400 de ${ver.length}. Busca para ver los demás.</p>` : ''}`
+    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>APU</th><th class="n">Costo directo</th></tr></thead><tbody>${ver.slice(0, 400).map((a) => `<tr data-apu="${E(a.id)}" class="${U && U.id === a.id ? 'sel' : ''}"><td><small>${E([a.codigo, a.grupo].filter(Boolean).join(' · '))}</small><strong>${E(a.nombre)}</strong></td><td class="n">${PY.plata(costoApu(a).total)}<small>${E(a.unidad)}</small></td></tr>`).join('')}</tbody></table>${ver.length > 400 ? `<p class="pa-sub">Se muestran 400 de ${ver.length}. Busca para ver los demás.</p>` : ''}`
       : `<p class="py-vacio">${apus.length ? 'Ningún APU coincide.' : 'La biblioteca está vacía. Crea un APU o cárgalos con la plantilla de Excel, en Materiales y personal.'}</p>`;
   }
   function pintarPanelApu() {
