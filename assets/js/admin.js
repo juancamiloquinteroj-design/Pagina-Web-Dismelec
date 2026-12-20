@@ -170,18 +170,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', () => { notifDrop.hidden = true; });
   }
 
-  // ---- buscador del topbar -- filtra los botones del menú lateral por
-  // el texto visible, no busca dentro de cada módulo ----
-  const buscador = document.getElementById('admin-buscar-modulo');
-  if (buscador) {
-    buscador.addEventListener('input', () => {
-      const q = buscador.value.trim().toLowerCase();
-      document.querySelectorAll('.admin-sidebar-link').forEach((link) => {
-        link.style.display = !q || link.textContent.toLowerCase().includes(q) ? '' : 'none';
-      });
-    });
-  }
-
   adminSetupNav();
 });
 

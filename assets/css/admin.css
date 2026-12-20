@@ -59,9 +59,18 @@ body[data-page="admin"]{font-size:13px}
 .admin-topbar .brand-mini{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink)}
 .admin-topbar .brand-mini img{height:36px}
 .admin-topbar-search{
-  flex:1;max-width:320px;display:flex;align-items:center;gap:8px;
+  position:relative;flex:1;max-width:420px;display:flex;align-items:center;gap:8px;
   background:var(--bg-soft);border:1px solid var(--border);border-radius:9px;padding:8px 12px;color:var(--muted);
 }
+.admin-topbar-search:focus-within{border-color:var(--blue-400)}
+.admin-hallazgos{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:60;max-height:min(70vh,520px);overflow:hidden auto;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-md);padding:6px}
+.admin-hallazgos h3{margin:0;padding:8px 8px 3px;font-size:11px;font-weight:700;color:var(--muted)}
+.admin-hallazgos p{margin:0;padding:6px 8px;font-size:12px;color:var(--muted)}
+.admin-hallazgos button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:6px 8px;border:0;border-radius:7px;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
+.admin-hallazgos button.act,.admin-hallazgos button:hover{background:var(--blue-100)}
+.admin-hallazgos span{min-width:0}.admin-hallazgos strong{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-hallazgos small{display:block;font-size:11.5px;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-hallazgos b{flex:none;text-align:right;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
 .admin-topbar-search svg{width:16px;height:16px;flex:none}
 .admin-topbar-search input{border:0;background:none;outline:none;font:inherit;font-size:13px;color:var(--ink);width:100%}
 .admin-token-pill{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--bg-soft);border:1px solid var(--border);border-radius:99px;padding:6px 12px;white-space:nowrap}

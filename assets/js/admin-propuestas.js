@@ -21,7 +21,7 @@ const PP = (() => {
   let yo = null, soltar = [], listo = false, faltan = null, fallo = '';
   let cfg = {}, ins = vacio(), de = {}, apus = [], props = [];
   let tab = 'props', ptab = 'presu', tipo = 'mat', tope = 150;
-  const f = { props: '', apus: '', ins: '', estado: '', grupo: '' };
+  const f = { props: '', apus: '', ins: '', estado: '', grupo: '', clase: '', mun: '' };
   // P: propuesta abierta; U: APU abierto de la biblioteca; G: ajustes en edición
   let P = null, U = null, G = null, sel = '', cerrados = new Set(), ocupado = false;
 
@@ -37,7 +37,7 @@ const PP = (() => {
     if (!yo || faltan) return; // solo lee la base la primera vez que se abre el módulo
     faltan = new Set(['cfg', 'apus', 'props', ...PR.ORDEN]);
     raiz().innerHTML = '<div class="pa pp"><p class="py-vacio">Cargando…</p></div>';
-    const oir = (k, ref, fn) => soltar.push(ref.onSnapshot((s) => { fn(s); if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size) repintar(k); }, (e) => { fallo = error(e); if (faltan && faltan.size) pintarFallo(); }));
+    const oir = (k, ref, fn) => soltar.push(ref.onSnapshot((s) => { fn(s); if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size) repintar(k); if (k === 'props') dispatchEvent(new Event('dismelec-propuestas')); }, (e) => { fallo = error(e); if (faltan && faltan.size) pintarFallo(); }));
     oir('cfg', com().doc('config'), (s) => { cfg = s.data() || {}; ['eq', 'epp'].forEach((t) => { ins[t] = ins[t].map(alDia); }); indexar(); });
     PR.ORDEN.forEach((t) => oir(t, com().doc(`insumos_${t}`), (s) => { ins[t] = abrirLista(s.data()); if (PR.conDesgaste(t)) ins[t] = ins[t].map(alDia); indexar(); }));
     const docs = (s) => s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
@@ -111,7 +111,7 @@ const PP = (() => {
     cerrarSug();
     if (!faltan || faltan.size) return;
     if (P) { pintarPropuesta(); return; }
-    const acc = { props: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="sencilla" title="Solo el PDF: escribes los renglones y sus valores, sin APUs">Propuesta sencilla</button><button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
+    const acc = { props: '<button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
       apus: '<button type="button" class="btn btn-primary btn-sm" data-a="apu-nuevo">Crear APU</button>',
       ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
       ajustes: '<button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="ajustes-guardar">Guardar</button>' }[tab];
@@ -125,16 +125,23 @@ const PP = (() => {
   function repintar(k) {
     const a = document.activeElement, en = a && raiz().contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
     if (P) return;
-    if (tab === 'props') { if (k === 'props') filasLista(); } else if (tab === 'apus') { if (!U || !U.sucio) { if (U && U.id && !en) { const x = apus.find((q) => q.id === U.id); U = x ? abrirApu(x) : null; pintarPanelApu(); } } filasApus(); } else if (tab === 'ins') { if (en && a.closest('#pp-ins')) refrescarIns(); else pintarIns(); }
+    if (tab === 'props') { if (k === 'props') { if (en) { filasLista(); completarIndirectos(); } else pintarLista(); } } else if (tab === 'apus') { if (!U || !U.sucio) { if (U && U.id && !en) { const x = apus.find((q) => q.id === U.id); U = x ? abrirApu(x) : null; pintarPanelApu(); } } filasApus(); } else if (tab === 'ins') { if (en && a.closest('#pp-ins')) refrescarIns(); else pintarIns(); }
   }
 
   // ------------------------------------------------------------ listado de propuestas
   const vence = (p) => (p.estado === 'enviada' && PR.n0(p.vigencia) && PY.esIso(p.fecha) ? PY.iso(PY.ms(p.fecha) + PR.n0(p.vigencia) * 864e5) : '');
+  // Tipo de propuesta: con APUs o con el precio escrito por actividad
+  const CLASES = { completa: 'Presupuesto por APU', sencilla: 'Cotización por actividad' };
+  const claseDe = (p) => (p.simple ? 'sencilla' : 'completa'), munDe = (p) => String((p.contacto || {}).municipio || '').trim();
+  const municipios = (l) => [...new Map(l.filter(Boolean).map((m) => [PR.norma(m), m])).values()].sort((a, b) => a.localeCompare(b, 'es'));
+  const pasa = (p) => (!f.clase || claseDe(p) === f.clase) && (!f.mun || (f.mun === '-' ? !munDe(p) : PR.norma(munDe(p)) === f.mun));
   function pintarLista() {
-    const cuenta = (e) => props.filter((p) => p.estado === e);
+    const ms = municipios(props.map(munDe));
+    if (f.mun && f.mun !== '-' && !ms.some((m) => PR.norma(m) === f.mun)) f.mun = '';
+    const cuenta = (e) => props.filter((p) => p.estado === e && pasa(p));
     C(`<div class="pp-kpis">${Object.entries(PR.ESTADOS).map(([k, t]) => { const l = cuenta(k); return `<button type="button" data-estado="${k}" aria-pressed="${f.estado === k}"><span>${t}${k === 'borrador' ? '' : 's'}</span><strong>${l.length}</strong><small>${PY.plataM(l.reduce((s, p) => s + PR.n0(p.total), 0))}</small></button>`; }).join('').replace('Borrador</span>', 'Borradores</span>')}</div>
-      <div class="admin-card pa-scroll"><input type="search" class="pa-buscar" data-filtro="props" placeholder="Buscar número, título o cliente" value="${E(f.props)}"><div id="pp-filas"></div></div>`);
-    filasLista();
+      <div class="admin-card pa-scroll"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="props" placeholder="Buscar número, título, cliente o municipio" value="${E(f.props)}"><select data-fsel="clase" aria-label="Tipo de propuesta"><option value="">Todos los tipos</option>${opciones(CLASES, f.clase)}</select><select data-fsel="mun" aria-label="Municipio"><option value="">Todos los municipios</option>${ms.map((m) => `<option value="${E(PR.norma(m))}"${PR.norma(m) === f.mun ? ' selected' : ''}>${E(m)}</option>`).join('')}${props.some((p) => !munDe(p)) ? `<option value="-"${f.mun === '-' ? ' selected' : ''}>Sin municipio</option>` : ''}</select></div><div id="pp-filas"></div></div>`);
+    filasLista(); completarIndirectos();
   }
   // Borra la propuesta con todas sus versiones. Si ya se volvió proyecto, el proyecto queda
   async function borrarPropuesta(p) {
@@ -143,13 +150,24 @@ const PP = (() => {
     (await ref.collection('contenido').get()).docs.forEach((d) => lote.delete(d.ref));
     lote.delete(ref); await lote.commit(); return true;
   }
+  // Costo indirecto (AIU). Las propuestas guardadas antes de tener este dato se
+  // leen una vez y se calcula; no se modifica nada en la base.
+  const indirectos = new Map(), claveInd = (p) => `${p.id}|${p.rev || 0}`;
+  const indirecto = (p) => (p.indirecto != null ? p.indirecto : indirectos.get(claveInd(p)));
+  async function completarIndirectos() {
+    const l = props.filter((p) => p.indirecto == null && !indirectos.has(claveInd(p)));
+    if (!l.length) return;
+    l.forEach((p) => indirectos.set(claveInd(p), null));
+    await Promise.all(l.map(async (p) => { try { const c = PR.propuesta({ caps: [], ...JSON.parse(((await propsRef().doc(p.id).collection('contenido').doc('actual').get()).data() || {}).datos || '{}') }); indirectos.set(claveInd(p), c.a + c.i + c.u); } catch (e) { console.error(e); indirectos.delete(claveInd(p)); } }));
+    if (!P && tab === 'props') filasLista();
+  }
   function filasLista() {
     const c = $('pp-filas'); if (!c) return;
-    const ver = props.filter((p) => (!f.estado || p.estado === f.estado) && PR.coincide(f.props, p.numero, p.titulo, p.cliente)), hoy = PY.hoy();
-    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Número</th><th>Propuesta</th><th>Fecha</th><th>Estado</th><th class="n">Costo directo</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${ver.map((p) => {
+    const ver = props.filter((p) => (!f.estado || p.estado === f.estado) && pasa(p) && PR.coincide(f.props, p.numero, p.titulo, p.cliente, munDe(p))), hoy = PY.hoy();
+    c.innerHTML = ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Número</th><th>Propuesta</th><th>Tipo</th><th>Municipio</th><th>Fecha</th><th>Estado</th><th class="n">Costo directo</th><th class="n" title="Administración, imprevistos y utilidad">Costo indirecto</th><th class="n" title="Con descuento e IVA">Valor total</th><th></th></tr></thead><tbody>${ver.map((p) => {
       const v = vence(p), tarde = v && v < hoy;
-      return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.simple || p.version > 1 ? `<small>${[p.simple && 'Sencilla', p.version > 1 && `Versión ${E(p.version)}`].filter(Boolean).join(' · ')}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
-        <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button> <button type="button" class="pc-mini py-borrar" data-prop-borrar="${E(p.id)}">Eliminar</button></td></tr>`;
+      return `<tr data-abrir="${E(p.id)}"><td>${E(p.numero)}${p.version > 1 ? `<small>Versión ${E(p.version)}</small>` : ''}</td><td><strong>${E(p.titulo)}</strong><small>${E(p.cliente || 'Sin cliente')}</small></td><td>${CLASES[claseDe(p)]}</td><td>${E(munDe(p))}</td><td>${PY.fLarga(p.fecha)}${v ? `<small${tarde ? ' style="color:#c0392b"' : ''}>${tarde ? 'Venció' : 'Vence'} el ${PY.fCorta(v)}</small>` : ''}</td>
+        <td><span class="py-chip pp-${p.estado}">${PR.ESTADOS[p.estado] || ''}</span></td><td class="n">${PY.plata(p.directo)}</td><td class="n">${indirecto(p) == null ? '' : PY.plata(indirecto(p))}</td><td class="n"><strong>${PY.plata(p.total)}</strong></td><td class="n"><button type="button" class="pc-mini" data-duplicar="${E(p.id)}">Duplicar</button> <button type="button" class="pc-mini py-borrar" data-prop-borrar="${E(p.id)}">Eliminar</button></td></tr>`;
     }).join('')}</tbody></table>` : `<p class="py-vacio">${props.length ? 'Ninguna propuesta coincide.' : 'Todavía no hay propuestas. Crea la primera con «Nueva propuesta».'}</p>`;
   }
 
@@ -162,13 +180,14 @@ const PP = (() => {
     });
   }
   const nombresClientes = () => [...new Set([...props.map((p) => p.cliente), ...PA.proyectos().map((p) => (p.datos || {}).cliente)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const listaClientes = () => `<datalist id="pp-clientes">${nombresClientes().map((n) => `<option value="${E(n)}">`).join('')}</datalist>`;
+  const listaClientes = () => `<datalist id="pp-clientes">${nombresClientes().map((n) => `<option value="${E(n)}">`).join('')}</datalist><datalist id="pp-municipios">${municipios([...props.map(munDe), ...PA.proyectos().map((p) => String((p.datos || {}).municipio || '').trim())]).map((n) => `<option value="${E(n)}">`).join('')}</datalist>`;
   const renglon = () => ({ id: uid(), apu: '', cod: '', nombre: '', unidad: 'und', cant: 1, precio: 0 });
   // simple: propuesta de renglones con valor escrito a mano, sin APUs
-  async function nueva(simple) {
-    const r = await dialogo({ titulo: simple ? 'Propuesta sencilla' : 'Nueva propuesta', sub: simple ? 'Escribes los renglones con su valor y descargas el PDF. No necesita APUs.' : '', ok: 'Crear', cuerpo: `<div class="pa-campos pp-uno">${campo('titulo', 'Nombre del proyecto u obra', '', 'required maxlength="200" placeholder="Subestación 112,5 kVA, Planta Norte"')}${campo('cliente', 'Cliente', '', 'maxlength="140" list="pp-clientes"')}${campo('municipio', 'Municipio', '', 'maxlength="80"')}</div>${listaClientes()}` });
+  async function nueva() {
+    const clase = (v, t, s, x = '') => `<label><input type="radio" name="clase" value="${v}"${x}><span><strong>${t}</strong><small>${s}</small></span></label>`;
+    const r = await dialogo({ titulo: 'Nueva propuesta', ok: 'Crear', alAbrir: (d) => d.querySelector('[name=titulo]').focus(), cuerpo: `<div class="pp-clase" role="radiogroup" aria-label="Tipo de propuesta">${clase('completa', 'Completa', `${CLASES.completa}. Incluye APUs.`, ' checked')}${clase('sencilla', 'Sencilla', `${CLASES.sencilla}. Digitas el precio de cada una.`)}</div><div class="pa-campos pp-uno">${campo('titulo', 'Nombre del proyecto u obra', '', 'required maxlength="200" placeholder="Subestación 112,5 kVA, Planta Norte"')}${campo('cliente', 'Cliente', '', 'maxlength="140" list="pp-clientes"')}${campo('municipio', 'Municipio', '', 'maxlength="80" list="pp-municipios"')}</div>${listaClientes()}` });
     if (!r || !r.titulo.trim()) return;
-    const a = ajustes(), ant = props.find((p) => p.cliente && p.cliente === r.cliente.trim());
+    const simple = r.clase === 'sencilla', a = ajustes(), ant = props.find((p) => p.cliente && p.cliente === r.cliente.trim());
     const p = { titulo: r.titulo.trim(), cliente: { ...((ant && ant.contacto) || {}), nombre: r.cliente.trim(), municipio: r.municipio.trim() || ((ant && ant.contacto) || {}).municipio || '' }, vigencia: a.vigencia, a: a.a, i: a.i, u: a.u, iva: a.iva, ivaSobre: a.ivaSobre, textos: { ...a.textos }, caps: [{ nombre: 'Obras eléctricas', items: [] }], descarga: {} };
     if (simple) Object.assign(p, { simple: true, a: 0, i: 0, u: 0, ivaSobre: 'no', caps: [{ nombre: '', items: [renglon()] }] });
     await crear(p);
@@ -198,7 +217,7 @@ const PP = (() => {
       const rev = await dismelecDb.runTransaction(async (tx) => {
         const x = (await tx.get(ref)).data();
         if (x && (x.rev || 0) !== p.rev) throw new Error('Otra persona guardó cambios en esta propuesta. Ciérrala y vuelve a abrirla.');
-        tx.set(ref, { numero: p.numero, titulo: p.titulo.trim(), cliente: (p.cliente.nombre || '').trim(), contacto: p.cliente, fecha: p.fecha, vigencia: PR.n0(p.vigencia), estado: p.estado, version: p.version, total: c.total, directo: c.directo, proyecto: p.proyecto || '', simple: !!p.simple, rev: p.rev + 1, modificado_en: ahora(), modificado_por: yo.nombre });
+        tx.set(ref, { numero: p.numero, titulo: p.titulo.trim(), cliente: (p.cliente.nombre || '').trim(), contacto: p.cliente, fecha: p.fecha, vigencia: PR.n0(p.vigencia), estado: p.estado, version: p.version, total: c.total, directo: c.directo, indirecto: c.a + c.i + c.u, proyecto: p.proyecto || '', simple: !!p.simple, rev: p.rev + 1, modificado_en: ahora(), modificado_por: yo.nombre });
         tx.set(ref.collection('contenido').doc('actual'), { datos });
         return p.rev + 1;
       });
@@ -329,7 +348,7 @@ const PP = (() => {
 
   const camposDatos = () => `<div class="pa-campos"><label style="grid-column:span 2">Nombre de la propuesta<input type="text" data-k="P.titulo" value="${E(P.titulo)}" maxlength="200"></label><label style="grid-column:span 2">Descripción corta (opcional)<input type="text" data-k="P.subtitulo" value="${E(P.subtitulo)}" maxlength="160" placeholder="Servicio de mano de obra especializada"></label><label>Número<input type="text" data-k="P.numero" value="${E(P.numero)}" maxlength="40"></label><label>Fecha<input type="date" data-k="P.fecha" value="${E(P.fecha)}"></label><label>Vigencia (días)${campoN('P.vigencia', P.vigencia, 'c')}</label><label>Ejecución (opcional)<input type="text" data-k="P.ejecucion" value="${E(P.ejecucion)}" maxlength="60" placeholder="1,5 jornadas"></label><label>Equipo de trabajo (opcional)<input type="text" data-k="P.equipo" value="${E(P.equipo)}" maxlength="80" placeholder="1 técnico + 1 ayudante"></label></div>`;
   const camposCliente = () => {
-    const c = P.cliente, k = (n, t, x = 140) => `<label>${t}<input type="text" data-k="P.cliente.${n}" value="${E(c[n])}" maxlength="${x}"${n === 'nombre' ? ' list="pp-clientes"' : ''}></label>`;
+    const c = P.cliente, k = (n, t, x = 140) => `<label>${t}<input type="text" data-k="P.cliente.${n}" value="${E(c[n])}" maxlength="${x}"${n === 'nombre' ? ' list="pp-clientes"' : n === 'municipio' ? ' list="pp-municipios"' : ''}></label>`;
     return `<div class="pa-campos">${k('nombre', 'Cliente o empresa')}${k('nit', 'NIT o cédula', 40)}${k('contacto', 'Atención a')}${k('telefono', 'Teléfono', 40)}${k('correo', 'Correo')}${k('municipio', 'Municipio')}${k('direccion', 'Dirección')}</div>${listaClientes()}`;
   };
   function pintarDatos() {
@@ -678,7 +697,7 @@ const PP = (() => {
     adminIrAModulo('proyectos-gestion');
   }
   const ACC = {
-    nueva: () => nueva(), sencilla: () => nueva(true),
+    nueva,
     renglon: () => { const l = P.caps[0].items; l.push(renglon()); ensuciar(); pintarArbol(); foco(`P.caps.0.items.${l.length - 1}.nombre`); },
     completa: () => { if (!confirm('Los renglones pasan a un presupuesto con capítulos y APUs. Los valores no cambian. ¿Continuar?')) return; P.simple = false; P.caps[0].nombre = P.caps[0].nombre || 'Obras eléctricas'; sel = ''; ensuciar(); pintar(); },
     guardar, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
@@ -834,6 +853,7 @@ const PP = (() => {
       if (x.n) el.value = x.n === 'p' ? PR.ver(PR.numero(el.value) || 0, 2) : PR.verCant(PR.numero(el.value, true) || 0);
       else if (x.p) guardarPersonal(el).catch(mal);
       else if (x.i) guardarCelda(el).catch(mal);
+      else if (x.fsel) { f[x.fsel] = el.value; pintarLista(); const n = m.querySelector(`[data-fsel=${x.fsel}]`); if (n) n.focus(); }
       else if ('grupo' in x && el.tagName === 'SELECT') { f.grupo = el.value; filasApus(); }
       else if (x.k === 'P.cliente.nombre') { // cliente conocido: trae sus datos
         const a = props.find((p) => p.cliente === el.value.trim() && p.contacto), c = P.cliente;
@@ -869,5 +889,11 @@ const PP = (() => {
     addEventListener('beforeunload', (ev) => { if (sucio()) ev.preventDefault(); });
   }
 
-  return { iniciar, detener, mostrar };
+  // Para el buscador general: la lista (null mientras carga) y abrir una propuesta
+  async function irA(id) {
+    adminIrAModulo('propuestas');
+    if (P && P.id === id) return;
+    await abrir(id);
+  }
+  return { iniciar, detener, mostrar, cargar: mostrar, irA, propuestas: () => (faltan && !faltan.has('props') ? props : null) };
 })();

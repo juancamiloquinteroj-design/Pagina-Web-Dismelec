@@ -149,6 +149,10 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-sug button:hover,.pp-sug .act{background:var(--blue-100)}
 .pp-sug small{display:block;color:var(--muted);font-size:11px;font-weight:400}.pp-sug b{font-weight:600;text-align:right;white-space:nowrap}.pp-sug p{margin:6px 9px;color:var(--muted)}
 .pp-dlg .admin-elegir-l{padding-top:12px}
+.pp-clase{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.pp-clase label{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer}
+.pp-clase label:hover{border-color:var(--blue-400)}.pp-clase label:has(:checked){border-color:var(--blue-600);background:var(--sel)}.pp-clase label:has(:focus-visible){outline:2px solid var(--blue-400);outline-offset:2px}
+.pp .pp-clase input,.pp-clase input{width:auto !important;margin:3px 0 0 !important;accent-color:var(--blue-600)}.pp-clase strong{display:block;font-size:14px;color:var(--ink)}.pp-clase small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
 .pp-op{display:flex;flex-direction:column;gap:5px}.pp-op label{display:flex !important;gap:8px;align-items:center;font-size:12.5px !important;font-weight:400 !important;color:var(--ink) !important;cursor:pointer}
 .pp .pp-op input{width:auto !important;margin:0 !important;accent-color:var(--blue-600)}.pp-op h3{margin:8px 0 0}
 .pp-res{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px}.pp-res b{font-size:16px;color:var(--ink)}.pp-res .mal b{color:#b03427}
