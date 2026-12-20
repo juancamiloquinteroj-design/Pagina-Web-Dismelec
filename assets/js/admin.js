@@ -200,6 +200,27 @@ function _adminIniciales(nombre) {
 // cada módulo"). Funciona por simple mostrar/ocultar, sin routing -- no
 // hace falta más para 2 módulos.
 function adminSetupNav() {
+  // Menú compacto: solo íconos; al pasar el mouse (o con Tab) se despliega
+  // encima del contenido. La elección queda guardada en este equipo.
+  const menu = document.getElementById('admin-menu'), boton = document.getElementById('admin-compactar');
+  const compactar = (si) => {
+    menu.classList.toggle('mini', si);
+    boton.setAttribute('aria-pressed', String(si));
+    boton.title = si ? 'Dejar el menú fijo' : 'Compactar menú';
+    boton.setAttribute('aria-label', boton.title);
+  };
+  let guardado = null;
+  try { guardado = localStorage.getItem('dismelec-menu'); } catch (e) { /* sin almacenamiento */ }
+  compactar(guardado === 'mini');
+  boton.addEventListener('click', () => {
+    const si = !menu.classList.contains('mini');
+    compactar(si);
+    boton.blur();
+    // Al compactar se cierra ya, aunque el mouse siga encima
+    menu.classList.toggle('cerrado', si);
+    try { localStorage.setItem('dismelec-menu', si ? 'mini' : 'fijo'); } catch (e) { /* sin almacenamiento */ }
+  });
+  ['mouseenter', 'mouseleave', 'focusin'].forEach((e) => menu.addEventListener(e, () => menu.classList.remove('cerrado')));
   document.querySelectorAll('.admin-sidebar-link').forEach(link => {
     link.addEventListener('click', () => adminIrAModulo(link.dataset.module));
   });

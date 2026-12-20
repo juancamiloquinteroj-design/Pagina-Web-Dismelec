@@ -27,6 +27,14 @@
 /* Dos paneles: estructura y desglose */
 .pp-dos{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start}
 .pp-der{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto}
+/* Biblioteca: lista angosta, desglose ancho y los totales siempre a la vista */
+.pp-dos.pp-bib{grid-template-columns:minmax(300px,390px) minmax(0,1fr)}
+.pp-bib .pp-der{padding-bottom:0;max-height:max(420px,calc(100vh - 164px))}
+.pp .pp-bib .pp-filtros .pa-buscar{flex:1 0 100%}.pp-bib .pp-filtros select{flex:1}.pp-bib .pa-lista td:first-child{white-space:nowrap}
+.pp-bib .pp-ficha{grid-template-columns:minmax(0,3fr) 110px 80px minmax(0,1.1fr)}.pp-bib .pp-ficha .ancho{grid-column:auto}
+.pp-fin{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:4px 14px;margin:0 -20px;padding:9px 20px;background:var(--surface);border-top:1px solid var(--border)}
+.pp-fin span{display:block;font-size:11px;color:var(--muted);font-weight:600}.pp-fin strong{font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pp-fin>div:last-child{text-align:right}.pp-fin>div:last-child strong{font-size:16px;color:var(--blue-600)}:root[data-theme="dark"] .pp-fin>div:last-child strong{color:var(--blue-400)}
 .pp-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
 .pp .pp-filtros .pa-buscar{flex:1;min-width:190px}.pp-filtros select{width:auto !important}
 .pp-alto{max-height:calc(100vh - 270px);min-height:260px;overflow-y:auto}
@@ -126,7 +134,7 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 
 .pp-apu .pa-x{padding:3px 4px}
 @media (max-width:1450px){.pp-dos{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}.pp-apu td,.pp-apu th{padding:2px}}
-@media (max-width:1180px){.pp-dos{grid-template-columns:1fr}.pp-der{position:static;max-height:none}.pp-alto{max-height:340px}}
-@media (max-width:760px){.pp-cierre{grid-template-columns:1fr}.pp-arbol{min-width:600px}.pp-apu{min-width:500px}#pp-arbol{overflow-x:auto}.pp-ficha{grid-template-columns:1fr 1fr}}
+@media (max-width:1180px){.pp-dos,.pp-dos.pp-bib{grid-template-columns:1fr}.pp-der,.pp-bib .pp-der{position:static;max-height:none}.pp-alto{max-height:340px}}
+@media (max-width:760px){.pp-cierre{grid-template-columns:1fr}.pp-arbol{min-width:600px}.pp-apu{min-width:500px}#pp-arbol{overflow-x:auto}.pp-ficha,.pp-bib .pp-ficha{grid-template-columns:1fr 1fr}.pp-fin{grid-template-columns:repeat(3,auto)}}
 
 .pp .pa-lista td.n{white-space:nowrap}
