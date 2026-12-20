@@ -359,82 +359,118 @@ const PPArchivos = (() => {
   async function hojaResumen(p, logo, z) { // z: escala de letra y espacios
     const { doc, W, H, letra } = await B.documento();
     const AZUL = [10, 116, 187], NEGRO = [15, 23, 32], TINTA = [22, 42, 66], TEXTO = [62, 74, 88], GRIS = [104, 118, 134], CLARO = [239, 245, 250], RAYA = [216, 224, 232];
-    const M = 17, AN = W - 2 * M, ABA = 22, c = PR.propuesta(p), cl = p.cliente || {}, tx = p.textos || {}, em = p.empresa || {};
+    const M = 15, AN = W - 2 * M, ABA = 17, c = PR.propuesta(p), cl = p.cliente || {}, tx = p.textos || {}, em = p.empresa || {};
     const der = { align: 'right' }, e = (n) => n * z;
-    const franja = () => { doc.setFillColor(...NEGRO).rect(0, 0, W, 4.2, 'F'); doc.setFillColor(...AZUL).rect(0, 4.2, W, 1.1, 'F'); doc.triangle(W - 74, 0, W - 66, 0, W - 74, 4.2, 'F'); doc.rect(0, 0, W - 74, 4.2, 'F'); };
+    const franja = () => { doc.setFillColor(...NEGRO).rect(0, 0, W, 3.4, 'F'); doc.setFillColor(...AZUL).rect(0, 3.4, W, 0.9, 'F'); doc.triangle(W - 74, 0, W - 67, 0, W - 74, 3.4, 'F'); doc.rect(0, 0, W - 74, 3.4, 'F'); };
+    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); franja(); y = 13; } };
     franja();
-    let y = 11;
-    if (logo) { const h = 14, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, y, w, h, 'logo', 'FAST'); }
-    letra('bold', 10.5, AZUL).text('PROPUESTA COMERCIAL', W - M, y + 3, der);
-    letra('bold', 9, TINTA).text(String(p.numero), W - M, y + 7.2, der);
-    letra('normal', 8.5, GRIS).text([PY.fLarga(p.fecha), em.nit && `NIT ${em.nit}`].filter(Boolean).join('  |  '), W - M, y + 11.4, der);
-    y += 17.5; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, y, W - M, y); y += e(7);
-    letra('bold', 9, AZUL).text('SERVICIOS DE INGENIERÍA ELÉCTRICA', M, y); y += e(8.5);
-    let tam = 22 * z, t;
-    do { letra('bold', tam, TINTA); t = doc.splitTextToSize(p.titulo, AN); } while (t.length > 2 && (tam -= 1) > 12);
-    doc.text(t, M, y, { lineHeightFactor: 1.15 }); y += (t.length - 1) * tam * 0.406 + e(6.5);
-    if (p.subtitulo) { letra('normal', 11.5 * z, GRIS); const s = doc.splitTextToSize(p.subtitulo, AN); doc.text(s, M, y); y += s.length * e(5); }
-    // Cliente a la izquierda; ejecución (o vigencia) a la derecha
-    const lug = [cl.direccion, cl.municipio].filter(Boolean).join(', '), ej = p.ejecucion || p.equipo;
-    const izq = cl.nombre || lug ? ['CLIENTE', cl.nombre || lug, cl.nombre ? lug : ''] : null, dr = ej ? ['EJECUCIÓN', p.ejecucion || p.equipo, p.ejecucion ? p.equipo : ''] : PR.n0(p.vigencia) ? ['VIGENCIA', `${p.vigencia} días`, ''] : null;
-    if (izq || dr) {
-      const alto = (izq && izq[2]) || (dr && dr[2]) ? 19 : 15;
-      doc.setFillColor(...CLARO).rect(M, y, AN, alto, 'F'); doc.setFillColor(...AZUL).rect(M, y, 1.2, alto, 'F');
-      [[izq, M + 5.5, {}, 100], [dr, W - M - 5, der, 66]].forEach(([d, x, al, an]) => {
-        if (!d) return;
-        letra('bold', 7.5, GRIS).text(d[0], x, y + 5.3, al);
-        let q = 11; do letra('bold', q, TINTA); while (doc.getTextWidth(d[1]) > an && (q -= 0.5) > 7);
-        doc.text(d[1], x, y + 10.8, al);
-        if (d[2]) { letra('normal', 8.8, GRIS).text(doc.splitTextToSize(d[2], an)[0], x, y + 15.4, al); }
+
+    // Encabezado: logo, título y número en la misma franja
+    let y = 8.5, xt = M;
+    if (logo) { const h = 12, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, y, w, h, 'logo', 'FAST'); xt = M + w + 6; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(xt - 3, y + 0.5, xt - 3, y + 11.5); }
+    letra('bold', 8.5, AZUL).text('PROPUESTA COMERCIAL', W - M, y + 3, der);
+    letra('bold', 8.5, TINTA).text(String(p.numero), W - M, y + 7, der);
+    letra('normal', 8, GRIS).text([PY.fLarga(p.fecha), em.nit && `NIT ${em.nit}`].filter(Boolean).join('  |  '), W - M, y + 11, der);
+    const at = W - M - 50 - xt;
+    let tam = 14, t;
+    do { letra('bold', tam, TINTA); t = doc.splitTextToSize(p.titulo, at); } while (t.length > 2 && (tam -= 0.5) > 8);
+    const sub = p.subtitulo ? letra('normal', 8.5, GRIS).splitTextToSize(p.subtitulo, at)[0] : '', it = tam * 0.4, alto = t.length * it + (sub ? 4 : 0);
+    letra('bold', tam, TINTA);
+    let yt = y + Math.max(0, (12 - alto) / 2) + it * 0.8;
+    t.forEach((q) => { doc.text(q, xt, yt); yt += it; });
+    if (sub) { letra('normal', 8.5, GRIS).text(sub, xt, yt); yt += 4; }
+    y = Math.max(y + 12, yt - it * 0.8) + 3;
+
+    // Datos del cliente: una sola franja delgada
+    const datos = [['CLIENTE', cl.nombre], ['UBICACIÓN', [cl.direccion, cl.municipio].filter(Boolean).join(', ')], ['EJECUCIÓN', [p.ejecucion, p.equipo].filter(Boolean).join(' · ')], ['VIGENCIA', PR.n0(p.vigencia) ? `${p.vigencia} días` : '']].filter(([, v]) => v);
+    if (datos.length) {
+      const util = AN - 9, sep = 7, medir = () => datos.map(([r, v]) => Math.max(letra('bold', 9, TINTA).getTextWidth(v), letra('bold', 6.5, GRIS).getTextWidth(r)));
+      const anchos = medir(), libre = util - sep * (datos.length - 1), total = anchos.reduce((q, v) => q + v, 0);
+      // Si no caben, los largos ceden espacio y se parten en dos líneas
+      if (total > libre) { const tope = libre / datos.length, cortos = anchos.filter((v) => v <= tope), resto = (libre - cortos.reduce((q, v) => q + v, 0)) / (datos.length - cortos.length); anchos.forEach((v, i) => { if (v > tope) anchos[i] = resto; }); }
+      const l = datos.map(([, v], i) => letra('bold', 9, TINTA).splitTextToSize(v, anchos[i] + 0.2).slice(0, 2)), h = Math.max(...l.map((q) => q.length)) > 1 ? 13.2 : 9.6;
+      doc.setFillColor(...CLARO).rect(M, y, AN, h, 'F'); doc.setFillColor(...AZUL).rect(M, y, 1, h, 'F');
+      const hueco = datos.length > 1 && total <= libre ? (util - total) / (datos.length - 1) : sep;
+      let x = M + 5;
+      datos.forEach(([r], i) => {
+        const fin = i && i === datos.length - 1 && total <= libre, xx = fin ? W - M - 4 : x, al = fin ? der : {};
+        letra('bold', 6.5, GRIS).text(r, xx, y + 3.6, al);
+        letra('bold', 9, TINTA).text(l[i], xx, y + 7.5, { ...al, lineHeightFactor: 1.15 });
+        x += anchos[i] + hueco;
       });
-      y += alto + e(7.5);
-    } else y += 3;
-    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); franja(); y = 16; } };
+      y += h + e(5.5);
+    } else y += 2;
+
     let ns = 0;
-    const seccion = (s) => { cabe(16); letra('bold', 12.5 * z, AZUL).text(String(++ns).padStart(2, '0'), M, y); letra('bold', 12.5 * z, TINTA).text(s, M + 9, y); y += e(5.8); };
+    const seccion = (s) => { cabe(14); letra('bold', 9.8 * z, AZUL).text(String(++ns).padStart(2, '0'), M, y); letra('bold', 9.8 * z, TINTA).text(s, M + 7, y); y += e(4.9); };
+    const TP = 8.3 * z, IL = e(3.65);
     const parrafo = (s, rot) => {
-      const tam2 = 9.3 * z;
-      letra('bold', tam2, TINTA); const sangra = rot ? doc.getTextWidth(`${rot}: `) : 0;
-      letra('normal', tam2, TEXTO);
+      letra('bold', TP, TINTA); const sangra = rot ? doc.getTextWidth(`${rot}: `) : 0;
+      letra('normal', TP, TEXTO);
       // La primera línea empieza después del rótulo en negrilla
       const pal = s.split(' '); let prim = '';
       while (pal.length && doc.getTextWidth(`${prim} ${pal[0]}`.trim()) <= AN - sangra) prim = `${prim} ${pal.shift()}`.trim();
       const l = [prim, ...(pal.length ? doc.splitTextToSize(pal.join(' '), AN) : [])];
-      l.forEach((q, i) => { cabe(4.5); if (!i && rot) letra('bold', tam2, TINTA).text(`${rot}:`, M, y); letra('normal', tam2, TEXTO).text(q, M + (i ? 0 : sangra), y); y += e(4.3); });
-      y += e(1.5);
+      l.forEach((q, i) => { cabe(IL); if (!i && rot) letra('bold', TP, TINTA).text(`${rot}:`, M, y); letra('normal', TP, TEXTO).text(q, M + (i ? 0 : sangra), y); y += IL; });
+      y += e(1.2);
     };
     const juntar = (k) => String(tx[k] || '').split('\n').map((s) => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean).map((s, i, a) => (i < a.length - 1 && !/[.;:,]$/.test(s) ? `${s}.` : s)).join(' ');
-    if (juntar('alcance')) { seccion('Alcance técnico'); parrafo(juntar('alcance')); y += e(3.5); }
-    seccion('Oferta económica'); y -= e(1.8);
-    const filas = conceptos(p, c), alto = filas.length > 14 ? 1.3 : 1.7, cel = { top: e(alto), bottom: e(alto), left: 3, right: 4.5 };
-    const est = { cap: { fontStyle: 'bold', textColor: TINTA, fillColor: [214, 231, 244] }, sub: { fontStyle: 'bold', textColor: TINTA, fillColor: CLARO }, tot: { fontStyle: 'bold', textColor: TINTA, fillColor: CLARO }, it: {}, aiu: {} };
-    const fila = ([n, t, v, k]) => [...(/^(tot|aiu)$/.test(k) ? [{ content: t, colSpan: 2, styles: { ...est[k], cellPadding: { ...cel, left: 4.5 } } }] : [{ content: n, styles: { ...est[k], cellPadding: { ...cel, left: 4.5 } } }, { content: t, styles: est[k] }]), { content: PY.plata(v), styles: est[k] }];
-    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [[{ content: 'Ítem', styles: { cellPadding: { ...cel, left: 4.5 } } }, 'Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]], body: filas.map(fila),
-      styles: { font: 'helvetica', fontSize: 9.2 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle', lineColor: RAYA, lineWidth: { bottom: 0.15 } }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 18 }, 2: { halign: 'right', textColor: TINTA, cellWidth: 42 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
-    y = doc.lastAutoTable.finalY;
-    const conIva = p.ivaSobre !== 'no', cuentas = [];
-    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, 'bold', TINTA], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, 'bold', AZUL], ['Subtotal con descuento', c.base, 'bold', TINTA]);
-    else if (conIva) cuentas.push(['Subtotal', c.antes, 'bold', TINTA]);
-    if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, 'normal', TEXTO]);
-    cabe(cuentas.length * e(6) + 24);
-    doc.setDrawColor(...RAYA).line(M, y, W - M, y); y += e(5.6);
-    cuentas.forEach(([a, v, f, col]) => { letra(f, 9.5 * z, col).text(a, M + 4.5, y); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 4.5, y, der); y += e(6); });
-    y -= e(2.2);
-    const at = e(17);
-    doc.setFillColor(...AZUL).rect(M, y, AN, at, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.8, at, 'F');
-    letra('bold', 10.5 * z, [255, 255, 255]).text('VALOR TOTAL', M + 6, y + at * 0.42);
-    letra('normal', 8.5 * z, [226, 240, 250]).text(`${conIva ? 'IVA incluido  |  ' : ''}Pesos colombianos`, M + 6, y + at * 0.72);
-    letra('bold', 22 * z, [255, 255, 255]).text(PY.plata(c.total), W - M - 5, y + at * 0.64, der);
-    y += at + e(8);
-    const cond = [['incluye', 'Incluye'], ['exclusiones', 'No incluye'], ['plazo', 'Plazo'], ['pago', 'Forma de pago'], ['garantia', 'Garantía'], ['notas', 'Observaciones']].map(([k, r]) => [r, juntar(k)]).filter(([, s]) => s);
+    if (juntar('alcance')) { seccion('Alcance técnico'); parrafo(juntar('alcance')); y += e(3.4); }
+
+    seccion('Oferta económica'); y -= e(2.2);
+    const filas = conceptos(p, c), tabla = filas.filter((q) => !/^(tot|aiu)$/.test(q[3])), suma = filas.filter((q) => /^(tot|aiu)$/.test(q[3]));
+    const cel = { top: e(1.05), bottom: e(1.05), left: 3, right: 3.5 }, num = { ...cel, left: 3.5 };
+    const est = { cap: { fontStyle: 'bold', textColor: TINTA, fillColor: [222, 235, 246] }, sub: {}, it: {} };
+    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 11, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [[{ content: 'Ítem', styles: { cellPadding: num } }, 'Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]],
+      body: tabla.map(([n, q, v, k]) => [{ content: n, styles: { ...est[k], cellPadding: num } }, { content: q, styles: { ...est[k], cellPadding: k === 'sub' ? { ...cel, left: 5.5 } : cel } }, { content: PY.plata(v), styles: est[k] }]),
+      styles: { font: 'helvetica', fontSize: 8.4 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle', lineColor: RAYA, lineWidth: { bottom: 0.15 } }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 * z },
+      columnStyles: { 0: { cellWidth: 13 }, 2: { halign: 'right', textColor: TINTA, cellWidth: 36 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
+    y = doc.lastAutoTable.finalY + e(2.5);
+
+    // Abajo: valor total a la izquierda y, al lado, cómo se llega a él
+    const conIva = p.ivaSobre !== 'no', cuentas = suma.map(([, q, v, k]) => [q, v, k === 'tot']);
+    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, true], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false], ['Subtotal con descuento', c.base, true]);
+    else if (conIva) cuentas.push(['Subtotal', c.antes, true]);
+    if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, false]);
+    const IF = e(4.5), hc = Math.max(cuentas.length * IF + e(2), 21), anc = cuentas.length ? 84 : 0, at2 = AN - anc - (anc ? 3 : 0);
+    cabe(hc + 2);
+    doc.setFillColor(...AZUL).rect(M, y, at2, hc, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.4, hc, 'F');
+    const son = PR.letras(c.total), ls = son ? letra('normal', 7.2, [226, 240, 250]).splitTextToSize(`Son: ${son}.`, at2 - 10).slice(0, 3) : [];
+    let yv = y + (hc - (15 + ls.length * 3)) / 2 + 3;
+    letra('bold', 8.5, [255, 255, 255]).text('VALOR TOTAL', M + 6, yv);
+    letra('normal', 7.5, [226, 240, 250]).text(conIva ? 'IVA incluido' : 'Pesos colombianos', M + at2 - 5, yv, der);
+    letra('bold', 19, [255, 255, 255]).text(PY.plata(c.total), M + 6, yv += 8);
+    if (ls.length) letra('normal', 7.2, [226, 240, 250]).text(ls, M + 6, yv + 5, { lineHeightFactor: 1.2 });
+    let yc = y + (hc - cuentas.length * IF) / 2 + IF * 0.68;
+    if (anc) doc.setFillColor(...CLARO).rect(W - M - anc, y, anc, hc, 'F');
+    cuentas.forEach(([q, v, f]) => { letra(f ? 'bold' : 'normal', 8.4 * z, f ? TINTA : TEXTO).text(q, W - M - anc + 3.5, yc); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 3.5, yc, der); yc += IF; });
+    y += hc + e(7);
+
+    // Condiciones en dos columnas; las muy largas, a todo el ancho
+    const cond = [['incluye', 'Incluye'], ['exclusiones', 'No incluye'], ['plazo', 'Plazo'], ['pago', 'Forma de pago'], ['garantia', 'Garantía'], ['notas', 'Observaciones']].map(([k, r]) => [r, juntar(k)]).filter(([, q]) => q);
     if (PR.n0(p.vigencia)) cond.push(['Validez', `${p.vigencia} días calendario a partir de la fecha de la oferta.`]);
-    if (cond.length) { seccion('Condiciones comerciales'); cond.forEach(([r, s]) => parrafo(s, r)); }
+    if (cond.length) {
+      seccion('Condiciones comerciales');
+      const ac = (AN - 8) / 2; let par = [];
+      const soltar = () => {
+        if (!par.length) return;
+        const h = IL * (1 + Math.max(...par.map((q) => q.l.length)));
+        cabe(h);
+        par.forEach((q, i) => { const x = M + i * (ac + 8); letra('bold', TP, TINTA).text(q.r, x, y); letra('normal', TP, TEXTO); q.l.forEach((w, k) => doc.text(w, x, y + IL * (k + 1))); });
+        y += h + e(2); par = [];
+      };
+      cond.forEach(([r, q]) => {
+        const l = letra('normal', TP, TEXTO).splitTextToSize(q, ac);
+        if (l.length > 8) { soltar(); parrafo(q, r); return; }
+        par.push({ r, l }); if (par.length === 2) soltar();
+      });
+      soltar();
+    }
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
-      doc.setPage(i); doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, H - 15, W - M, H - 15);
-      letra('bold', 8.3, TINTA).text(`DISMELEC INGENIEROS S.A.S.${em.ciudad ? `  |  ${em.ciudad}` : ''}`, M, H - 10.5);
-      letra('normal', 8.3, GRIS).text(`Propuesta comercial  •  ${i} / ${n}`, W - M, H - 10.5, der);
+      doc.setPage(i); doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, H - 12, W - M, H - 12);
+      letra('bold', 7.5, TINTA).text(`DISMELEC INGENIEROS S.A.S.${em.ciudad ? `  |  ${em.ciudad}` : ''}`, M, H - 8);
+      letra('normal', 7.5, GRIS).text(`Propuesta comercial  •  ${i} / ${n}`, W - M, H - 8, der);
     }
     return doc;
   }

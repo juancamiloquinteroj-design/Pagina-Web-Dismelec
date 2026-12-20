@@ -249,7 +249,7 @@ const PA = (() => {
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="encadenar" style="align-self:flex-end" title="Cada etapa empieza el día siguiente de terminar la anterior; se conservan las duraciones">Encadenar fechas</button>
         <label class="pa-lab der">Plantilla<select id="pa-plantilla">${plantillas(tipoPista()).map((x, i) => `<option value="${i}">${E(x.nombre)}</option>`).join('')}</select></label>
         <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla" style="align-self:flex-end">Aplicar</button>
-        <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla-guardar" style="align-self:flex-end" title="Deja esta lista por defecto para los proyectos nuevos">Guardar como plantilla</button></div>
+        <button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla-guardar" style="align-self:flex-end" title="Deja esta lista por defecto para los proyectos nuevos">Guardar plantilla</button></div>
       <div class="pa-scroll"><table class="pa-tabla pa-cron${esLegal ? ' leg' : ''}"><thead><tr><th></th><th>${esLegal ? 'Trámite' : 'Etapa'}</th><th>Inicio</th><th>Días</th><th>Fin</th><th title="Márcalo si depende de otra cosa, por ejemplo del avance de la construcción">Sin fecha</th>${conPeso() ? '<th title="Cuánto pesa la etapa en el avance total. Si todos quedan en 0, pesa según su duración.">Peso</th>' : ''}<th>Avance %</th>${esLegal ? '<th>Responsable y radicado</th>' : '<th>Responsable</th>'}${esLegal ? '' : '<th title="Separadas por punto y coma. El cliente las ve al tocar la etapa.">Actividades</th>'}<th>Nota para el cliente</th>${esLegal ? '<th>Aprobaciones (PDF)</th>' : ''}<th></th></tr></thead>
         <tbody id="pa-cron"></tbody></table></div>
       <div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="etapa">${esLegal ? 'Agregar trámite' : 'Agregar etapa'}</button><span class="pa-sub" id="pa-cron-nota"></span></div></div>
@@ -487,7 +487,7 @@ const PA = (() => {
 
   // ---- mensajes
   function pintarMensajes() {
-    C(`<div class="admin-card" style="max-width:820px"><div class="py-chat" id="pa-chat"></div><form class="py-escribir" id="pa-msj"><textarea id="pa-texto" maxlength="2000" placeholder="Responder al cliente" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pa-msj-error"></p></div>`);
+    C(`<div class="admin-card pa-mensajes"><div class="py-chat" id="pa-chat"></div><form class="py-escribir" id="pa-msj"><textarea id="pa-texto" maxlength="2000" placeholder="Responder al cliente" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pa-msj-error"></p></div>`);
     pintarChat();
   }
   function pintarChat() { const el = $('pa-chat'); if (!el) return; el.innerHTML = PY.mensajesHtml(A.mensajes || [], true, () => true); el.scrollTop = el.scrollHeight; leer(); }
@@ -594,7 +594,7 @@ const PA = (() => {
       await db().collection('config').doc('portal').set({ plantillas: pl }, { merge: true });
       config = { ...config, plantillas: pl };
       if ($('pa-plantilla')) $('pa-plantilla').innerHTML = plantillas(tipoPista()).map((x, i) => `<option value="${i}">${E(x.nombre)}</option>`).join('');
-      b.textContent = 'Plantilla guardada'; setTimeout(() => { b.textContent = 'Guardar como plantilla'; }, 2500);
+      b.textContent = 'Plantilla guardada'; setTimeout(() => { b.textContent = 'Guardar plantilla'; }, 2500);
     },
     rubro: () => { A.q.rubros.push({ nombre: '', valor: 0, ejecutado: 0 }); ensuciar(); pintarPresu(); },
     pago: () => { A.q.pagos.push({ concepto: '', fecha: PY.hoy(), valor: 0, estado: 'pendiente' }); ensuciar(); pintarPresu(); },

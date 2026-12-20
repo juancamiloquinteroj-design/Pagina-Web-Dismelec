@@ -42,7 +42,7 @@
 .pp-dos.pp-bib{grid-template-columns:minmax(300px,390px) minmax(0,1fr)}
 .pp .pp-bib .pp-der{padding-bottom:0}
 @media (min-width:1181px){
-  .admin-content:has(.admin-module:not([hidden]) .pp-bib){--p:0px;overflow:hidden}
+  .admin-content:has(.admin-module:not([hidden]) .pp-bib){overflow:hidden}
   #modulo-propuestas:not([hidden]):has(.pp-bib){height:100%}
   #pp-cuerpo>.pp-bib{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
   .pp-bib .pp-izq{display:flex;flex-direction:column;min-height:0}.pp .pp-bib .pp-izq{padding-bottom:0}
