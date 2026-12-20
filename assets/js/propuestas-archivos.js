@@ -427,23 +427,25 @@ const PPArchivos = (() => {
       columnStyles: { 0: { cellWidth: 13 }, 2: { halign: 'right', textColor: TINTA, cellWidth: 36 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
     y = doc.lastAutoTable.finalY + e(2.5);
 
-    // Abajo: valor total a la izquierda y, al lado, cómo se llega a él
+    // Abajo: cómo se llega al total y, cerrando, el valor en una franja a todo el ancho
     const conIva = p.ivaSobre !== 'no', cuentas = suma.map(([, q, v, k]) => [q, v, k === 'tot']);
     if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, true], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false], ['Subtotal con descuento', c.base, true]);
     else if (conIva) cuentas.push(['Subtotal', c.antes, true]);
     if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, false]);
-    const IF = e(4.5), hc = Math.max(cuentas.length * IF + e(2), 21), anc = cuentas.length ? 84 : 0, at2 = AN - anc - (anc ? 3 : 0);
-    cabe(hc + 2);
-    doc.setFillColor(...AZUL).rect(M, y, at2, hc, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.4, hc, 'F');
-    const son = PR.letras(c.total), ls = son ? letra('normal', 7.2, [226, 240, 250]).splitTextToSize(`Son: ${son}.`, at2 - 10).slice(0, 3) : [];
-    let yv = y + (hc - (15 + ls.length * 3)) / 2 + 3;
-    letra('bold', 8.5, [255, 255, 255]).text('VALOR TOTAL', M + 6, yv);
-    letra('normal', 7.5, [226, 240, 250]).text(conIva ? 'IVA incluido' : 'Pesos colombianos', M + at2 - 5, yv, der);
-    letra('bold', 19, [255, 255, 255]).text(PY.plata(c.total), M + 6, yv += 8);
-    if (ls.length) letra('normal', 7.2, [226, 240, 250]).text(ls, M + 6, yv + 5, { lineHeightFactor: 1.2 });
-    let yc = y + (hc - cuentas.length * IF) / 2 + IF * 0.68;
-    if (anc) doc.setFillColor(...CLARO).rect(W - M - anc, y, anc, hc, 'F');
-    cuentas.forEach(([q, v, f]) => { letra(f ? 'bold' : 'normal', 8.4 * z, f ? TINTA : TEXTO).text(q, W - M - anc + 3.5, yc); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 3.5, yc, der); yc += IF; });
+    const IF = e(4.6), hp = cuentas.length ? cuentas.length * IF + e(2) : 0;
+    const son = PR.letras(c.total), tv = PY.plata(c.total), av = letra('bold', 18, [255, 255, 255]).getTextWidth(tv);
+    const ls = son ? letra('normal', 7.6, [226, 240, 250]).splitTextToSize(`Son: ${son}.`, AN - av - 18).slice(0, 2) : [], hc = 10.5 + ls.length * 3.2;
+    cabe(hp + hc + 2);
+    if (hp) doc.setFillColor(...CLARO).rect(M, y, AN, hp, 'F');
+    let yc = y + e(1) + IF * 0.68;
+    cuentas.forEach(([q, v, f]) => { letra(f ? 'bold' : 'normal', 8.4 * z, f ? TINTA : TEXTO).text(q, M + 16, yc); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 3.5, yc, der); yc += IF; });
+    y += hp;
+    doc.setFillColor(...AZUL).rect(M, y, AN, hc, 'F'); doc.setFillColor(...NEGRO).rect(M, y, 1.4, hc, 'F');
+    const yv = y + 6.6;
+    letra('bold', 11, [255, 255, 255]).text('VALOR TOTAL', M + 6, yv); const xv = M + 8.5 + doc.getTextWidth('VALOR TOTAL');
+    letra('normal', 7.6, [226, 240, 250]).text(conIva ? 'IVA incluido' : 'Pesos colombianos', xv, yv);
+    if (ls.length) doc.text(ls, M + 6, yv + 4.4, { lineHeightFactor: 1.2 });
+    letra('bold', 18, [255, 255, 255]).text(tv, W - M - 3.5, y + hc / 2 + 2.25, der);
     y += hc + e(7);
 
     // Condiciones en dos columnas; las muy largas, a todo el ancho
@@ -738,7 +740,7 @@ const PPArchivos = (() => {
       return l.join('+');
     };
     p.caps.forEach((q, i) => {
-      const r = poner(++n, [i + 1, q.nombre, '', '', '', q.items.length ? { formula: sumaCap(q, i, n + 1, 'F'), result: c.caps[i].sub } : 0], { bold: true });
+      const r = poner(++n, [i + 1, q.nombre, '', '', '', q.items.length ? { formula: sumaCap(q, i, n, 'F'), result: c.caps[i].sub } : 0], { bold: true });
       pintar(r, CEL); r.getCell(1).alignment = { horizontal: 'left' }; r.getCell(6).numFmt = COP; subs.push(`F${n}`); capFila[i] = n; cg[i] = {};
       grupos.forEach((g) => { cg[i][g] = 0; });
       const escribirItem = ({ j, n: num }) => {

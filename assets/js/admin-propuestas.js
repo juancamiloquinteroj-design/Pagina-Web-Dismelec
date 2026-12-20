@@ -277,9 +277,12 @@ const PP = (() => {
   }
 
   // Rendimiento común de las filas por día ('' si hay varios)
-  const conRend = PR.conRend, comun = PR.rendimiento;
+  // Sin filas por día todavía, el rendimiento se guarda en el APU (o la actividad)
+  // y lo toman las filas que se agreguen después.
+  const conRend = PR.conRend, comun = PR.rendimiento, dueno = () => (P ? item() : U) || {};
+  const rendDe = (u) => (conRend(u.lineas).length ? comun(u.lineas) : u.rend || '');
   function rendTodo(v) {
-    conRend(lineas()).forEach((x) => { x.rend = v; });
+    dueno().rend = v; conRend(lineas()).forEach((x) => { x.rend = v; });
     raiz().querySelectorAll('#pp-panel [data-k$=".rend"]').forEach((e) => { e.value = PR.verCant(v); });
     ensuciar(); refrescar();
   }
@@ -293,7 +296,7 @@ const PP = (() => {
       v.T = PY.plata(s.total); h.barra = barra(s); if (U && !P) v.uni = U.unidad;
       const q = P || ajustes(), z = PR.cierre(s.total, q), pc = (n) => `${PR.ver(n, 2)} %`;
       Object.assign(v, { tza: `Administración ${pc(q.a)}`, za: PY.plata(z.a), tzi: `Imprevistos ${pc(q.i)}`, zi: PY.plata(z.i), tzu: `Utilidad ${pc(q.u)}`, zu: PY.plata(z.u), tzs: 'Total APU', zs: PY.plata(z.antes), tzv: q.ivaSobre === 'no' ? 'Sin IVA' : `IVA ${pc(q.iva)}${q.ivaSobre === 'utilidad' ? ' sobre la utilidad' : ''}`, zv: PY.plata(z.iva), tzt: 'Total con IVA', zt: PY.plata(z.total) });
-      const r = raiz().querySelector('[data-rend]'), c = comun(l); if (r && r !== document.activeElement) { r.value = c === '' ? '' : PR.verCant(c); r.placeholder = conRend(l).length ? 'varios' : ''; r.disabled = !conRend(l).length; }
+      const r = raiz().querySelector('[data-rend]'), c = rendDe(dueno()); if (c !== '') dueno().rend = c; if (r && r !== document.activeElement) { r.value = c === '' ? '' : PR.verCant(c); r.placeholder = conRend(l).length ? 'varios' : ''; }
     }
     if (P) {
       const c = PR.propuesta(P), it = item(), m = Object.fromEntries(PR.ORDEN.map((t) => [t, 0]));
@@ -333,7 +336,7 @@ const PP = (() => {
   const deVersion = (v) => ({ ...JSON.parse(v.datos), titulo: v.titulo, numero: v.numero, version: v.version, fecha: v.fecha, vigencia: v.vigencia });
 
   // ------------------------------------------------------------ biblioteca de APUs
-  const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', lineas: (a.lineas || []).map(completa), sucio: false });
+  const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', rend: a.rend || 0, lineas: (a.lineas || []).map(completa), sucio: false });
   const grupos = () => [...new Set(apus.map((a) => a.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   function pintarApus() {
     C(`<div class="pp-dos pp-bib"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-pdf" title="Los APUs de la lista, uno por página">PDF</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por hoja, con fórmulas">Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
@@ -357,7 +360,7 @@ const PP = (() => {
     // un cambio llegado de la base repinta el panel sin borrar el «Guardado»
     refrescar(); if (U.sucio) estado(); else $('pp-guardar').disabled = true;
   }
-  const fichaApu = (u) => ({ codigo: String(u.codigo || '').trim() || PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: String(u.nombre || '').trim(), unidad: String(u.unidad || '').trim() || 'und', grupo: String(u.grupo || '').trim(), nota: u.nota || '', lineas: u.lineas.map((l) => ({ t: l.t, id: l.id, cant: PR.n0(l.cant), rend: PR.n0(l.rend), ...(l.t === 'mo' ? { ded: PR.dedicacion(l) } : {}) })), modificado_en: ahora(), modificado_por: yo.nombre });
+  const fichaApu = (u) => ({ codigo: String(u.codigo || '').trim() || PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: String(u.nombre || '').trim(), unidad: String(u.unidad || '').trim() || 'und', grupo: String(u.grupo || '').trim(), nota: u.nota || '', rend: PR.n0(rendDe(u)), lineas: u.lineas.map((l) => ({ t: l.t, id: l.id, cant: PR.n0(l.cant), rend: PR.n0(l.rend), ...(l.t === 'mo' ? { ded: PR.dedicacion(l) } : {}) })), modificado_en: ahora(), modificado_por: yo.nombre });
   async function guardarApu() {
     const d = fichaApu(U);
     if (!d.nombre) { estado('Escribe el nombre del APU.', true); return; }
@@ -368,7 +371,7 @@ const PP = (() => {
     try { await ref.set(d); if (U) { U.id = ref.id; U.codigo = d.codigo; } pintarApus(); estado('Guardado'); } catch (e) { if (U) U.sucio = true; estado(error(e), true); }
   }
   // APU de la biblioteca -> actividad de una propuesta
-  const aItem = (a, cant) => ({ id: uid(), apu: a.id, cod: a.codigo, nombre: a.nombre, unidad: a.unidad, cant, lineas: (a.lineas || []).map(completa) });
+  const aItem = (a, cant) => ({ id: uid(), apu: a.id, cod: a.codigo, nombre: a.nombre, unidad: a.unidad, cant, rend: a.rend || 0, lineas: (a.lineas || []).map(completa) });
 
   // ------------------------------------------------------------ materiales y personal
   // Equipos, EPP y transporte se pueden escribir por mes o por día
@@ -583,7 +586,7 @@ const PP = (() => {
     const l = lineas(), x = o.nuevo ? await insumoNuevo(k, o.nuevo) : o.x;
     if (!x || lineas() !== l) return;
     if (l.some((q) => q.id === x.id && !PR.esPct(q)) && !confirm(`«${x.nombre}» ya está en este APU. ¿Agregarlo otra vez?`)) return;
-    l.push({ ...completa({ t: k, id: x.id, cant: 1, rend: comun(l) || 1 }), nombre: x.nombre, unidad: x.unidad, precio: x.precio, cod: x.cod });
+    l.push({ ...completa({ t: k, id: x.id, cant: 1, rend: rendDe(dueno()) || 1 }), nombre: x.nombre, unidad: x.unidad, precio: x.precio, cod: x.cod });
     ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); refrescar(); estado();
     foco(`${rutaLineas()}.${l.length - 1}.cant`);
   }
@@ -654,12 +657,12 @@ const PP = (() => {
     subcap: () => { if (!P.caps.length) { estado('Agrega primero un capítulo.', true); return; } nuevoSub(sel ? +sel.split('.')[0] : P.caps.length - 1); },
     cap: () => { P.caps.push({ nombre: '', items: [] }); ensuciar(); pintarArbol(); foco(`P.caps.${P.caps.length - 1}.nombre`); },
     armar: () => { const it = item(); it.lineas = []; it.manual = it.precio; delete it.precio; ensuciar(); pintarPanel(); },
-    'apu-traer': () => { const it = item(), a = apus.find((q) => q.id === it.apu); if (!a || !confirm('Se reemplazan los insumos, rendimientos y precios de esta actividad por los de la biblioteca. ¿Continuar?')) return; it.lineas = a.lineas.map(completa); ensuciar(); pintarPanel(); },
+    'apu-traer': () => { const it = item(), a = apus.find((q) => q.id === it.apu); if (!a || !confirm('Se reemplazan los insumos, rendimientos y precios de esta actividad por los de la biblioteca. ¿Continuar?')) return; it.rend = a.rend || 0; it.lineas = a.lineas.map(completa); ensuciar(); pintarPanel(); },
     'apu-a-biblioteca': async () => {
       const it = item(), a = apus.find((q) => q.id === it.apu);
       const r = await dialogo({ titulo: 'Guardar en la biblioteca', sub: 'Los precios de la biblioteca son los de Materiales y personal.', ok: 'Guardar', cuerpo: `<div class="pa-campos pp-uno">${campo('nombre', 'Nombre', it.nombre, 'required maxlength="300"')}${campo('grupo', 'Grupo', a ? a.grupo : '', 'maxlength="80"')}${a ? `<div class="pp-op"><label><input type="radio" name="como" value="nuevo" checked> Guardar como APU nuevo</label><label><input type="radio" name="como" value="mismo"> Reemplazar ${E(a.codigo)}</label></div>` : ''}</div>` });
       if (!r) return;
-      const mismo = a && r.como === 'mismo', ref = mismo ? apusRef().doc(a.id) : apusRef().doc(), d = fichaApu({ codigo: mismo ? a.codigo : '', nombre: r.nombre, unidad: it.unidad, grupo: r.grupo, nota: a ? a.nota : '', lineas: it.lineas.filter((l) => de[l.id]) });
+      const mismo = a && r.como === 'mismo', ref = mismo ? apusRef().doc(a.id) : apusRef().doc(), d = fichaApu({ codigo: mismo ? a.codigo : '', nombre: r.nombre, unidad: it.unidad, grupo: r.grupo, nota: a ? a.nota : '', rend: it.rend, lineas: it.lineas.filter((l) => de[l.id]) });
       await ref.set(d); it.apu = ref.id; it.cod = d.codigo; ensuciar(); pintarPanel(); estado(`Guardado como ${d.codigo}.`);
     },
     version: async () => {
