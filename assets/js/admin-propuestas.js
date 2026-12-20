@@ -115,8 +115,8 @@ const PP = (() => {
       apus: '<button type="button" class="btn btn-primary btn-sm" data-a="apu-nuevo">Crear APU</button>',
       ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
       ajustes: '<button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="ajustes-guardar">Guardar</button>' }[tab];
-    raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><h1>Propuestas y presupuestos</h1><div class="der"><span id="pp-estado"></span>${acc}</div></div>
-      <div class="admin-tabs">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="pp-cuerpo"></div></div>`;
+    raiz().innerHTML = `<div class="pa pp"><h1 class="solo-lector">Propuestas y presupuestos</h1>
+      <div class="admin-tabs con-acc">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}<div class="der"><span id="pp-estado"></span>${acc}</div></div><div id="pp-cuerpo"></div></div>`;
     ({ props: pintarLista, apus: pintarApus, ins: pintarIns, ajustes: pintarAjustes })[tab]();
     estado();
   }
@@ -209,7 +209,7 @@ const PP = (() => {
   const rutaLineas = () => (P ? `P.caps.${sel.split('.').join('.items.')}.lineas` : 'U.lineas');
   function pintarPropuesta() {
     const e = P.estado;
-    raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Propuestas</button><h1 id="pp-titulo">${E(P.numero)} · ${E(P.titulo)}</h1>
+    raiz().innerHTML = `<div class="pa pp"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Propuestas</button><h1 id="pp-titulo">${E(P.numero)} · ${E(P.titulo)}</h1><button type="button" class="py-chip pp-version" data-ptab="versiones" title="Estás trabajando en esta versión. Clic para ver las demás">Versión ${E(P.version)}</button>
       <div class="der"><span id="pp-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="descargar">Descargar PDF o Excel</button><button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="guardar">Guardar</button></div></div>
       <div class="pp-franja"><div><span>Valor total</span><strong data-v="tot"></strong></div><div><span>Costo directo</span><strong data-v="dir"></strong></div><div><span data-v="aiut"></span><strong data-v="aiu"></strong></div><div><span>IVA</span><strong data-v="iva"></strong></div><div><span>Actividades</span><strong data-v="n"></strong></div>
         <div><label>Estado<select data-k="P.estado">${opciones(PR.ESTADOS, e)}</select></label></div></div>
@@ -226,7 +226,7 @@ const PP = (() => {
   // Estructura a la izquierda, desglose del APU a la derecha
   function pintarPresu() {
     C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
-      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="subcap" title="Va en el capítulo de la actividad elegida, o en el último">Agregar subcapítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
       <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div><table class="pp-totales"><tbody>
         <tr><td>Costo directo</td><td></td><td class="n" data-v="dir"></td></tr>
         ${[['a', 'Administración'], ['i', 'Imprevistos'], ['u', 'Utilidad']].map(([k, t]) => `<tr><td>${t}</td><td>${campoN(`P.${k}`, P[k], 'c', `aria-label="${t}, porcentaje"`)} %</td><td class="n" data-v="x${k}"></td></tr>`).join('')}
@@ -238,10 +238,13 @@ const PP = (() => {
   }
   function pintarArbol() {
     $('pp-arbol').innerHTML = `<table class="pa-tabla pp-arbol"><thead><tr><th>Actividad</th><th style="width:54px">Unidad</th><th class="n" style="width:66px">Cantidad</th><th class="n" style="width:94px">Vr. unitario</th><th class="n" style="width:106px">Vr. total</th><th style="width:62px"></th></tr></thead>
-      ${P.caps.map((c, i) => { const cerrado = cerrados.has(c); return `<tbody data-cap="${i}"><tr class="cap"><td colspan="4"><div class="pp-cap"><button type="button" class="pp-flecha" data-plegar="${i}" aria-expanded="${!cerrado}" title="${cerrado ? 'Abrir' : 'Cerrar'} capítulo"></button><b>${i + 1}</b><textarea rows="1" data-k="P.caps.${i}.nombre" maxlength="200" placeholder="Nombre del capítulo" aria-label="Nombre del capítulo ${i + 1}">${E(c.nombre)}</textarea></div></td><td class="n" data-v="c${i}"></td><td class="n pp-acc">${flechas(`cap|${i}`, i > 0, i < P.caps.length - 1)}</td></tr>
-        ${cerrado ? '' : c.items.map((it, j) => `<tr data-sel="${i}.${j}" class="it${sel === `${i}.${j}` ? ' sel' : ''}"><td><div class="pp-cap"><b>${i + 1}.${j + 1}</b><textarea rows="1" data-k="P.caps.${i}.items.${j}.nombre" maxlength="300" aria-label="Actividad ${i + 1}.${j + 1}">${E(it.nombre)}</textarea></div></td><td><input type="text" data-k="P.caps.${i}.items.${j}.unidad" value="${E(it.unidad)}" maxlength="20" aria-label="Unidad"></td><td>${campoN(`P.caps.${i}.items.${j}.cant`, it.cant, 'c', 'aria-label="Cantidad"')}</td>
-          <td class="n" data-v="u${i}.${j}"></td><td class="n" data-v="v${i}.${j}"></td><td class="n pp-acc">${flechas(`it|${i}|${j}`, i + j > 0, i < P.caps.length - 1 || j < c.items.length - 1)}</td></tr>`).join('')
-        + `<tr class="mas"><td colspan="6"><input type="text" class="pp-bus" data-busca="apu|${i}" placeholder="Agregar actividad: busca un APU o escribe una nueva" autocomplete="off" aria-label="Agregar actividad al capítulo ${i + 1}"></td></tr>`}</tbody>`; }).join('')}</table>`;
+      ${P.caps.map((c, i) => { const cerrado = cerrados.has(c), e = PR.esquema(c, i), ult = P.caps.length - 1;
+        const fila = ({ j, n }) => { const it = c.items[j]; return `<tr data-sel="${i}.${j}" class="it${sel === `${i}.${j}` ? ' sel' : ''}${it.sub && n.split('.').length > 2 ? ' hijo' : ''}"><td><div class="pp-cap"><b>${n}</b><textarea rows="1" data-k="P.caps.${i}.items.${j}.nombre" maxlength="300" aria-label="Actividad ${n}">${E(it.nombre)}</textarea></div></td><td><input type="text" data-k="P.caps.${i}.items.${j}.unidad" value="${E(it.unidad)}" maxlength="20" aria-label="Unidad"></td><td>${campoN(`P.caps.${i}.items.${j}.cant`, it.cant, 'c', 'aria-label="Cantidad"')}</td>
+          <td class="n" data-v="u${i}.${j}"></td><td class="n" data-v="v${i}.${j}"></td><td class="n pp-acc">${flechas(`it|${i}|${j}`, i + j > 0, i < ult || j < c.items.length - 1 || (!!e.subs.length && n.split('.').length < 3))}</td></tr>`; };
+        const mas = (id, n) => `<tr class="mas${id ? ' hijo' : ''}"><td colspan="6"><input type="text" class="pp-bus" data-busca="apu|${i}${id ? `|${E(id)}` : ''}" placeholder="Agregar actividad${id ? ` a ${n}` : ''}: busca un APU o escribe una nueva" autocomplete="off" aria-label="Agregar actividad a ${n}"></td></tr>`;
+        const sub = (s) => { const ab = !cerrados.has(c.subs[s.k]); return `<tr class="sub"><td colspan="4"><div class="pp-cap"><button type="button" class="pp-flecha" data-plegar="${i}|${s.k}" aria-expanded="${ab}" title="${ab ? 'Cerrar' : 'Abrir'} subcapítulo"></button><b>${s.n}</b><textarea rows="1" data-k="P.caps.${i}.subs.${s.k}.nombre" maxlength="200" placeholder="Nombre del subcapítulo" aria-label="Nombre del subcapítulo ${s.n}">${E(s.nombre)}</textarea></div></td><td class="n" data-v="s${i}.${s.k}"></td><td class="n pp-acc">${flechas(`sub|${i}|${s.k}`, i + s.k > 0, i < ult || s.k < e.subs.length - 1)}</td></tr>${ab ? s.items.map(fila).join('') + mas(s.id, s.n) : ''}`; };
+        return `<tbody data-cap="${i}"><tr class="cap"><td colspan="4"><div class="pp-cap"><button type="button" class="pp-flecha" data-plegar="${i}" aria-expanded="${!cerrado}" title="${cerrado ? 'Abrir' : 'Cerrar'} capítulo"></button><b>${i + 1}</b><textarea rows="1" data-k="P.caps.${i}.nombre" maxlength="200" placeholder="Nombre del capítulo" aria-label="Nombre del capítulo ${i + 1}">${E(c.nombre)}</textarea><button type="button" class="pp-mas-sub" data-subcap="${i}" title="Agregar un subcapítulo a este capítulo">+ Subcapítulo</button></div></td><td class="n" data-v="c${i}"></td><td class="n pp-acc">${flechas(`cap|${i}`, i > 0, i < P.caps.length - 1)}</td></tr>
+        ${cerrado ? '' : e.sueltos.map(fila).join('') + mas('', i + 1) + e.subs.map(sub).join('')}</tbody>`; }).join('')}</table>`;
     refrescar();
   }
   const flechas = (k, sube, baja) => `<button type="button" class="pa-x mv" data-mover="${k}|-1" title="Subir"${sube ? '' : ' disabled'}>↑</button><button type="button" class="pa-x mv" data-mover="${k}|1" title="Bajar"${baja ? '' : ' disabled'}>↓</button><button type="button" class="pa-x" data-quitar="${k}" title="Quitar">×</button>`;
@@ -256,7 +259,7 @@ const PP = (() => {
     if (!c) return;
     if (!it) { c.innerHTML = `<div class="pp-vacio"><strong>Desglose del APU</strong><p>${P.caps.some((q) => q.items.length) ? 'Elige una actividad para ver y cambiar sus materiales, personal, equipos y rendimientos.' : 'Agrega la primera actividad: escribe en el campo del capítulo y elige un APU de la biblioteca, o escribe una nueva.'}</p></div>`; return; }
     const r = `P.caps.${sel.split('.').join('.items.')}`, [i, j] = sel.split('.').map(Number), bib = apus.find((a) => a.id === it.apu);
-    const cab = `<div class="pp-dcab"><div><small>${i + 1}.${j + 1}${it.cod ? ` · ${E(it.cod)}` : ''}</small><strong data-v="nom"></strong></div><div><small>Por <span data-v="uni"></span></small><strong data-v="T"></strong></div></div>`;
+    const cab = `<div class="pp-dcab"><div><small>${PR.numeros(P.caps[i], i)[j]}${it.cod ? ` · ${E(it.cod)}` : ''}</small><strong data-v="nom"></strong></div><div><small>Por <span data-v="uni"></span></small><strong data-v="T"></strong></div></div>`;
     c.innerHTML = it.lineas ? `${cab}${tablaLineas(true)}<div class="pp-pie">${bib ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-traer" title="Cambia esta copia por el APU de la biblioteca">Restaurar de la biblioteca</button>' : ''}<button type="button" class="btn btn-outline-dark btn-sm" data-a="apu-a-biblioteca">Guardar en la biblioteca</button></div><p class="pa-sub">Los cambios de aquí solo afectan esta propuesta.</p>`
       : `${cab}<div class="pa-campos"><label>Valor unitario, costo directo${campoN(`${r}.precio`, it.precio, 'p')}</label></div><p class="pa-sub" style="margin:8px 0">Esta actividad tiene el valor escrito a mano. Puedes armar su APU para calcularlo con materiales, personal y equipos.</p><button type="button" class="btn btn-primary btn-sm" data-a="armar">Armar el APU</button>`;
     refrescar();
@@ -294,7 +297,7 @@ const PP = (() => {
     }
     if (P) {
       const c = PR.propuesta(P), it = item(), m = Object.fromEntries(PR.ORDEN.map((t) => [t, 0]));
-      c.caps.forEach((q, i) => { v[`c${i}`] = PY.plata(q.sub); q.items.forEach((x, j) => { v[`u${i}.${j}`] = PY.plata(x.u); v[`v${i}.${j}`] = PY.plata(x.v); const y = P.caps[i].items[j]; if (y.lineas) { const s = PR.apu(y.lineas); PR.ORDEN.forEach((t) => { m[t] += s[t] * PR.n0(y.cant); }); } }); });
+      c.caps.forEach((q, i) => { v[`c${i}`] = PY.plata(q.sub); if ((P.caps[i].subs || []).length) PR.esquema(P.caps[i], i).subs.forEach((s) => { v[`s${i}.${s.k}`] = PY.plata(s.items.reduce((a, x) => a + q.items[x.j].v, 0)); }); q.items.forEach((x, j) => { v[`u${i}.${j}`] = PY.plata(x.u); v[`v${i}.${j}`] = PY.plata(x.v); const y = P.caps[i].items[j]; if (y.lineas) { const s = PR.apu(y.lineas); PR.ORDEN.forEach((t) => { m[t] += s[t] * PR.n0(y.cant); }); } }); });
       const pct = PR.n0(P.a) + PR.n0(P.i) + PR.n0(P.u);
       Object.assign(v, { dir: PY.plata(c.directo), tot: PY.plata(c.total), xa: PY.plata(c.a), xi: PY.plata(c.i), xu: PY.plata(c.u), aiu: PY.plata(c.a + c.i + c.u), aiut: `AIU (${PR.ver(pct, 2)} %)`, desc: c.desc ? `-${PY.plata(c.desc)}` : PY.plata(0), iva: PY.plata(c.iva), n: String(P.caps.reduce((s, q) => s + q.items.length, 0)) });
       h.mezcla = barra(m) && `<p class="pa-sub">En qué se va el costo directo</p>${barra(m)}`;
@@ -320,8 +323,8 @@ const PP = (() => {
     const l = (await propsRef().doc(id).collection('contenido').get()).docs.filter((d) => d.id !== 'actual').map((d) => d.data()).sort((a, b) => b.version - a.version);
     if (!P || P.id !== id || !$('pp-vers')) return;
     P.vers = l;
-    $('pp-vers').innerHTML = `<div class="pa-cab"><h2 style="margin:0">Versión actual: ${E(P.version)}</h2><div class="der"><button type="button" class="btn btn-primary btn-sm" data-a="version">Crear versión nueva</button></div></div>
-      ${l.length ? `<table class="pa-tabla"><thead><tr><th>Versión</th><th>Fecha</th><th>Estado</th><th>Guardada por</th><th class="n">Valor total</th><th></th></tr></thead><tbody>${l.map((v) => `<tr><td>${E(v.version)}</td><td>${PY.fLarga(v.fecha)}</td><td>${PR.ESTADOS[v.estado] || ''}</td><td>${E(v.por)}</td><td class="n">${PY.plata(v.total)}</td><td class="n"><button type="button" class="pc-mini" data-ver-bajar="${E(v.version)}">Descargar</button> <button type="button" class="pc-mini" data-ver-usar="${E(v.version)}">Volver a esta</button></td></tr>`).join('')}</tbody></table>` : '<p class="pa-sub">Al crear una versión nueva, la actual queda guardada aquí tal como está.</p>'}`;
+    $('pp-vers').innerHTML = `<div class="pa-cab"><h2 style="margin:0">Estás trabajando en la versión ${E(P.version)}</h2><div class="der"><button type="button" class="btn btn-primary btn-sm" data-a="version">Crear versión nueva</button></div></div>
+      ${l.length ? `<table class="pa-tabla pp-vers"><thead><tr><th>Versión</th><th>Fecha</th><th>Estado</th><th>Guardada por</th><th class="n">Valor total</th><th></th></tr></thead><tbody><tr class="sel"><td><strong>${E(P.version)}</strong> <span class="py-chip pp-version">Trabajando aquí</span></td><td>${PY.fLarga(P.fecha)}</td><td>${PR.ESTADOS[P.estado] || ''}</td><td></td><td class="n">${PY.plata(PR.propuesta(P).total)}</td><td class="n"><button type="button" class="pc-mini py-borrar" data-a="version-borrar" title="Se elimina y sigues en la versión ${E(l[0].version)}">Eliminar</button></td></tr>${l.map((v) => `<tr><td>${E(v.version)}</td><td>${PY.fLarga(v.fecha)}</td><td>${PR.ESTADOS[v.estado] || ''}</td><td>${E(v.por)}</td><td class="n">${PY.plata(v.total)}</td><td class="n"><button type="button" class="pc-mini" data-ver-bajar="${E(v.version)}">Descargar</button> <button type="button" class="pc-mini" data-ver-usar="${E(v.version)}">Volver a esta</button> <button type="button" class="pc-mini py-borrar" data-ver-borrar="${E(v.version)}">Eliminar</button></td></tr>`).join('')}</tbody></table>` : '<p class="pa-sub">Al crear una versión nueva, la actual queda guardada aquí tal como está.</p>'}`;
   }
   async function archivarVersion() {
     const c = PR.propuesta(P);
@@ -333,7 +336,7 @@ const PP = (() => {
   const abrirApu = (a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, unidad: a.unidad, grupo: a.grupo || '', nota: a.nota || '', lineas: (a.lineas || []).map(completa), sucio: false });
   const grupos = () => [...new Set(apus.map((a) => a.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   function pintarApus() {
-    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-pdf" title="Los APUs de la lista, uno por página">PDF</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por página, con fórmulas">Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
+    C(`<div class="pp-dos"><div class="admin-card pp-izq"><div class="pp-filtros"><input type="search" class="pa-buscar" data-filtro="apus" placeholder="Buscar APU" value="${E(f.apus)}">${grupos().length ? `<select data-grupo aria-label="Grupo"><option value="">Todos los grupos</option>${grupos().map((g) => `<option${g === f.grupo ? ' selected' : ''}>${E(g)}</option>`).join('')}</select>` : ''}${apus.length ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-pdf" title="Los APUs de la lista, uno por página">PDF</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="apus-excel" title="Los APUs de la lista, uno por hoja, con fórmulas">Excel</button>' : ''}</div><div id="pp-filas" class="pp-alto"></div></div><div class="admin-card pp-der" id="pp-panel"></div></div>`);
     filasApus(); pintarPanelApu();
   }
   const verApus = () => apus.filter((a) => (!f.grupo || a.grupo === f.grupo) && PR.coincide(f.apus, a.codigo, a.nombre, a.grupo));
@@ -491,6 +494,7 @@ const PP = (() => {
     const precio = sal ? PR.cargo(sal, p).dia : dv != null ? dv : !PR.numero(r.precio) && mes != null ? (porMes({ unidad }) ? PR.delMes(mes, p.dias) : mes) : PR.numero(r.precio);
     if (precio == null || precio < 0 || sal < 0) { alert(mo ? 'Escribe el factor salarial o el valor día.' : 'El precio no es un número válido.'); return null; }
     const x = { id: uid(), cod: r.cod.trim() || PR.siguiente(T.pre, ins[t].map((q) => q.cod)), nombre: r.nombre.trim(), unidad, precio, prov: (r.prov || '').trim(), fecha: PY.hoy(), ant: 0, sal, ...uso };
+    estado('Guardando...');
     await cambiarLista(t, (l) => { if (l.some((q) => PR.norma(q.cod) === PR.norma(x.cod))) x.cod = PR.siguiente(T.pre, l.map((q) => q.cod)); return [...l, x]; });
     if (!de[x.id]) { ins[t].push(x); de[x.id] = { ...x, t }; }
     return x;
@@ -544,7 +548,7 @@ const PP = (() => {
   function cerrarSug() { if (sug) { sug.caja.remove(); sug.el.removeAttribute('aria-expanded'); sug = null; } }
   function sugerir(el) {
     cerrarSug();
-    const [que, k] = el.dataset.busca.split('|'), q = el.value.trim();
+    const [que, k, sb = ''] = el.dataset.busca.split('|'), q = el.value.trim();
     const l = que === 'apu' ? apus.map((a) => ({ x: a, cod: a.codigo, t: a.nombre, g: a.grupo || '', u: a.unidad, v: null })) : ins[k].map((x) => ({ x, cod: x.cod, t: x.nombre, g: x.prov || '', u: x.unidad, v: x.precio }));
     const n = PR.norma(q), op = l.filter((o) => PR.coincide(q, o.cod, o.t, o.g)).sort((a, b) => (PR.norma(b.t).startsWith(n) - PR.norma(a.t).startsWith(n)) || a.t.localeCompare(b.t, 'es')).slice(0, 40);
     if (q) op.push({ nuevo: q });
@@ -552,7 +556,7 @@ const PP = (() => {
     caja.className = 'pp-sug'; caja.setAttribute('role', 'listbox');
     caja.innerHTML = op.length ? op.map((o, i) => `<button type="button" role="option" tabindex="-1" data-op="${i}">${o.nuevo ? `<span>${que === 'apu' ? 'Crear la actividad' : 'Agregar a la lista'} «${E(o.nuevo)}»</span>` : `<span>${E(o.t)}<small>${E([o.cod, o.g].filter(Boolean).join(' · '))}</small></span><b>${que === 'apu' ? PY.plata(costoApu(o.x).total) : /%/.test(o.u) ? `${PR.ver(o.v)} %` : PY.plata(o.v)}<small>${E(o.u)}</small></b>`}</button>`).join('') : `<p>${que === 'apu' ? 'La biblioteca está vacía. Escribe el nombre de la actividad.' : 'La lista está vacía. Escribe el nombre para agregarlo.'}</p>`;
     document.body.append(caja);
-    sug = { el, op, caja, i: -1, que, k };
+    sug = { el, op, caja, i: -1, que, k, sb };
     ubicar();
     el.setAttribute('aria-expanded', 'true');
     caja.addEventListener('mousedown', (ev) => { ev.preventDefault(); const b = ev.target.closest('[data-op]'); if (b) tomar(+b.dataset.op).catch((e) => estado(error(e), true)); });
@@ -564,14 +568,16 @@ const PP = (() => {
   }
   function marcar(i) { sug.i = i; [...sug.caja.querySelectorAll('[data-op]')].forEach((b, k) => { b.classList.toggle('act', k === i); if (k === i) b.scrollIntoView({ block: 'nearest' }); }); }
   async function tomar(i) {
-    const { op, que, k } = sug, o = op[i];
+    const { op, que, k, sb } = sug, o = op[i];
     cerrarSug();
     if (!o) return;
     if (que === 'apu') {
       const c = P.caps[+k];
-      c.items.push(o.nuevo ? { id: uid(), apu: '', cod: '', nombre: o.nuevo, unidad: 'und', cant: 1, precio: 0 } : aItem(o.x, 1));
-      ensuciar(); sel = `${k}.${c.items.length - 1}`; pintarArbol(); pintarPanel();
-      foco(`P.caps.${k}.items.${c.items.length - 1}.cant`);
+      const y = { ...(o.nuevo ? { id: uid(), apu: '', cod: '', nombre: o.nuevo, unidad: 'und', cant: 1, precio: 0 } : aItem(o.x, 1)), ...(sb ? { sub: sb } : {}) };
+      c.items.push(y); PR.ordenar(c);
+      const j = c.items.indexOf(y);
+      ensuciar(); sel = `${k}.${j}`; pintarArbol(); pintarPanel();
+      foco(`P.caps.${k}.items.${j}.cant`);
       return;
     }
     const l = lineas(), x = o.nuevo ? await insumoNuevo(k, o.nuevo) : o.x;
@@ -588,7 +594,7 @@ const PP = (() => {
     const avisos = PR.revisar(p), d = p.descarga || {};
     const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`;
     const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'resumen', 'PDF resumido de una página', d.tipo === 'resumen')}${radio('tipo', 'pdf', 'PDF completo con portada y membrete', !d.tipo || d.tipo === 'pdf')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', d.tipo === 'excel')}
-      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Todas las actividades', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo el valor de cada capítulo', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
+      <h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Capítulos, subcapítulos y actividades', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo capítulos y subcapítulos', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
       <h3>Costos</h3><label><input type="checkbox" name="apus"${d.apus ? ' checked' : ''}> Incluir los APUs (materiales, personal, equipos y precios)</label><p class="pa-sub">Sin esta opción, el cliente no ve cómo se compone cada valor unitario.</p></div>
       ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}`,
       alAbrir: (w) => { // solo se puede marcar lo que aplica a cada formato
@@ -641,6 +647,7 @@ const PP = (() => {
     'ver-proyecto': () => PA.irA(P.proyecto),
     volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
     descargar: () => bajarPropuesta(P),
+    subcap: () => { if (!P.caps.length) { estado('Agrega primero un capítulo.', true); return; } nuevoSub(sel ? +sel.split('.')[0] : P.caps.length - 1); },
     cap: () => { P.caps.push({ nombre: '', items: [] }); ensuciar(); pintarArbol(); foco(`P.caps.${P.caps.length - 1}.nombre`); },
     armar: () => { const it = item(); it.lineas = []; it.manual = it.precio; delete it.precio; ensuciar(); pintarPanel(); },
     'apu-traer': () => { const it = item(), a = apus.find((q) => q.id === it.apu); if (!a || !confirm('Se reemplazan los insumos, rendimientos y precios de esta actividad por los de la biblioteca. ¿Continuar?')) return; it.lineas = a.lineas.map(completa); ensuciar(); pintarPanel(); },
@@ -658,6 +665,16 @@ const PP = (() => {
       P.version += 1; P.estado = 'borrador'; P.fecha = PY.hoy(); P.sucio = true;
       await guardar(); pintar(); estado(`Versión ${P.version} lista para editar.`);
     },
+    // Borrar la versión en la que se trabaja: se sigue en la última guardada
+    'version-borrar': async () => {
+      const v = P.vers[0];
+      if (!confirm(`¿Eliminar la versión ${P.version}, en la que estás trabajando? Sigues en la versión ${v.version}, tal como quedó guardada. No se puede deshacer.`)) return;
+      Object.assign(P, JSON.parse(v.datos), { titulo: v.titulo, vigencia: v.vigencia, version: v.version, estado: v.estado || 'borrador', fecha: v.fecha, sucio: true });
+      sel = ''; cerrados = new Set();
+      if (!(await guardar())) return;
+      await propsRef().doc(P.id).collection('contenido').doc(`v${v.version}`).delete();
+      pintar(); estado(`Ahora trabajas en la versión ${P.version}.`);
+    },
     duplicar: async () => { if (!salir()) return; P.sucio = false; await copiar(P); },
     eliminar: async () => { if (await borrarPropuesta(P)) { P = null; tab = 'props'; pintar(); } },
     'apu-nuevo': () => { if (!salir()) return; U = { id: '', codigo: PR.siguiente('APU', apus.map((a) => a.codigo)), nombre: '', unidad: 'und', grupo: f.grupo, nota: '', lineas: [], sucio: false }; filasApus(); pintarPanelApu(); foco('U.nombre'); },
@@ -674,18 +691,33 @@ const PP = (() => {
     'ajustes-guardar': guardarAjustes,
   };
   async function copiar(p) { const { id: _i, numero: _n, ...d } = JSON.parse(JSON.stringify({ ...p, vers: undefined })); await crear({ ...d, titulo: `${p.titulo} (copia)` }); }
+  function nuevoSub(i) { const c = P.caps[i]; c.subs = c.subs || []; c.subs.push({ id: uid(), nombre: '' }); cerrados.delete(c); ensuciar(); pintarArbol(); foco(`P.caps.${i}.subs.${c.subs.length - 1}.nombre`); }
   function mover(k) {
-    const p = k.split('|'), n = +p.pop(), [que, i, j] = [p[0], +p[1], +p[2]], caps = P.caps, it = item();
-    if (que === 'cap') { if (!caps[i + n]) return; [caps[i], caps[i + n]] = [caps[i + n], caps[i]]; } else { // al llegar al borde pasa al capítulo vecino
-      const l = caps[i].items;
-      if (l[j + n]) [l[j], l[j + n]] = [l[j + n], l[j]]; else if (caps[i + n]) { const [x] = l.splice(j, 1); cerrados.delete(caps[i + n]); if (n < 0) caps[i + n].items.push(x); else caps[i + n].items.unshift(x); } else return;
+    const p = k.split('|'), n = +p.pop(), [que, i, j] = [p[0], +p[1], +p[2]], caps = P.caps, it = item(), c = caps[i];
+    if (que === 'cap') { if (!caps[i + n]) return; [caps[i], caps[i + n]] = [caps[i + n], caps[i]]; } else if (que === 'sub') { // al llegar al borde pasa, con sus actividades, al capítulo vecino
+      const l = c.subs, s = l[j], z = caps[i + n];
+      if (l[j + n]) [l[j], l[j + n]] = [l[j + n], s]; else if (z) {
+        l.splice(j, 1); z.subs = z.subs || []; if (n < 0) z.subs.push(s); else z.subs.unshift(s);
+        z.items.push(...c.items.filter((x) => x.sub === s.id)); c.items = c.items.filter((x) => x.sub !== s.id); cerrados.delete(z);
+      } else return;
+    } else { // al llegar al borde pasa al subcapítulo o capítulo vecino
+      const g = caps.flatMap((q) => ['', ...(q.subs || []).map((s) => s.id)].map((id) => ({ q, id }))), x = c.items[j], propio = (c.subs || []).some((s) => s.id === x.sub) ? x.sub : '';
+      const l = c.items.filter((y) => ((c.subs || []).some((s) => s.id === y.sub) ? y.sub : '') === propio), otro = l[l.indexOf(x) + n];
+      if (otro) { const b = c.items.indexOf(otro); [c.items[j], c.items[b]] = [otro, x]; } else {
+        const z = g[g.findIndex((y) => y.q === c && y.id === propio) + n];
+        if (!z) return;
+        c.items.splice(j, 1); if (z.id) x.sub = z.id; else delete x.sub;
+        if (n < 0) z.q.items.push(x); else z.q.items.unshift(x);
+        cerrados.delete(z.q); cerrados.delete((z.q.subs || []).find((s) => s.id === z.id));
+      }
     }
+    caps.forEach(PR.ordenar);
     sel = ''; caps.forEach((c, a) => c.items.forEach((x, b) => { if (x === it) sel = `${a}.${b}`; }));
     ensuciar(); pintarArbol(); pintarPanel();
   }
   function quitar(k) {
     const [que, i, j] = k.split('|'), c = P.caps[+i], it = item();
-    if (que === 'cap') { if (c.items.length && !confirm(`¿Quitar el capítulo «${c.nombre}» con ${PY.plural(c.items.length, 'actividad').replace('actividads', 'actividades')}?`)) return; P.caps.splice(+i, 1); } else { if (c.items[+j].lineas && c.items[+j].lineas.length && !confirm(`¿Quitar «${c.items[+j].nombre}»?`)) return; c.items.splice(+j, 1); }
+    if (que === 'cap') { if (c.items.length && !confirm(`¿Quitar el capítulo «${c.nombre}» con ${PY.plural(c.items.length, 'actividad').replace('actividads', 'actividades')}?`)) return; P.caps.splice(+i, 1); } else if (que === 'sub') { const s = c.subs[+j], l = c.items.filter((x) => x.sub === s.id); if (l.length && !confirm(`¿Quitar el subcapítulo «${s.nombre}» con ${l.length === 1 ? '1 actividad' : `${l.length} actividades`}?`)) return; c.subs.splice(+j, 1); c.items = c.items.filter((x) => x.sub !== s.id); } else { if (c.items[+j].lineas && c.items[+j].lineas.length && !confirm(`¿Quitar «${c.items[+j].nombre}»?`)) return; c.items.splice(+j, 1); }
     sel = ''; P.caps.forEach((q, a) => q.items.forEach((x, b) => { if (x === it) sel = `${a}.${b}`; }));
     ensuciar(); pintarArbol(); pintarPanel();
   }
@@ -712,7 +744,8 @@ const PP = (() => {
           if (x.estado) { f.estado = f.estado === x.estado ? '' : x.estado; pintarLista(); return; }
           if (x.duplicar) { b.disabled = true; await copiar(await traer(x.duplicar)); return; }
           if (x.propBorrar) { if (await borrarPropuesta(props.find((q) => q.id === x.propBorrar))) estado('Propuesta eliminada'); return; }
-          if (x.plegar) { const c = P.caps[+x.plegar]; if (!cerrados.delete(c)) cerrados.add(c); pintarArbol(); return; }
+          if (x.plegar) { const [a, b2] = x.plegar.split('|'), c = b2 ? P.caps[+a].subs[+b2] : P.caps[+a]; if (!cerrados.delete(c)) cerrados.add(c); pintarArbol(); return; }
+          if (x.subcap) { nuevoSub(+x.subcap); return; }
           if (x.mover) { mover(x.mover); return; }
           if (x.quitar) { quitar(x.quitar); return; }
           if (x.sinLinea) { lineas().splice(+x.sinLinea, 1); ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); return; }
@@ -724,6 +757,11 @@ const PP = (() => {
             await cambiarLista(q.t, (l) => l.filter((y) => y.id !== q.id)); pintarIns(); return;
           }
           if (x.verBajar) { await bajarPropuesta(deVersion(P.vers.find((v) => String(v.version) === x.verBajar))); return; }
+          if (x.verBorrar) {
+            if (!confirm(`¿Eliminar la versión ${x.verBorrar} guardada? La versión ${P.version}, en la que estás trabajando, no cambia. No se puede deshacer.`)) return;
+            await propsRef().doc(P.id).collection('contenido').doc(`v${x.verBorrar}`).delete();
+            await pintarVersiones(); estado('Versión eliminada'); return;
+          }
           if (x.verUsar) {
             const v = P.vers.find((q) => String(q.version) === x.verUsar);
             if (!confirm(`La versión ${P.version} queda guardada y la ${P.version + 1} empieza con el contenido de la ${v.version}. ¿Continuar?`) || !(await guardar())) return;

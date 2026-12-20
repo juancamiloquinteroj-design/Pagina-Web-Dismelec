@@ -236,6 +236,9 @@ const PPArchivos = (() => {
   const ivaTxt = (p) => `IVA ${pctTxt(p.iva)}${p.ivaSobre === 'utilidad' ? ' sobre la utilidad' : ''}`;
   const nombreArchivo = (p) => `${p.numero} v${p.version} ${p.titulo}`;
   const aiuDe = (p, c) => [['Administración', p.a, c.a], ['Imprevistos', p.i, c.i], ['Utilidad', p.u, c.u]].filter(([, k]) => PR.n0(k));
+  // Subcapítulos con actividades, y cuánto suman (z: el capítulo ya calculado)
+  const subsDe = (q, i) => PR.esquema(q, i).subs.filter((s) => s.items.length);
+  const sumaSub = (s, z) => s.items.reduce((a, x) => a + z.items[x.j].v, 0);
   const tieneApu = (it) => !!(it.lineas && it.lineas.length);
 
   // ------------------------------------------------------------ PDF
@@ -267,14 +270,16 @@ const PPArchivos = (() => {
     const est = { font: 'helvetica', fontSize: 8.2, cellPadding: 1.6, textColor: TEXTO, lineColor: [205, 214, 224], lineWidth: 0.2, valign: 'middle' };
     const tabla = (o) => { doc.autoTable({ startY: y, margin: { left: M, right: M, top: ARR, bottom: ABA }, theme: 'grid', rowPageBreak: 'avoid', styles: est, headStyles: { fillColor: MARINO, textColor: [255, 255, 255] }, ...o }); y = doc.lastAutoTable.finalY; };
     const liso = { fontStyle: 'normal', fillColor: [255, 255, 255], textColor: TEXTO };
+    const filaItem = (q, z, { j, n }) => { const it = q.items[j]; return [n, it.nombre, it.unidad, PR.verCant(it.cant), PY.plata(z.items[j].u), PY.plata(z.items[j].v)]; };
     const presupuesto = () => {
       parrafo('Valores en pesos colombianos (COP).');
       if (op.detalle === 'caps') {
-        tabla({ head: [['Ítem', 'Descripción', { content: 'Valor', styles: der }]], body: p.caps.map((q, i) => [i + 1, q.nombre, PY.plata(c.caps[i].sub)]), columnStyles: { 0: { cellWidth: 14 }, 2: { ...der, cellWidth: 38 } }, alternateRowStyles: { fillColor: [244, 248, 252] } });
+        tabla({ head: [['Ítem', 'Descripción', { content: 'Valor', styles: der }]], body: p.caps.flatMap((q, i) => { const e = subsDe(q, i), b = e.length ? { fontStyle: 'bold' } : {}; return [[{ content: i + 1, styles: b }, { content: q.nombre, styles: b }, { content: PY.plata(c.caps[i].sub), styles: { ...der, ...b } }], ...(e.length ? PR.esquema(q, i).sueltos.map(({ j, n }) => [n, q.items[j].nombre, PY.plata(c.caps[i].items[j].v)]) : []), ...e.map((s) => [s.n, s.nombre, PY.plata(sumaSub(s, c.caps[i]))])]; }), columnStyles: { 0: { cellWidth: 14 }, 2: { ...der, cellWidth: 38 } }, alternateRowStyles: { fillColor: [244, 248, 252] } });
       } else {
         tabla({ head: [['Ítem', 'Descripción', 'Und', { content: 'Cant.', styles: der }, { content: 'Valor unitario', styles: der }, { content: 'Valor total', styles: der }]],
           body: p.caps.flatMap((q, i) => [[{ content: i + 1, styles: fuerte }, { content: q.nombre, colSpan: 4, styles: { ...fuerte, halign: 'left' } }, { content: PY.plata(c.caps[i].sub), styles: { ...fuerte, ...der } }],
-            ...q.items.map((it, j) => [`${i + 1}.${j + 1}`, it.nombre, it.unidad, PR.verCant(it.cant), PY.plata(c.caps[i].items[j].u), PY.plata(c.caps[i].items[j].v)])]),
+            ...PR.esquema(q, i).sueltos.map((x) => filaItem(q, c.caps[i], x)),
+            ...subsDe(q, i).flatMap((s) => [[{ content: s.n, styles: grupo }, { content: s.nombre, colSpan: 4, styles: { ...grupo, halign: 'left' } }, { content: PY.plata(sumaSub(s, c.caps[i])), styles: { ...grupo, ...der } }], ...s.items.map((x) => filaItem(q, c.caps[i], x))])]),
           columnStyles: { 0: { cellWidth: 12 }, 2: { cellWidth: 15 }, 3: { ...der, cellWidth: 17 }, 4: { ...der, cellWidth: 27 }, 5: { ...der, cellWidth: 29 } } });
       }
       const filas = [...aiuDe(p, c).map(([a, k, v]) => [`${a} ${pctTxt(k)}`, PY.plata(v)]), ...(c.desc ? [[`Descuento comercial ${pctTxt(p.desc)}`, `-${PY.plata(c.desc)}`]] : []), ...(p.ivaSobre === 'no' ? [] : [[ivaTxt(p), PY.plata(c.iva)]])];
@@ -291,7 +296,7 @@ const PPArchivos = (() => {
     if (hay('alcance')) secs.push(['Alcance', () => escrito('alcance')]);
     secs.push(['Presupuesto', presupuesto]);
     PR.TEXTOS.slice(1).forEach(([k, t]) => { if (hay(k)) secs.push([t, () => escrito(k)]); });
-    const anexo = op.apus ? p.caps.flatMap((q, i) => q.items.map((it, j) => ({ it, n: `${i + 1}.${j + 1}`, cap: q.nombre }))).filter((x) => tieneApu(x.it)) : [];
+    const anexo = op.apus ? p.caps.flatMap((q, i) => q.items.map((it, j) => ({ it, n: PR.numeros(q, i)[j], cap: q.nombre }))).filter((x) => tieneApu(x.it)) : [];
     let conMembrete = 0; // 0: todas las páginas
     const nombres = secs.map(([t], i) => `${i + 1}. ${t}`);
     if (anexo.length) nombres.push('Anexo. Análisis de precios unitarios');
@@ -314,10 +319,11 @@ const PPArchivos = (() => {
   // ------------------------------------------------------------ PDF resumido
   // Una hoja: encabezado, alcance, oferta económica y condiciones. Si no cabe,
   // se compacta un poco; si aún así no cabe, sigue en otra hoja.
+  // Filas [número, concepto, valor, nivel]: capítulo, subcapítulo, actividad y,
+  // al final, el costo directo con administración, imprevistos y utilidad.
   function conceptos(p, c) {
     const op = p.descarga || {}, l = [];
-    if (op.detalle === 'caps') p.caps.forEach((q, i) => { if (q.items.length) l.push([q.nombre || `Capítulo ${i + 1}`, c.caps[i].sub]); });
-    else if (op.detalle === 'grupos') {
+    if (op.detalle === 'grupos') {
       const s = {}; let otros = 0;
       p.caps.forEach((q, i) => q.items.forEach((it, j) => {
         const v = c.caps[i].items[j].v;
@@ -326,11 +332,23 @@ const PPArchivos = (() => {
         let queda = v; // el último grupo se lleva el redondeo
         ts.forEach((t, k) => { const x = k === ts.length - 1 ? queda : PR.peso(a[t] * PR.n0(it.cant)); queda -= x; s[t] = (s[t] || 0) + x; });
       }));
-      PR.ORDEN.forEach((t) => { if (s[t]) l.push([PR.TIPOS[t].t, s[t]]); });
-      if (otros) l.push(['Otros servicios', otros]);
-    } else p.caps.forEach((q, i) => q.items.forEach((it, j) => l.push([`${it.nombre}${PR.n0(it.cant) === 1 && /^(gl|glb|global|und?)$/i.test(it.unidad || '') ? '' : ` (${PR.verCant(it.cant)} ${it.unidad || ''})`.replace(' )', ')')}`, c.caps[i].items[j].v])));
-    const aiu = c.a + c.i + c.u;
-    if (aiu) l.push(['Administración, imprevistos y utilidad (global)', aiu]);
+      PR.ORDEN.forEach((t) => { if (s[t]) l.push([l.length + 1, PR.TIPOS[t].t, s[t], 'it']); });
+      if (otros) l.push([l.length + 1, 'Otros servicios', otros, 'it']);
+    } else {
+      const global = (it) => PR.n0(it.cant) === 1 && /^(gl|glb|global|und?)$/i.test(it.unidad || '');
+      const cant = (it) => (global(it) ? '' : ` (${`${PR.verCant(it.cant)} ${it.unidad || ''}`.trim()})`);
+      p.caps.forEach((q, i) => {
+        if (!q.items.length) return;
+        const z = c.caps[i], subs = subsDe(q, i), todo = op.detalle !== 'caps';
+        const act = ({ j, n }) => l.push([n, q.items[j].nombre + cant(q.items[j]), z.items[j].v, 'it']);
+        l.push([i + 1, q.nombre || `Capítulo ${i + 1}`, z.sub, 'cap']);
+        // Con subcapítulos, las actividades sueltas salen siempre: así la suma cuadra
+        if (todo || subs.length) PR.esquema(q, i).sueltos.forEach(act);
+        subs.forEach((s) => { l.push([s.n, s.nombre, sumaSub(s, z), 'sub']); if (todo) s.items.forEach(act); });
+      });
+    }
+    const aiu = aiuDe(p, c);
+    if (aiu.length) l.push(['', 'Costo directo', c.directo, 'tot'], ...aiu.map(([a, k, v]) => ['', `${a} (${pctTxt(k)})`, v, 'aiu']));
     return l;
   }
   async function resumen(p) {
@@ -347,12 +365,11 @@ const PPArchivos = (() => {
     const franja = () => { doc.setFillColor(...NEGRO).rect(0, 0, W, 4.2, 'F'); doc.setFillColor(...AZUL).rect(0, 4.2, W, 1.1, 'F'); doc.triangle(W - 74, 0, W - 66, 0, W - 74, 4.2, 'F'); doc.rect(0, 0, W - 74, 4.2, 'F'); };
     franja();
     let y = 11;
-    if (logo) { const h = 23, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, y, w, h, 'logo', 'FAST'); }
-    letra('bold', 10.5, AZUL).text('PROPUESTA COMERCIAL', W - M, y + 6, der);
-    letra('bold', 9.5, TINTA).text(String(p.numero), W - M, y + 11, der);
-    letra('normal', 9.5, GRIS).text(PY.fLarga(p.fecha), W - M, y + 15.8, der);
-    if (em.nit) doc.text(`NIT ${em.nit}`, W - M, y + 20.6, der);
-    y += 26.5; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, y, W - M, y); y += e(7);
+    if (logo) { const h = 14, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, y, w, h, 'logo', 'FAST'); }
+    letra('bold', 10.5, AZUL).text('PROPUESTA COMERCIAL', W - M, y + 3, der);
+    letra('bold', 9, TINTA).text(String(p.numero), W - M, y + 7.2, der);
+    letra('normal', 8.5, GRIS).text([PY.fLarga(p.fecha), em.nit && `NIT ${em.nit}`].filter(Boolean).join('  |  '), W - M, y + 11.4, der);
+    y += 17.5; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, y, W - M, y); y += e(7);
     letra('bold', 9, AZUL).text('SERVICIOS DE INGENIERÍA ELÉCTRICA', M, y); y += e(8.5);
     let tam = 22 * z, t;
     do { letra('bold', tam, TINTA); t = doc.splitTextToSize(p.titulo, AN); } while (t.length > 2 && (tam -= 1) > 12);
@@ -390,10 +407,12 @@ const PPArchivos = (() => {
     const juntar = (k) => String(tx[k] || '').split('\n').map((s) => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean).map((s, i, a) => (i < a.length - 1 && !/[.;:,]$/.test(s) ? `${s}.` : s)).join(' ');
     if (juntar('alcance')) { seccion('Alcance técnico'); parrafo(juntar('alcance')); y += e(3.5); }
     seccion('Oferta económica'); y -= e(1.8);
-    const cel = { top: e(2.1), bottom: e(2.1), left: 4.5, right: 4.5 };
-    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [['Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]], body: conceptos(p, c).map(([a, v]) => [a, PY.plata(v)]),
-      styles: { font: 'helvetica', fontSize: 9.5 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle' }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold' }, alternateRowStyles: { fillColor: [255, 255, 255] }, bodyStyles: { fillColor: CLARO },
-      columnStyles: { 1: { halign: 'right', fontStyle: 'bold', textColor: TINTA, cellWidth: 42 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
+    const filas = conceptos(p, c), alto = filas.length > 14 ? 1.3 : 1.7, cel = { top: e(alto), bottom: e(alto), left: 3, right: 4.5 };
+    const est = { cap: { fontStyle: 'bold', textColor: TINTA, fillColor: [214, 231, 244] }, sub: { fontStyle: 'bold', textColor: TINTA, fillColor: CLARO }, tot: { fontStyle: 'bold', textColor: TINTA, fillColor: CLARO }, it: {}, aiu: {} };
+    const fila = ([n, t, v, k]) => [...(/^(tot|aiu)$/.test(k) ? [{ content: t, colSpan: 2, styles: { ...est[k], cellPadding: { ...cel, left: 4.5 } } }] : [{ content: n, styles: { ...est[k], cellPadding: { ...cel, left: 4.5 } } }, { content: t, styles: est[k] }]), { content: PY.plata(v), styles: est[k] }];
+    doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid', head: [[{ content: 'Ítem', styles: { cellPadding: { ...cel, left: 4.5 } } }, 'Concepto', { content: 'Valor (COP)', styles: { halign: 'right' } }]], body: filas.map(fila),
+      styles: { font: 'helvetica', fontSize: 9.2 * z, cellPadding: cel, textColor: TEXTO, valign: 'middle', lineColor: RAYA, lineWidth: { bottom: 0.15 } }, headStyles: { fillColor: NEGRO, textColor: [255, 255, 255], fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 18 }, 2: { halign: 'right', textColor: TINTA, cellWidth: 42 } }, didDrawPage: (d) => { if (d.pageNumber > 1) franja(); } });
     y = doc.lastAutoTable.finalY;
     const conIva = p.ivaSobre !== 'no', cuentas = [];
     if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, 'bold', TINTA], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, 'bold', AZUL], ['Subtotal con descuento', c.base, 'bold', TINTA]);
@@ -426,28 +445,36 @@ const PPArchivos = (() => {
   // cantidad y valores), costos directos, AIU e IVA. Los precios salen de la
   // hoja Insumos. Los equipos, EPP y transporte se muestran por mes.
   const SECC = { mat: 'MATERIAL', mo: 'MANO DE OBRA', eq: 'EQUIPOS Y HERRAMIENTAS', epp: 'EPP Y DOTACIÓN', tra: 'TRANSPORTE Y VIÁTICOS' };
+  // En transporte, la unidad «día» es una tarifa diaria: se muestra así y no por mes
+  const mensual = (t, y) => PR.porMes(y) && !(t === 'tra' && /^(d[ií]as?|jornal|jornada)$/i.test(String(y.unidad || '').trim()));
   const claveIns = (l) => JSON.stringify([l.t, l.nombre, l.unidad, PR.n0(l.precio)]);
   const conIvaP = (p) => p.ivaSobre !== 'no';
-  // Dice en qué fila quedará todo, antes de escribir: Presupuesto lo necesita
+  // Dice en qué hoja y fila quedará todo, antes de escribir: Presupuesto lo necesita
   function planApus(lista, p, proyecto) {
-    const uso = new Map(), pos = {};
-    let f = 1;
-    lista.forEach(({ k, it }) => {
-      const x = { ini: f, apu: f + (proyecto ? 4 : 2), t: {} };
+    const uso = new Map(), pos = {}, usados = new Set(['insumos', 'presupuesto', 'resumen general', 'lista de apus']);
+    lista.forEach(({ k, n, it }) => {
+      // Nombre de la pestaña: sin los signos que Excel no acepta, 31 letras y sin repetir
+      const base = ([proyecto && n, it.cod || (!proyecto && it.nombre)].filter(Boolean).join(' ').replace(/[\\/*?:[\]']+/g, ' ').trim() || 'APU').slice(0, 26).trim();
+      let hoja = base;
+      for (let i = 2; usados.has(hoja.toLowerCase()); i++) hoja = `${base} (${i})`;
+      usados.add(hoja.toLowerCase());
+      const x = { hoja, ref: `'${hoja}'!`, ini: 1, apu: proyecto ? 5 : 3, t: {} };
       it.lineas.forEach((l) => { if (!uso.has(claveIns(l))) uso.set(claveIns(l), { l }); });
       let g = x.apu + 3;
       PR.ORDEN.forEach((t) => { const n = it.lineas.filter((l) => l.t === t).length; x.t[t] = { ini: g, n, sub: g + 2 + Math.max(1, n) }; g = x.t[t].sub + 2; });
       x.cd = g; x.a = g + 2; x.i = g + 3; x.u = g + 4; x.s = g + 6;
       if (conIvaP(p)) { x.iva = g + 8; x.tot = g + 10; } else x.tot = x.s;
-      x.nota = x.tot + 1; f = x.nota + 1; pos[k] = x;
+      x.nota = x.tot + 1; pos[k] = x;
     });
     return { uso, pos };
   }
   // ref(k): celda con el porcentaje a, i, u o iva. extra: { sal, cod, grupo, per }
   function hojasApus(wb, logo, lista, { uso, pos }, p, proyecto, ref, extra) {
     const per = { ...PR.PERSONAL, ...((extra && extra.per) || {}) }, sal = (extra && extra.sal) || {}, cod = (extra && extra.cod) || {}, dias = PR.n0(per.dias) || 21, fac = PR.factor(per) / 100;
-    const varios = lista.some(({ it }) => PR.rendimiento(it.lineas) === '' && PR.conRend(it.lineas).length), K = varios ? 8 : 7;
-    const a = wb.addWorksheet('APUs', { views: [{ showGridLines: false }], pageSetup: { paperSize: 1, orientation: 'portrait', scale: varios ? 66 : 70, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.45, bottom: 0.55, header: 0.2, footer: 0.3 } }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&R&8Página &P de &N' } });
+    const DE_HOJA = '&L&8DISMELEC INGENIEROS SAS&R&8Página &P de &N';
+    let a, nf = 3; // a: la hoja del APU que se está escribiendo
+    PR.ORDEN.forEach((t) => [...uso.values()].filter((x) => x.l.t === t).sort((x, z) => x.l.nombre.localeCompare(z.l.nombre, 'es')).forEach((x) => { x.f = ++nf; }));
+    const hojaInsumos = () => {
     const s = wb.addWorksheet('Insumos', { views: [{ showGridLines: false, state: 'frozen', ySplit: 3 }], pageSetup: { paperSize: 1, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     // ---- Insumos: aquí se cambian los precios
     s.columns = [{ width: 14 }, { width: 60 }, { width: 14 }, { width: 18 }, { width: 14 }];
@@ -455,13 +482,14 @@ const PPArchivos = (() => {
     s.getCell('C1').font = F({ color: { argb: GRIS } }); s.getCell('D1').font = F({ color: { argb: 'FF0000FF' } });
     s.getRow(2).values = ['Cambia un precio (números en azul) y se recalcula todo. Personal, equipos, EPP y transporte van por día.']; s.getRow(2).font = F({ color: { argb: GRIS } });
     s.getRow(3).values = ['Tipo', 'Insumo', 'Unidad', 'Precio', 'Prestaciones']; encabezar(s.getRow(3)); s.getCell('D3').alignment = { horizontal: 'right', vertical: 'middle' };
-    let n = 3;
-    PR.ORDEN.forEach((t) => [...uso.values()].filter((x) => x.l.t === t).sort((x, z) => x.l.nombre.localeCompare(z.l.nombre, 'es')).forEach((x) => {
-      x.f = ++n; const r = s.getRow(n); r.values = [TIPO_TXT[t], x.l.nombre, x.l.unidad, PR.n0(x.l.precio), t === 'mo' ? fac : '']; r.font = F();
+    PR.ORDEN.forEach((t) => [...uso.values()].filter((x) => x.l.t === t).forEach((x) => {
+      const r = s.getRow(x.f); r.values = [TIPO_TXT[t], x.l.nombre, x.l.unidad, PR.n0(x.l.precio), t === 'mo' ? fac : '']; r.font = F();
       [4, 5].forEach((k) => { r.getCell(k).font = F({ color: { argb: 'FF0000FF' } }); }); r.getCell(4).numFmt = PR.esPct(x.l) ? 'General' : COP; r.getCell(5).numFmt = '0.00%';
     }));
-    // ---- APUs
-    a.columns = [16, 50, 11, 12, 14, 18, 19, ...(varios ? [10] : [])].map((width) => ({ width }));
+    };
+    if (proyecto) hojaInsumos();
+    else if (lista.length > 1) listaApus(wb, lista, pos, p);
+    // ---- APUs: una hoja cada uno, que se imprime completa en una página
     const L = (k) => String.fromCharCode(64 + k), raya = { style: 'thin', color: { argb: 'FF44546A' } }, caja = { top: raya, bottom: raya, left: raya, right: raya };
     const pon = (f, k, v, o = {}) => {
       if (o.hasta) a.mergeCells(f, k, f, o.hasta);
@@ -472,8 +500,10 @@ const PPArchivos = (() => {
     };
     const tit = (f, k, v, hasta) => pon(f, k, v, { b: 1, fondo: CEL, hasta }), barra = (f, v, hasta = 7) => { pon(f, 1, v, { b: 1, blanco: 1, fondo: AZ, hasta }); a.getRow(f).height = 17; };
     const aire = (f) => { a.getRow(f).height = 7; };
-    lista.forEach(({ k, n: num, it, tipo }, orden) => {
+    lista.forEach(({ k, n: num, it, tipo }) => {
       const x = pos[k], z = PR.apu(it.lineas), cz = PR.cierre(z.total, p), re = PR.rendimiento(it.lineas), dist = re === '' && PR.conRend(it.lineas).length > 0, cRend = `E$${x.apu + 1}`;
+      a = wb.addWorksheet(x.hoja, { views: [{ showGridLines: false }], pageSetup: { paperSize: 1, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, printArea: `A1:${dist ? 'H' : 'G'}${x.nota}`, margins: { left: 0.4, right: 0.4, top: 0.45, bottom: 0.55, header: 0.2, footer: 0.3 } }, headerFooter: { oddFooter: DE_HOJA } });
+      a.columns = [16, 50, 11, 12, 14, 18, 19, ...(dist ? [10] : [])].map((width) => ({ width }));
       // encabezado
       a.getRow(x.ini).height = 58; pon(x.ini, 1, ''); pon(x.ini, 2, proyecto ? 'REPORTE APU POR PROYECTO' : 'ANÁLISIS DE PRECIOS UNITARIOS', { b: 1, size: 15, hasta: 7 });
       if (logo) { const an = Math.min(104, 66 * logo.w / logo.h), al = an * logo.h / logo.w, emu = (v) => Math.round(v * 9525); // centrado en la celda de 117 x 77 px
@@ -489,11 +519,11 @@ const PPArchivos = (() => {
         const q = x.t[t], l = it.lineas.filter((y) => y.t === t), mo = t === 'mo';
         barra(q.ini, `${L(i + 1)}. ${SECC[t]}`);
         if (mo) ['Referencia', 'Descripción', 'Cantidad', 'Fac. Sal', 'Jornal ($)', 'Prestaciones ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, j + 1, v));
-        else { tit(q.ini + 1, 1, 'Referencia'); tit(q.ini + 1, 2, 'Descripción', 3); ['Unidad', 'Cantidad', t === 'mat' || (l.length && !l.some((y) => PR.porMes(y))) ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, 4 + j, v)); }
+        else { tit(q.ini + 1, 1, 'Referencia'); tit(q.ini + 1, 2, 'Descripción', 3); ['Unidad', 'Cantidad', t === 'mat' || (l.length && !l.some((y) => mensual(t, y))) ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].forEach((v, j) => tit(q.ini + 1, 4 + j, v)); }
         if (dist && t !== 'mat') tit(q.ini + 1, 8, 'Rend.');
         if (!l.length) { pon(q.ini + 2, 1, ''); pon(q.ini + 2, 2, '', { hasta: 3 }); [4, 5, 6, 7].forEach((j) => pon(q.ini + 2, j, '')); }
         l.forEach((y, w) => {
-          const m = q.ini + 2 + w, pc = PR.esPct(y), pr = PR.n0(y.precio), cel = `Insumos!$D$${uso.get(claveIns(y)).f}`, r = dist ? `H${m}` : cRend, v = PR.linea(y, z.mo), men = t !== 'mat' && !pc && PR.porMes(y);
+          const m = q.ini + 2 + w, pc = PR.esPct(y), pr = PR.n0(y.precio), cel = `Insumos!$D$${uso.get(claveIns(y)).f}`, r = dist ? `H${m}` : cRend, v = PR.linea(y, z.mo), men = t !== 'mat' && !pc && mensual(t, y);
           pon(m, 1, y.cod || cod[y.id] || '');
           if (dist && PR.porDia(t) && !pc) pon(m, 8, PR.n0(y.rend), { fmt: 'General' });
           if (mo) {
@@ -522,10 +552,22 @@ const PPArchivos = (() => {
       } else total(x.tot, 'TOTAL APU', `G${x.cd}+SUM(G${x.a}:G${x.u})`, cz.total, FIN);
       a.getRow(x.tot).height = 18;
       const nt = a.getCell(x.nota, 1); a.mergeCells(x.nota, 1, x.nota, 7); nt.font = F({ size: 8, color: { argb: GRIS } });
-      nt.value = `Rendimiento: ${it.unidad || 'unidades'} por día. Mano de obra = cantidad x (jornal + prestaciones) / rendimiento. Equipos, EPP y transporte = cantidad x valor mes / ${dias} días / rendimiento.`;
-      if (orden < lista.length - 1) a.getRow(x.nota).addPageBreak();
+      nt.value = `Rendimiento: ${it.unidad || 'unidades'} por día. Mano de obra = cantidad x (jornal + prestaciones) / rendimiento. Equipos, EPP y transporte = cantidad x valor día (mes / ${dias}) / rendimiento.`;
     });
-    const u = pos[lista[lista.length - 1].k]; a.pageSetup.printArea = `A1:${L(K)}${u.nota}`;
+    if (!proyecto) hojaInsumos();
+  }
+  const enlace = (x, text) => ({ text, hyperlink: `#${x.ref}A1` });
+  // Portada de la biblioteca: un renglón por APU, con enlace a su hoja
+  function listaApus(wb, lista, pos, p) {
+    const h = wb.addWorksheet('Lista de APUs', { views: [{ showGridLines: false, state: 'frozen', ySplit: 2 }], pageSetup: { paperSize: 1, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '2:2' } });
+    h.columns = [{ width: 14 }, { width: 70 }, { width: 10 }, { width: 24 }, { width: 18 }];
+    h.getRow(1).values = ['Lista de APUs']; h.getRow(1).font = F({ size: 13, bold: true, color: { argb: AZ } }); h.getRow(1).height = 24;
+    h.getRow(2).values = ['Código', 'APU', 'Unidad', 'Tipo', 'Valor APU']; encabezar(h.getRow(2));
+    lista.forEach(({ k, it, tipo }, i) => {
+      const r = h.getRow(i + 3), x = pos[k];
+      r.values = [enlace(x, it.cod || x.hoja), it.nombre, it.unidad, tipo || '', { formula: `${x.ref}G${x.tot}`, result: PR.cierre(PR.apu(it.lineas).total, p).total }]; r.font = F();
+      r.getCell(1).font = F({ color: { argb: AZ }, underline: true }); r.getCell(2).alignment = { wrapText: true, vertical: 'top' }; r.getCell(5).numFmt = COP;
+    });
   }
   const nombreApus = (lista) => (lista.length === 1 ? `${lista[0].codigo} ${lista[0].nombre}` : `APUs DISMELEC ${PY.hoy()}`);
   // Los APUs de la biblioteca, sin propuesta: los porcentajes salen de Ajustes
@@ -561,10 +603,10 @@ const PPArchivos = (() => {
         fila([cel(`${letra}. ${SECC[t]}`, { b: 1, blanco: 1, fondo: AZUL, c: 7 })]);
         const r8 = dist && t !== 'mat' ? tit('Rend.') : null;
         if (mo) fila(['Referencia', 'Descripción', 'Cantidad', 'Fac. Sal', 'Jornal ($)', 'Prestaciones ($)', 'Vr. Total ($)'].map((v) => tit(v)), r8);
-        else fila([tit('Referencia'), tit('Descripción', 2), ...['Unidad', 'Cantidad', t === 'mat' || (l.length && !l.some((y) => PR.porMes(y))) ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].map((v) => tit(v))], r8);
+        else fila([tit('Referencia'), tit('Descripción', 2), ...['Unidad', 'Cantidad', t === 'mat' || (l.length && !l.some((y) => mensual(t, y))) ? 'Vr. Unitario ($)' : 'Vr. Mes ($)', 'Vr. Total ($)'].map((v) => tit(v))], r8);
         if (!l.length) fila([cel(''), cel('', { c: 2 }), cel(''), cel(''), cel(''), cel('')]);
         l.forEach((y) => {
-          const pc = PR.esPct(y), pr = PR.n0(y.precio), v = PY.plata(PR.linea(y, z.mo)), ref = cel(y.cod || cod[y.id]), jor = pr / (1 + fac), men = t !== 'mat' && !pc && PR.porMes(y);
+          const pc = PR.esPct(y), pr = PR.n0(y.precio), v = PY.plata(PR.linea(y, z.mo)), ref = cel(y.cod || cod[y.id]), jor = pr / (1 + fac), men = t !== 'mat' && !pc && mensual(t, y);
           const r = dist && PR.porDia(t) && !pc ? cel(PR.verCant(y.rend)) : null;
           if (mo) fila([ref, cel(y.nombre, { al: 'left' }), cel(PR.ver(PR.n0(y.cant) * PR.dedicacion(y) / 100)), cel(sal[y.id] ? PR.ver(sal[y.id]) : ''), cel(PY.plata(jor)), cel(PY.plata(pr - jor)), cel(v)], r);
           else fila([ref, cel(y.nombre, { al: 'left', c: 2 }), cel(pc ? '% M.O.' : y.unidad), cel(PR.verCant(y.cant)), cel(pc ? `${PR.ver(pr)} %` : PY.plata(men ? pr * dias : pr)), cel(v)], r);
@@ -580,7 +622,7 @@ const PPArchivos = (() => {
         pct('iva', p.ivaSobre === 'total' ? 'IVA' : 'IVA (SOBRE LA UTILIDAD)', cz.iva); aire();
       }
       total('TOTAL APU', cz.total, 1);
-      filas.push([{ content: `Rendimiento: ${it.unidad || 'unidades'} por día. Mano de obra = cantidad x (jornal + prestaciones) / rendimiento. Equipos, EPP y transporte = cantidad x valor mes / ${dias} días / rendimiento.`, colSpan: K, styles: { lineWidth: 0, fontSize: 6.3 * s, textColor: B.GRIS, halign: 'left' } }]);
+      filas.push([{ content: `Rendimiento: ${it.unidad || 'unidades'} por día. Mano de obra = cantidad x (jornal + prestaciones) / rendimiento. Equipos, EPP y transporte = cantidad x valor día (mes / ${dias}) / rendimiento.`, colSpan: K, styles: { lineWidth: 0, fontSize: 6.3 * s, textColor: B.GRIS, halign: 'left' } }]);
       d.autoTable({ startY: MY, margin: { left: MX, right: MX, top: MY, bottom: PIE }, theme: 'plain', rowPageBreak: 'avoid', body: filas,
         styles: { font: 'helvetica', fontSize: 8 * s, cellPadding: { top: 0.95 * s, bottom: 0.95 * s, left: 1, right: 1 }, textColor: B.TINTA, lineColor: [68, 84, 106], valign: 'middle', overflow: 'linebreak' },
         columnStyles: Object.fromEntries(anchos.map((a, i) => [i, { cellWidth: a * (W - 2 * MX) / suma }])),
@@ -634,7 +676,7 @@ const PPArchivos = (() => {
     h.pageSetup.printTitlesRow = `${n}:${n}`;
     // Primero, en qué fila de la hoja APUs quedará el total de cada uno
     const tiposDe = (it) => PR.ORDEN.filter((t) => it.lineas.some((l) => l.t === t)), ex = p.extra || {};
-    const lista = op.apus ? p.caps.flatMap((q, i) => q.items.map((it, j) => ({ k: `${i}.${j}`, n: `${i + 1}.${j + 1}`, it, tipo: (ex.grupo || {})[it.apu] || q.nombre }))).filter((x) => tieneApu(x.it)) : [];
+    const lista = op.apus ? p.caps.flatMap((q, i) => q.items.map((it, j) => ({ k: `${i}.${j}`, n: PR.numeros(q, i)[j], it, tipo: (ex.grupo || {})[it.apu] || q.nombre }))).filter((x) => tieneApu(x.it)) : [];
     const plan = planApus(lista, p, true), { uso, pos } = plan;
     // Columnas H en adelante (fuera de lo que se imprime): el costo de cada
     // ítem repartido por grupo. El último grupo se lleva el redondeo.
@@ -648,22 +690,37 @@ const PPArchivos = (() => {
       if (!tieneApu(it)) { r.otros = { formula: `F${fila}`, result: v }; return r; }
       const s = PR.apu(it.lineas), ts = tiposDe(it), tipos = ts.slice(0, -1);
       let queda = v;
-      tipos.forEach((t) => { const x = PR.peso(s[t] * PR.n0(it.cant)); queda -= x; r[t] = { formula: `ROUND(D${fila}*APUs!G${apu.t[t].sub},0)`, result: x }; });
+      tipos.forEach((t) => { const x = PR.peso(s[t] * PR.n0(it.cant)); queda -= x; r[t] = { formula: `ROUND(D${fila}*${apu.ref}G${apu.t[t].sub},0)`, result: x }; });
       r[ts[ts.length - 1]] = { formula: [`F${fila}`, ...tipos.map((t) => `${L(colG(t))}${fila}`)].join('-'), result: queda };
       return r;
     };
     const subs = [];
+    // Fórmula del capítulo (fila f): sus actividades sueltas más el total de cada subcapítulo
+    const sumaCap = (q, i, f, k) => {
+      const d = PR.esquema(q, i).sueltos.length, l = d ? [`SUM(${k}${f + 1}:${k}${f + d})`] : [];
+      let g = f + d + 1;
+      subsDe(q, i).forEach((s) => { l.push(`${k}${g}`); g += s.items.length + 1; });
+      return l.join('+');
+    };
     p.caps.forEach((q, i) => {
-      const r = poner(++n, [i + 1, q.nombre, '', '', '', q.items.length ? { formula: `SUM(F${n + 1}:F${n + q.items.length})`, result: c.caps[i].sub } : 0], { bold: true });
+      const r = poner(++n, [i + 1, q.nombre, '', '', '', q.items.length ? { formula: sumaCap(q, i, n + 1, 'F'), result: c.caps[i].sub } : 0], { bold: true });
       pintar(r, CEL); r.getCell(1).alignment = { horizontal: 'left' }; r.getCell(6).numFmt = COP; subs.push(`F${n}`); capFila[i] = n; cg[i] = {};
       grupos.forEach((g) => { cg[i][g] = 0; });
-      q.items.forEach((it, j) => {
-        const { u, v } = c.caps[i].items[j], fa = pos[`${i}.${j}`];
-        const f = poner(++n, [`${i + 1}.${j + 1}`, it.nombre, it.unidad, PR.n0(it.cant), fa ? { formula: `APUs!G${fa.cd}`, result: u } : u, { formula: `ROUND(D${n}*E${n},0)`, result: v }], {});
+      const escribirItem = ({ j, n: num }) => {
+        const it = q.items[j], { u, v } = c.caps[i].items[j], fa = pos[`${i}.${j}`];
+        const f = poner(++n, [fa ? enlace(fa, num) : num, it.nombre, it.unidad, PR.n0(it.cant), fa ? { formula: `${fa.ref}G${fa.cd}`, result: u } : u, { formula: `ROUND(D${n}*E${n},0)`, result: v }], {});
+        if (fa) f.getCell(1).font = F({ color: { argb: AZ }, underline: true });
         f.getCell(2).alignment = { wrapText: true, vertical: 'top' }; f.getCell(4).numFmt = 'General'; f.getCell(5).numFmt = COP; f.getCell(6).numFmt = COP; borde(f);
         if (grupos.length) Object.entries(repartir(it, u, v, n, fa)).forEach(([g, x]) => { const z = f.getCell(colG(g)); z.value = x; z.numFmt = COP; z.font = F({ color: { argb: GRIS } }); cg[i][g] += x.result; });
+      };
+      const e = PR.esquema(q, i);
+      e.sueltos.forEach(escribirItem);
+      subsDe(q, i).forEach((s) => {
+        const w = poner(++n, [s.n, s.nombre, '', '', '', { formula: `SUM(F${n + 1}:F${n + s.items.length})`, result: sumaSub(s, c.caps[i]) }], { bold: true }), f0 = n, antes = { ...cg[i] };
+        pintar(w, SUAVE); w.getCell(6).numFmt = COP; s.items.forEach(escribirItem);
+        grupos.forEach((g) => { const k = L(colG(g)), z = w.getCell(colG(g)); z.value = { formula: `SUM(${k}${f0 + 1}:${k}${f0 + s.items.length})`, result: cg[i][g] - antes[g] }; z.numFmt = COP; z.font = F({ bold: true }); relleno(z, SUAVE); });
       });
-      grupos.forEach((g) => { const z = r.getCell(colG(g)), k = L(colG(g)); z.value = q.items.length ? { formula: `SUM(${k}${r.number + 1}:${k}${r.number + q.items.length})`, result: cg[i][g] } : 0; z.numFmt = COP; z.font = F({ bold: true }); relleno(z, CEL); });
+      grupos.forEach((g) => { const z = r.getCell(colG(g)), k = L(colG(g)); z.value = q.items.length ? { formula: sumaCap(q, i, r.number, k), result: cg[i][g] } : 0; z.numFmt = COP; z.font = F({ bold: true }); relleno(z, CEL); });
     });
     const pie = (t, k, v, font) => { const r = poner(++n, ['', t, '', '', k, v], font); r.getCell(6).numFmt = COP; if (k !== '') r.getCell(5).numFmt = '0.0%'; borde(r); return n; };
     n++;

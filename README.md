@@ -120,7 +120,8 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
   EPP y transporte = valor día x cantidad / rendimiento por día; personal =
   valor día x personas x dedicación % / rendimiento. Unidad
   `%MO` = porcentaje de la mano de obra (herramienta menor).
-  Se descargan en PDF o en Excel, uno por página, con el formato de reporte de APU.
+  Se descargan en PDF (uno por página) o en Excel (una hoja por APU, que se
+  imprime completa en una página), con el formato de reporte de APU.
 - **Propuestas**: capítulos y actividades con AIU, descuento e IVA,
   versiones, y descarga en PDF de una página, PDF completo (portada y
   membrete) o Excel con fórmulas, con la hoja
@@ -129,6 +130,8 @@ equipo; los clientes no tienen acceso (regla `comercial/**` de
   mueve hasta usar "Actualizar precios".
 - Todo se redondea al peso línea por línea, igual en pantalla, PDF y Excel.
 - Al cargar el Excel, el valor mes manda sobre el valor día.
+- Un capítulo puede tener subcapítulos (`c.subs`, y `it.sub` en cada actividad);
+  `PR.esquema` da el orden y la numeración para pantalla, PDF y Excel.
 - Equipos y EPP: valor mes = precio de compra ÷ vida útil en meses (`PR.porVida`).
   Sin esos dos datos, el valor mes se escribe a mano.
 - **Al publicar cambios de JS o CSS**, subir el `?v=` de `admin.html` y

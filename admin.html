@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=20261219d">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261219d">
-<link rel="stylesheet" href="assets/css/auth.css?v=20261219d">
-<link rel="stylesheet" href="assets/css/proyectos.css?v=20261219d">
-<link rel="stylesheet" href="assets/css/propuestas.css?v=20261219d">
-<link rel="stylesheet" href="assets/css/solar.css?v=20261219d">
-<script src="assets/js/theme.js?v=20261219d"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=20261220a">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261220a">
+<link rel="stylesheet" href="assets/css/auth.css?v=20261220a">
+<link rel="stylesheet" href="assets/css/proyectos.css?v=20261220a">
+<link rel="stylesheet" href="assets/css/propuestas.css?v=20261220a">
+<link rel="stylesheet" href="assets/css/solar.css?v=20261220a">
+<script src="assets/js/theme.js?v=20261220a"></script>
 </head>
 <body data-page="admin">
 
@@ -88,8 +88,8 @@
               <span id="admin-rol-label"></span>
             </div>
           </div>
-          <a href="index.html" class="btn btn-outline-dark btn-sm">Ver sitio</a>
-          <button type="button" class="btn btn-outline-dark btn-sm" id="admin-salir">Cerrar sesión</button>
+          <a href="index.html" class="admin-icon-btn" title="Ver sitio" aria-label="Ver sitio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.6 3.9 9s-1.3 6.500-3.900 9c-2.600-2.500-3.900-5.600-3.900-9S9.400 5.500 12 3z"/></svg></a>
+          <button type="button" class="admin-icon-btn" id="admin-salir" title="Cerrar sesión" aria-label="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg></button>
         </div>
       </div>
     </div>
@@ -157,7 +157,7 @@
         <!-- ==================== MÓDULO: PANEL PRINCIPAL ==================== -->
         <section class="admin-module" id="modulo-panel-principal">
           <div class="admin-module-head">
-            <h1>Panel principal</h1>
+            <h1 class="solo-lector">Panel principal</h1>
           </div>
           <div class="admin-card">
             <h2>Hola, <span id="admin-saludo-nombre">--</span></h2>
@@ -204,8 +204,7 @@
         <!-- ==================== MÓDULO: PARAMETRIZACIÓN ==================== -->
         <section class="admin-module" id="modulo-parametrizacion" hidden>
           <div class="admin-module-head">
-            <h1>Editor visual</h1>
-            <p>Hacé clic sobre cualquier texto o imagen de la página para cambiarlo. Clic derecho sobre una tarjeta, proyecto o servicio para agregar, subir, bajar o eliminar. Arrastrá la foto de portada para acomodar el encuadre.</p>
+            <h1 class="solo-lector">Editor visual</h1>
           </div>
 
           <div class="admin-editor-toolbar">
@@ -246,7 +245,7 @@
         <!-- ==================== MÓDULO: USUARIOS ==================== -->
         <section class="admin-module" id="modulo-usuarios" hidden>
           <div class="admin-module-head">
-            <h1>Usuarios</h1>
+            <h1 class="solo-lector">Usuarios</h1>
           </div>
 
           <div class="admin-card">
@@ -285,7 +284,7 @@
         <!-- ==================== MÓDULO: CONFIGURACIÓN ==================== -->
         <section class="admin-module" id="modulo-configuracion" hidden>
           <div class="admin-module-head">
-            <h1>Configuración</h1>
+            <h1 class="solo-lector">Configuración</h1>
           </div>
           <div class="admin-card">
             <h2>Token de GitHub</h2>
@@ -307,7 +306,7 @@
 
         <!-- ==================== MÓDULOS DE GESTIÓN (todavía sin construir) ==================== -->
         <section class="admin-module admin-module-proximamente" id="modulo-clientes" hidden>
-          <div class="admin-module-head"><h1>Clientes</h1><p>Todavía no está disponible.</p></div>
+          <div class="admin-module-head"><h1 class="solo-lector">Clientes</h1><p>Todavía no está disponible.</p></div>
           <div class="admin-card admin-proximamente-card">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
             <h2>Próximamente</h2>
@@ -322,7 +321,7 @@
         <!-- Lo pinta assets/js/admin-proyectos.js -->
         <section class="admin-module" id="modulo-proyectos-gestion" hidden></section>
         <section class="admin-module admin-module-proximamente" id="modulo-documentos" hidden>
-          <div class="admin-module-head"><h1>Documentos</h1><p>Todavía no está disponible.</p></div>
+          <div class="admin-module-head"><h1 class="solo-lector">Documentos</h1><p>Todavía no está disponible.</p></div>
           <div class="admin-card admin-proximamente-card">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
             <h2>Próximamente</h2>
@@ -330,7 +329,7 @@
           </div>
         </section>
         <section class="admin-module admin-module-proximamente" id="modulo-compras" hidden>
-          <div class="admin-module-head"><h1>Compras</h1><p>Todavía no está disponible.</p></div>
+          <div class="admin-module-head"><h1 class="solo-lector">Compras</h1><p>Todavía no está disponible.</p></div>
           <div class="admin-card admin-proximamente-card">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 002 1.6h9.7a2 2 0 002-1.6L23 6H6"/></svg>
             <h2>Próximamente</h2>
@@ -338,7 +337,7 @@
           </div>
         </section>
         <section class="admin-module admin-module-proximamente" id="modulo-finanzas" hidden>
-          <div class="admin-module-head"><h1>Finanzas</h1><p>Todavía no está disponible.</p></div>
+          <div class="admin-module-head"><h1 class="solo-lector">Finanzas</h1><p>Todavía no está disponible.</p></div>
           <div class="admin-card admin-proximamente-card">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
             <h2>Próximamente</h2>
@@ -355,17 +354,17 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/js/firebase-init.js?v=20261219d"></script>
-<script src="assets/js/auth.js?v=20261219d"></script>
-<script src="assets/js/icons.js?v=20261219d"></script>
-<script src="assets/js/site-content.js?v=20261219d"></script>
-<script src="assets/js/proyectos-core.js?v=20261219d"></script>
-<script src="assets/js/admin-proyectos.js?v=20261219d"></script>
-<script src="assets/js/propuestas-core.js?v=20261219d"></script>
-<script src="assets/js/admin-propuestas.js?v=20261219d"></script>
-<script src="assets/js/solar-core.js?v=20261219d"></script>
-<script src="assets/js/solar-vista.js?v=20261219d"></script>
-<script src="assets/js/admin-solar.js?v=20261219d"></script>
-<script src="assets/js/admin.js?v=20261219d"></script>
+<script src="assets/js/firebase-init.js?v=20261220a"></script>
+<script src="assets/js/auth.js?v=20261220a"></script>
+<script src="assets/js/icons.js?v=20261220a"></script>
+<script src="assets/js/site-content.js?v=20261220a"></script>
+<script src="assets/js/proyectos-core.js?v=20261220a"></script>
+<script src="assets/js/admin-proyectos.js?v=20261220a"></script>
+<script src="assets/js/propuestas-core.js?v=20261220a"></script>
+<script src="assets/js/admin-propuestas.js?v=20261220a"></script>
+<script src="assets/js/solar-core.js?v=20261220a"></script>
+<script src="assets/js/solar-vista.js?v=20261220a"></script>
+<script src="assets/js/admin-solar.js?v=20261220a"></script>
+<script src="assets/js/admin.js?v=20261220a"></script>
 </body>
 </html>

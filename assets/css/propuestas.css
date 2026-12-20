@@ -48,6 +48,13 @@
 .pp-arbol td{padding:2px 4px}.pp-arbol th{padding:4px}
 .pp-arbol .cap td{background:var(--bg-soft-2);color:var(--ink);font-weight:700}
 .pp-arbol .cap textarea{font-weight:700}
+.pp .con-acc{align-items:center}.con-acc .der{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-bottom:6px}
+button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{background:var(--sel);color:var(--blue-600)}
+.pp-vers tr.sel td{background:var(--sel)}.pp-vers .sel .pp-version{background:var(--blue-600);color:#fff}
+.pp-arbol .sub td{background:color-mix(in srgb,var(--bg-soft-2) 50%,transparent);color:var(--ink);font-weight:600}
+.pp-arbol .sub textarea{font-weight:600}.pp-arbol .sub .pp-cap{padding-left:14px}
+.pp-arbol .it.hijo .pp-cap{padding-left:34px}.pp-arbol .mas.hijo td{padding-left:48px}
+.pp-mas-sub{border:0;background:none;color:var(--blue-600);font:inherit;font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer;padding:3px 6px;border-radius:5px}.pp-mas-sub:hover{background:var(--border)}
 .pp-arbol .it{cursor:pointer}
 .pp-arbol .mas td{padding:4px 4px 10px 28px;border-bottom:0}
 .pp-cap{display:flex;align-items:center;gap:4px}.pp-cap b{color:var(--muted);font-weight:600;font-size:12px;min-width:20px;text-align:right;font-variant-numeric:tabular-nums}

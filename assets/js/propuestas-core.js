@@ -101,6 +101,15 @@ const PR = (() => {
   }
   // Un ítem trae su APU (lineas) o un precio escrito a mano
   const unitario = (it) => (it.lineas ? apu(it.lineas).total : peso(n0(it.precio)));
+  // Un capítulo puede tener subcapítulos: c.subs = [{ id, nombre }] y cada ítem dice
+  // el suyo en it.sub. Los ítems sueltos van primero. Devuelve el orden y la numeración
+  function esquema(c, i) {
+    const subs = c.subs || [], ids = new Set(subs.map((s) => s.id)), de = (id) => c.items.map((it, j) => ({ it, j })).filter(({ it }) => (ids.has(it.sub) ? it.sub : '') === id).map(({ j }) => j);
+    const sueltos = de('').map((j, k) => ({ j, n: `${i + 1}.${k + 1}` }));
+    return { sueltos, subs: subs.map((s, k) => { const n = `${i + 1}.${sueltos.length + k + 1}`; return { k, id: s.id, nombre: s.nombre, n, items: de(s.id).map((j, q) => ({ j, n: `${n}.${q + 1}` })) }; }) };
+  }
+  const numeros = (c, i) => { const e = esquema(c, i), n = []; [...e.sueltos, ...e.subs.flatMap((s) => s.items)].forEach((x) => { n[x.j] = x.n; }); return n; };
+  const ordenar = (c) => { const e = esquema(c, 0); c.items = [...e.sueltos, ...e.subs.flatMap((s) => s.items)].map((x) => c.items[x.j]); };
   function propuesta(p) {
     const caps = (p.caps || []).map((c) => {
       const items = c.items.map((it) => { const u = unitario(it); return { u, v: peso(u * n0(it.cant)) }; });
@@ -116,7 +125,7 @@ const PR = (() => {
   function revisar(p) {
     const m = [];
     (p.caps || []).forEach((c, i) => c.items.forEach((it, j) => {
-      const q = `${i + 1}.${j + 1} ${it.nombre || 'sin descripción'}`;
+      const q = `${numeros(c, i)[j]} ${it.nombre || 'sin descripción'}`;
       if (!n0(it.cant)) m.push(`${q}: falta la cantidad.`);
       if (!unitario(it)) m.push(`${q}: el valor unitario está en cero.`);
       (it.lineas || []).forEach((l) => { if (!n0(l.precio)) m.push(`${q}: «${l.nombre}» no tiene precio.`); else if (porDia(l.t) && !esPct(l) && !n0(l.rend)) m.push(`${q}: «${l.nombre}» no tiene rendimiento.`); });
@@ -143,5 +152,5 @@ const PR = (() => {
     return `${pre}-${String(m + 1).padStart(3, '0')}`;
   }
 
-  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, delMes, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, porMes, conDesgaste, porVida, dedicacion, conRend, rendimiento, linea, apu, cierre, unitario, propuesta, revisar, letras, siguiente };
+  return { TIPOS, ORDEN: Object.keys(TIPOS), ESTADOS, TEXTOS, IVA, AJUSTES, PERSONAL, APORTES, suma, factor, minimo, auxilio, cargo, cent, delMes, numero, n0, ver, verCant, norma, coincide, peso, porDia, esPct, porMes, conDesgaste, porVida, dedicacion, conRend, rendimiento, linea, apu, cierre, unitario, esquema, numeros, ordenar, propuesta, revisar, letras, siguiente };
 })();

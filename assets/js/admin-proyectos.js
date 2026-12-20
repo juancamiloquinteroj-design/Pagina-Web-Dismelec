@@ -118,7 +118,7 @@ const PA = (() => {
     const foco = document.activeElement && document.activeElement.id === 'pa-filtro';
     const q = filtro.trim().toLowerCase();
     const ver = lista.filter((p) => !q || `${p.nombre} ${Object.values(p.datos || {}).join(' ')}`.toLowerCase().includes(q));
-    raiz().innerHTML = `<div class="pa"><div class="pa-cab"><h1>Proyectos</h1><span class="pa-sub">${lista.length}</span>
+    raiz().innerHTML = `<div class="pa"><div class="pa-cab"><h1 class="solo-lector">Proyectos</h1><span class="pa-sub">${PY.plural(lista.length, 'proyecto')}</span>
       <div class="der"><input type="search" class="pa-buscar" id="pa-filtro" placeholder="Buscar proyecto o cliente" value="${E(filtro)}"><button type="button" class="btn btn-outline-dark btn-sm" data-a="ajustes">Plantillas y bienvenida</button><button type="button" class="btn btn-primary btn-sm" data-a="nuevo">Nuevo proyecto</button></div></div>
       <div class="admin-card pa-scroll">${ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Proyecto</th><th>Estado</th><th>Etapa actual</th><th style="width:150px">Avance</th><th>Entrega</th><th>Usuarios</th><th>Portal</th></tr></thead><tbody>${ver.map(fila).join('')}</tbody></table>`
         : `<p class="py-vacio">${lista.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».'}</p>`}</div></div>`;
