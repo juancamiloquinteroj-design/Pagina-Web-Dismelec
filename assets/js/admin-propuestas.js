@@ -113,7 +113,7 @@ const PP = (() => {
     if (P) { pintarPropuesta(); return; }
     const acc = { props: '<button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva propuesta</button>',
       apus: '<button type="button" class="btn btn-primary btn-sm" data-a="apu-nuevo">Crear APU</button>',
-      ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
+      ins: '<button type="button" class="btn btn-outline-dark btn-sm" data-a="plantilla">Descargar plantilla</button><label class="btn btn-outline-dark btn-sm pp-subir">Cargar Excel<input type="file" id="pp-excel" accept=".xlsx,.xlsm" hidden></label><label class="btn btn-outline-dark btn-sm pp-subir" title="PDF de cotización del proveedor (valores sin IVA): actualiza precios y crea los materiales nuevos">Cargar cotización PDF<input type="file" id="pp-cotiz" accept=".pdf,application/pdf" hidden></label><button type="button" class="btn btn-primary btn-sm" data-a="ins-nuevo">Agregar</button>',
       ajustes: '<button type="button" class="btn btn-primary btn-sm" id="pp-guardar" data-a="ajustes-guardar">Guardar</button>' }[tab];
     raiz().innerHTML = `<div class="pa pp"><h1 class="solo-lector">Propuestas y presupuestos</h1>
       <div class="admin-tabs con-acc">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}<div class="der"><span id="pp-estado"></span>${acc}</div></div><div id="pp-cuerpo"></div></div>`;
@@ -574,6 +574,84 @@ const PP = (() => {
     } catch (e) { estado(error(e), true); }
   }
 
+  // ---- Cotización de proveedor en PDF (valores sin IVA): actualiza y crea materiales
+  async function cargarCotizacion(arch) {
+    estado('Leyendo la cotización...');
+    let q;
+    try { await PY.libreria('assets/js/propuestas-cotizacion.js'); q = await PPCotiz.leer(arch); } catch (e) { estado(error(e), true); return; }
+    estado();
+    if (!q.filas.length) { estado(q.avisos[0] || 'El PDF no trae renglones con precio.', true); return; }
+    const mats = ins.mat, cruce = PPCotiz.cruzar(q.filas, mats, PR.norma);
+    const prov = /internacional\s+de\s+el/i.test(q.proveedor) ? 'Internacional de Eléctricos' : q.proveedor.replace(/\s+S\.?\s?A\.?\s?S\.?$/i, '').slice(0, 120);
+    const ivaIni = q.iva != null ? q.iva : 19, cIva = (vu, iva) => Math.round(vu * (1 + iva / 100) * 100) / 100;
+    const opc = (o, i) => {
+      if (o.ex) return `<option value="u:${o.ex.id}">Actualizar precio</option><option value="x">No cargar</option>`;
+      const pre = o.sug[0] && o.sug[0].p >= 0.85 && o.sug[0].m.unidad === o.f.unidad ? o.sug[0].m.id : '';
+      return `<option value="n">Crear material nuevo</option>${o.sug.map((s) => `<option value="u:${s.m.id}"${s.m.id === pre ? ' selected' : ''}>Actualizar: ${E(s.m.cod)} · ${E(s.m.nombre.slice(0, 60))} (${Math.round(s.p * 100)} %)</option>`).join('')}<option value="x">No cargar</option>`;
+    };
+    const filas = cruce.map((o, i) => `<tr data-i="${i}"><td class="n">${o.f.n}</td><td>${E(o.f.nombre)}<div class="pa-sub">${[o.f.sku && `SKU ${E(o.f.sku)}`, o.f.ref && `Ref. ${E(o.f.ref)}`, o.f.marca && E(o.f.marca)].filter(Boolean).join(' · ')}</div></td>
+      <td>${o.ex ? E(o.ex.unidad) : `<input name="u${i}" value="${E(o.f.unidad)}" maxlength="20" class="pp-cz-und${o.f.sinUnidad ? ' pp-cz-falta' : ''}" aria-label="Unidad"${o.f.sinUnidad ? ' title="El PDF no trae la unidad: revísala"' : ''}>`}</td>
+      <td class="n">${PY.plata(o.f.vu)}</td><td class="n"><strong data-civa>${PY.plata(cIva(o.f.vu, ivaIni))}</strong></td><td class="n" data-act>${o.ex ? PY.plata(o.ex.precio) : '—'}</td>
+      <td><select name="a${i}" aria-label="Qué hacer con ${E(o.f.nombre)}">${opc(o, i)}</select></td></tr>`).join('');
+    const cuerpo = `<div class="pp-res"><span><b>${q.filas.length}</b> renglones</span><span><b data-cz="u">0</b> actualizan precio</span><span><b data-cz="n">0</b> materiales nuevos</span><span><b data-cz="i">0</b> quedan igual</span><span><b data-cz="x">0</b> no se cargan</span></div>
+      ${q.avisos.map((x) => `<p class="pp-cz-aviso">${E(x)}</p>`).join('')}
+      <div class="pp-cz-cab"><label>IVA que se suma al valor unitario (%)<input name="iva" type="number" min="0" max="100" step="0.01" value="${ivaIni}" required></label>
+      <label>Proveedor<input name="prov" value="${E(prov)}" maxlength="120"></label><label>Fecha del precio<input name="fecha" type="date" value="${q.fecha || PY.hoy()}" required></label>
+      <label class="pp-cz-chk"><input type="checkbox" name="sku" checked> Usar el código del proveedor (SKU) como código de los materiales nuevos</label></div>
+      <p class="pa-sub">Los valores de la cotización vienen sin IVA; en la lista queda el valor con IVA. Los APU toman el precio nuevo de una vez; las propuestas ya hechas cambian solo con «Actualizar precios».</p>
+      <div class="pa-scroll pp-cz-tabla"><table class="pa-tabla"><thead><tr><th class="n">#</th><th>Descripción</th><th>Und</th><th class="n">Sin IVA</th><th class="n">Con IVA</th><th class="n">Precio actual</th><th>Qué hacer</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+    const cuenta = (d) => {
+      const iva = PR.n0(d.querySelector('[name=iva]').value), k = { u: 0, n: 0, i: 0, x: 0 }, usados = new Set();
+      cruce.forEach((o, i) => {
+        const tr = d.querySelector(`tr[data-i="${i}"]`), v = d.querySelector(`[name=a${i}]`).value, p = cIva(o.f.vu, iva);
+        tr.querySelector('[data-civa]').textContent = PY.plata(p);
+        const m = v.startsWith('u:') ? mats.find((x) => x.id === v.slice(2)) : null;
+        tr.querySelector('[data-act]').innerHTML = m ? `${PY.plata(m.precio)}${m.precio && m.precio !== p ? ` <span class="pp-${p > m.precio ? 'sube' : 'baja'}">${p > m.precio ? '+' : ''}${PY.pct((p / m.precio - 1) * 100, 1)}</span>` : ''}` : '—';
+        const rep = m && usados.has(m.id); if (m) usados.add(m.id);
+        tr.classList.toggle('pp-cz-rep', !!rep); tr.title = rep ? 'Otro renglón ya actualiza este material: este no se carga.' : '';
+        k[v === 'x' || rep ? 'x' : v === 'n' ? 'n' : m && m.precio === p ? 'i' : 'u']++;
+      });
+      Object.entries(k).forEach(([c, n]) => { d.querySelector(`[data-cz="${c}"]`).textContent = n; });
+    };
+    const r = await dialogo({ titulo: 'Cargar cotización del proveedor', sub: `${E(q.proveedor)}${q.numero ? ` · ${E(q.numero)}` : ''}${q.fecha ? ` · ${E(q.fecha.split('-').reverse().join('/'))}` : ''}`, ancho: 1080, ok: 'Guardar precios',
+      cuerpo, alAbrir: (d) => { cuenta(d); d.addEventListener('input', () => cuenta(d)); d.addEventListener('change', () => cuenta(d)); } });
+    if (!r) return;
+    const iva = PR.n0(r.iva), fecha = r.fecha || PY.hoy(), proveedor = String(r.prov || '').trim().slice(0, 120), conSku = !!r.sku;
+    const act = new Map(), nuevos = [];
+    cruce.forEach((o, i) => {
+      const v = r[`a${i}`] || 'x', precio = cIva(o.f.vu, iva);
+      if (v.startsWith('u:')) { if (!act.has(v.slice(2))) act.set(v.slice(2), precio); }
+      else if (v === 'n') nuevos.push({ f: o.f, precio, unidad: String(r[`u${i}`] || o.f.unidad || 'und').trim().slice(0, 20) || 'und' });
+    });
+    if (!act.size && !nuevos.length) { estado('No se marcó nada para cargar.'); return; }
+    estado('Guardando...');
+    let cambian = 0, creados = 0;
+    try {
+      await cambiarLista('mat', (l) => {
+        cambian = 0; creados = 0;
+        const out = l.map((x) => {
+          if (!act.has(x.id)) return x;
+          const p = act.get(x.id);
+          if (p === x.precio && (x.prov || '') === proveedor) return x;
+          cambian++;
+          return { ...x, ant: p !== x.precio ? x.precio : x.ant, precio: p, fecha, prov: proveedor || x.prov };
+        });
+        const cods = new Set(out.map((x) => PR.norma(x.cod)));
+        nuevos.forEach(({ f, precio, unidad }) => {
+          let cod = conSku && f.sku && !cods.has(PR.norma(f.sku)) ? f.sku.slice(0, 40) : '';
+          if (!cod) cod = PR.siguiente(PR.TIPOS.mat.pre, out.map((x) => x.cod));
+          cods.add(PR.norma(cod));
+          out.push({ id: uid(), cod, nombre: f.nombre.slice(0, 300), unidad, precio, prov: proveedor, fecha, ant: 0, sal: '' });
+          creados++;
+        });
+        return out;
+      });
+      tipo = 'mat';
+      if (tab === 'ins') pintarIns();
+      estado(`Listo: ${cambian} ${cambian === 1 ? 'precio actualizado' : 'precios actualizados'} y ${creados} ${creados === 1 ? 'material nuevo' : 'materiales nuevos'}.`);
+    } catch (e) { estado(error(e), true); }
+  }
+
   // ------------------------------------------------------------ presentación y PDF técnico-económico
   // Las fotos van en su propio documento (comercial/base/fotos/{id}) porque la
   // propuesta guarda su contenido en un solo documento de 1 MB como máximo.
@@ -1016,6 +1094,7 @@ const PP = (() => {
         const a = props.find((p) => p.cliente === el.value.trim() && p.contacto), c = P.cliente;
         if (a && !['nit', 'contacto', 'telefono', 'correo'].some((k) => c[k])) { P.cliente = { ...a.contacto, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) }; pintarDatos(); }
       } else if (el.id === 'pp-excel' && el.files[0]) { const a = el.files[0]; el.value = ''; cargarExcel(a).catch(mal); }
+      else if (el.id === 'pp-cotiz' && el.files[0]) { const a = el.files[0]; el.value = ''; cargarCotizacion(a).catch(mal); }
       else if ('portada' in x) { P.descarga = { ...(P.descarga || {}), portada: el.checked }; ensuciar(); pintarPres(); }
       else if (x.ref) { const l = P.pres.refs, k = l.indexOf(x.ref); if (el.checked && k < 0) l.push(x.ref); if (!el.checked && k >= 0) l.splice(k, 1); ensuciar(); vistaLuego(); }
       else if ('traerProy' in x && el.value) {
@@ -1056,7 +1135,7 @@ const PP = (() => {
     // Soltar el Excel sobre la pestaña de precios
     m.addEventListener('dragover', (ev) => { if (tab === 'ins' && !P && [...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); m.classList.add('pp-suelta'); } });
     m.addEventListener('dragleave', (ev) => { if (!m.contains(ev.relatedTarget)) m.classList.remove('pp-suelta'); });
-    m.addEventListener('drop', (ev) => { m.classList.remove('pp-suelta'); if (tab !== 'ins' || P || !ev.dataTransfer.files[0]) return; ev.preventDefault(); cargarExcel(ev.dataTransfer.files[0]).catch(mal); });
+    m.addEventListener('drop', (ev) => { m.classList.remove('pp-suelta'); if (tab !== 'ins' || P || !ev.dataTransfer.files[0]) return; ev.preventDefault(); const f = ev.dataTransfer.files[0]; (/\.pdf$/i.test(f.name) ? cargarCotizacion(f) : cargarExcel(f)).catch(mal); });
     addEventListener('scroll', (ev) => { if (sug && !sug.caja.contains(ev.target)) ubicar(); }, true);
     addEventListener('keydown', (ev) => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && !m.hidden && $('pp-guardar')) { ev.preventDefault(); if (document.activeElement) document.activeElement.blur(); $('pp-guardar').click(); } });
     addEventListener('beforeunload', (ev) => { if (sucio()) ev.preventDefault(); });

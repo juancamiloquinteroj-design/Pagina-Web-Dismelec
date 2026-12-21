@@ -195,3 +195,17 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-formatos button.act,.pp-fmt:has(input:checked){border-color:var(--blue-600);box-shadow:0 0 0 1px var(--blue-600);background:rgba(10,116,187,.05)}
 .pp-op .pp-fmt{display:flex !important;flex-direction:row;align-items:flex-start}.pp-op .pp-fmt span{display:flex;flex-direction:column;gap:2px}.pp-op .pp-fmt input{margin-top:3px !important}
 .pp-pres .pp-textos{grid-template-columns:1fr}
+/* Cargar cotización PDF del proveedor */
+.pp-cz-cab{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin:12px 0 4px}
+.pp-cz-cab label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted,#6b7280)}
+.pp-dlg .pp-cz-cab input[name=iva]{width:110px !important;text-align:left}.pp-dlg .pp-cz-cab input[name=prov]{width:240px !important}
+.pp-cz-cab .pp-cz-chk{flex-direction:row;align-items:center;gap:6px;font-weight:500}
+.pp-cz-tabla{max-height:min(56vh,560px)}
+.pp-cz-tabla td{vertical-align:top}.pp-cz-tabla td .pa-sub{font-size:11px;margin:2px 0 0}
+.pp-cz-tabla select{max-width:300px;font-size:12px}
+.pp-dlg .pa-tabla input.pp-cz-und{width:70px !important;font-size:12px;padding:3px 6px;border:1px solid #cbd5e1 !important;border-radius:6px;background:var(--card,#fff)}
+.pp-cz-tabla td.n{white-space:nowrap}.pp-dlg .pa-tabla input.pp-cz-falta{border-color:#d97706 !important;background:#fff7ed}
+:root[data-theme="dark"] .pp-cz-falta{background:#3b2a12}
+.pp-cz-rep td{opacity:.5}
+.pp-cz-aviso{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:8px;padding:6px 10px;font-size:12.5px;margin:8px 0 0}
+:root[data-theme="dark"] .pp-cz-aviso{background:#3b2a12;border-color:#9a3412;color:#fdba74}
