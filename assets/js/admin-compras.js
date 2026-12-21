@@ -204,11 +204,13 @@ const PCO = (() => {
           : ed ? '<button type="button" class="oc-ubic-btn" data-a="mapa">🗺️ <span><b>Marcar el punto en el mapa</b><small>El proveedor recibe la ubicación exacta (enlace de Google Maps en el PDF)</small></span></button>' : ''}</div>${ed && o.destino.nombre && (o.destino.direccion || MAPA.hay(o.destino.lat, o.destino.lng)) && !(cfg.destinos || []).some((d) => d.nombre === o.destino.nombre) ? '<button type="button" class="pc-mini" data-a="guardar-dest">Guardar como destino frecuente</button>' : ''}</div>
       </div>
       <div class="admin-card"><h3>Detalle de la compra</h3><div class="pa-scroll"><table class="pa-tabla oc-lineas"><thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Und</th><th class="n">Cantidad</th><th class="n">Vr. unitario</th><th class="n">Dcto %</th><th class="n">IVA %</th><th class="n">Total</th>${o.estado !== 'borrador' ? '<th class="n">Recibido</th><th class="n">Pendiente</th>' : ''}<th></th></tr></thead><tbody>${lin}</tbody></table></div>
-        ${ed ? '<button type="button" class="pc-mini" data-a="linea">+ Agregar línea</button>' : ''}<datalist id="oc-mats"></datalist>
+        ${ed ? `<div class="oc-lin-acc"><button type="button" class="pc-mini" data-a="linea">+ Agregar línea</button>${puede('presupuestos.ver') ? '<button type="button" class="pc-mini oc-pres-btn" data-a="presupuesto">📋 Cargar materiales del presupuesto</button>' : ''}</div>` : ''}<datalist id="oc-mats"></datalist>
         <div class="oc-pie"><label class="oc-notas">Condiciones y observaciones<textarea data-k="notas" rows="4"${ed ? '' : ' disabled'}>${E(o.notas)}</textarea></label><div class="oc-tot" id="oc-tot">${totHtml(t)}</div></div></div>
+      ${o.presupuesto ? `<div class="admin-card oc-pres" id="oc-pres"><h3>📋 Control contra el presupuesto ${E(o.presupuesto.numero || '')}</h3><p class="pa-sub">Cargando materiales del presupuesto…</p></div>` : ''}
       ${o.estado !== 'borrador' || o.recepciones.length ? recepcionesHtml(t) : ''}
       <div class="admin-card"><h3>Bitácora</h3><ul class="oc-bit">${o.bitacora.slice().reverse().map((b) => `<li><b>${E(b.acc)}</b>${b.motivo ? ` — ${E(b.motivo)}` : ''}<small>${E(b.por)} · ${new Date(b.f).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</small></li>`).join('') || '<li class="py-vacio">Se llena sola con cada cambio de estado.</li>'}</ul>${N(o.version) > 1 ? '<button type="button" class="pc-mini" data-a="versiones">Ver versiones anteriores</button><div id="oc-versiones"></div>' : ''}</div></div>`;
     pintarMats();
+    if (o.presupuesto) pintarControl();
     if (MAPA.hay(o.destino.lat, o.destino.lng)) MAPA.mini($('oc-mapa-mini'), o.destino.lat, o.destino.lng).catch(() => {});
     estado(o.sucio ? 'Cambios sin guardar' : '');
   }
@@ -225,6 +227,7 @@ const PCO = (() => {
       <div><h4>Facturas y notas</h4>${o.facturas.length ? `<table class="pa-tabla"><thead><tr><th>Fecha</th><th>Documento</th><th class="n">Valor</th></tr></thead><tbody>${o.facturas.map((x) => `<tr><td>${fecha(x.fecha)}</td><td>${{ factura: 'Factura', credito: 'Nota crédito', debito: 'Nota débito' }[x.tipo || 'factura']} ${E(x.numero)}${x.nota ? `<small>${E(x.nota)}</small>` : ''}</td><td class="n">${x.tipo === 'credito' ? '−' : ''}${OC.dinero(x.valor, o)}</td></tr>`).join('')}</tbody></table>` : '<p class="pa-sub">Registra aquí la factura del proveedor para cruzarla con lo recibido.</p>'}</div></div></div>`;
   }
   function refrescarTotales() {
+    if (O && O.presupuesto) { clearTimeout(refrescarTotales.t); refrescarTotales.t = setTimeout(pintarControl, 400); }
     const t = OC.totales(O), tot = $('oc-tot'); if (tot) tot.innerHTML = totHtml(t);
     t.lineas.forEach((c, i) => { const td = raiz().querySelector(`[data-sub="${i}"]`); if (td) td.textContent = OC.dinero(c.total, O); });
     estado('Cambios sin guardar'); const g = $('oc-guardar'); if (g) g.disabled = false;
@@ -275,6 +278,8 @@ const PCO = (() => {
     if (a === 'guardar-prov') { try { const r = provRef().doc(); await r.set({ ...provSin(o.proveedor), creado_en: ahora() }); o.proveedor.id = r.id; o.sucio = true; pintarOrden(); estado('Proveedor guardado en la lista'); } catch (e) { estado(error(e), true); } return; }
     if (a === 'guardar-dest') { try { await cfgRef().set({ destinos: [...(cfg.destinos || []), { id: uid(), ...o.destino }] }, { merge: true }); estado('Destino guardado'); pintarOrden(); } catch (e) { estado(error(e), true); } return; }
     if (a === 'versiones') { verVersiones(); return; }
+    if (a === 'presupuesto') { desdePresupuesto().catch((e) => estado(error(e), true)); return; }
+    if (a === 'pres-quitar') { if (!confirm('¿Desvincular esta orden del presupuesto? Las líneas se quedan, pero ya no se controlan contra él.')) return; delete o.presupuesto; o.lineas.forEach((l) => { delete l.ref; }); o.sucio = true; pintarOrden(); return; }
     if (a === 'mapa') {
       const d = o.destino, r = await MAPA.elegir({ lat: d.lat, lng: d.lng, titulo: `¿Dónde se entrega el material${d.nombre ? ` en ${d.nombre}` : ''}?`, buscar: [d.direccion, d.municipio].filter(Boolean).join(', ') || d.municipio || '' }).catch((e) => { estado(error(e), true); return null; });
       if (!r) return;
@@ -331,6 +336,73 @@ const PCO = (() => {
       el.innerHTML = `<table class="pa-tabla"><thead><tr><th>Versión</th><th>Estado que tenía</th><th>Motivo del cambio</th><th>Por</th><th class="n">Total</th><th></th></tr></thead><tbody>${l.map((v) => `<tr><td>${v.version}</td><td>${chip(v.estado)}</td><td>${E(v.motivo)}</td><td>${E(v.por)}</td><td class="n">${OC.dinero(v.total, JSON.parse(v.datos))}</td><td><button type="button" class="pc-mini" data-pdfv="${v.version}">PDF</button></td></tr>`).join('')}</tbody></table>`;
       el._l = l;
     } catch (e) { el.innerHTML = `<p class="pa-sub">${E(error(e))}</p>`; }
+  }
+
+  // ---- amarre con el presupuesto
+  const propsRef = () => com().doc('base').collection('propuestas'), presCache = new Map();
+  function materialesPres(id) {
+    if (!presCache.has(id)) presCache.set(id, propsRef().doc(id).collection('contenido').doc('actual').get().then((d) => OC.materiales(JSON.parse((d.data() || {}).datos || '{}'))).catch((e) => { presCache.delete(id); throw e; }));
+    return presCache.get(id);
+  }
+  async function desdePresupuesto() {
+    const o = O;
+    estado('Buscando presupuestos…');
+    const l = (await propsRef().get()).docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => p.estado !== 'rechazada')
+      .sort((a, b) => ((b.proyecto === o.proyecto && o.proyecto) - (a.proyecto === o.proyecto && o.proyecto)) || ((b.estado === 'aprobada') - (a.estado === 'aprobada')) || String(b.numero || '').localeCompare(String(a.numero || ''), 'es', { numeric: true }));
+    estado('');
+    if (!l.length) { alert('No hay presupuestos guardados en Propuestas y presupuestos.'); return; }
+    let pid = (o.presupuesto || {}).id || l[0].id;
+    const d = document.createElement('dialog'); d.className = 'ch-dlg oc-dlg oc-dlg-pres'; document.body.append(d);
+    const fila = (m, ya, i) => { const pend = Math.max(0, OC.red(m.cant - ya, 4)), enEsta = o.lineas.filter((x) => x.ref === m.ref).reduce((s, x) => s + N(x.cant), 0);
+      return `<tr class="${pend <= 0 && !enEsta ? 'oc-pres-ok' : ''}"><td><input type="checkbox" data-i="${i}"${enEsta || pend > 0 ? ' checked' : ''}></td><td>${E(m.nombre)}<small>${E(m.cod)}${m.usos.length ? ` · ${E([...new Set(m.usos)].slice(0, 2).join(', '))}${new Set(m.usos).size > 2 ? '…' : ''}` : ''}</small></td><td>${E(m.und)}</td><td class="n">${OC.cant(m.cant)}</td><td class="n">${OC.cant(ya)}</td><td class="n${pend <= 0 ? ' oc-verde' : ''}">${pend <= 0 ? 'Completo' : OC.cant(pend)}</td><td class="n"><input data-q="${i}" inputmode="decimal" value="${enEsta ? OC.cant(enEsta) : pend > 0 ? OC.cant(pend) : ''}"></td></tr>`; };
+    let mats = [];
+    const pintarD = async () => {
+      d.innerHTML = `<form method="dialog"><h3>Cargar materiales del presupuesto</h3><p>Elige el presupuesto; se proponen las cantidades que faltan por pedir. Quita la marca o baja la cantidad de lo que no vas a comprar ahora.</p>
+        <label>Presupuesto<select data-pres>${l.map((p) => `<option value="${E(p.id)}"${p.id === pid ? ' selected' : ''}>${E([p.numero, p.titulo, p.cliente].filter(Boolean).join(' · '))}${p.estado === 'aprobada' ? ' ✓ aprobado' : ''}${o.proyecto && p.proyecto === o.proyecto ? ' (de este proyecto)' : ''}</option>`).join('')}</select></label>
+        <div class="pa-scroll oc-dlg-tabla" id="oc-pres-tabla"><p class="pa-sub">Cargando…</p></div>
+        <div class="ch-dlg-pie"><label class="oc-check" style="margin-right:auto"><input type="checkbox" data-todos checked> Marcar todo</label><button value="no" class="ch-btn" formnovalidate>Cancelar</button><button value="si" class="ch-btn prim">Pasar a la orden</button></div></form>`;
+      if (!d.open) d.showModal();
+      try {
+        mats = await materialesPres(pid); const ya = OC.pedido(ords, pid, o.id);
+        $('oc-pres-tabla').innerHTML = mats.length ? `<table class="pa-tabla"><thead><tr><th></th><th>Material</th><th>Und</th><th class="n">Presupuestado</th><th class="n">Ya pedido</th><th class="n">Falta</th><th class="n">Pedir ahora</th></tr></thead><tbody>${mats.map((m, i) => fila(m, ya.get(m.ref) || 0, i)).join('')}</tbody></table>` : '<p class="py-vacio">Este presupuesto no tiene materiales en sus APUs (las actividades con precio escrito a mano no traen materiales).</p>';
+      } catch (e) { $('oc-pres-tabla').innerHTML = `<p class="pa-sub">${E(error(e))}</p>`; }
+    };
+    d.addEventListener('change', (ev) => {
+      if (ev.target.dataset.pres != null) { pid = ev.target.value; pintarD(); }
+      if (ev.target.dataset.todos != null) d.querySelectorAll('[data-i]').forEach((x) => { x.checked = ev.target.checked; });
+    });
+    d.addEventListener('input', (ev) => { const q = ev.target.dataset.q; if (q != null) { const c = d.querySelector(`[data-i="${q}"]`); if (c) c.checked = N(ev.target.value) > 0; } });
+    await pintarD();
+    const v = await new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true }));
+    const elegidos = [...d.querySelectorAll('[data-i]:checked')].map((x) => ({ m: mats[+x.dataset.i], q: N(d.querySelector(`[data-q="${x.dataset.i}"]`).value) })).filter((x) => x.q > 0);
+    const quitados = [...d.querySelectorAll('[data-i]:not(:checked)')].map((x) => mats[+x.dataset.i].ref);
+    setTimeout(() => d.remove(), 0);
+    if (v !== 'si') return;
+    const p = l.find((x) => x.id === pid);
+    if (o.presupuesto && o.presupuesto.id !== pid) o.lineas.forEach((x) => { delete x.ref; });
+    o.presupuesto = { id: pid, numero: p.numero || '', titulo: p.titulo || '' };
+    if (!o.proyecto && p.proyecto) o.proyecto = p.proyecto;
+    // las líneas de ese presupuesto se reemplazan por lo elegido; lo que se desmarcó, sale
+    o.lineas = o.lineas.filter((x) => !(x.ref && (quitados.includes(x.ref) || elegidos.some((e) => e.m.ref === x.ref))));
+    o.lineas = o.lineas.filter((x) => x.desc || N(x.cant) !== 1 || N(x.precio));
+    elegidos.forEach(({ m, q }) => o.lineas.push({ ...lineaNueva(), cod: m.cod, desc: m.nombre, und: m.und, cant: q, precio: m.precio, ref: m.ref }));
+    if (!o.lineas.length) o.lineas.push(lineaNueva());
+    o.sucio = true; pintarOrden(); estado(`${elegidos.length} material${elegidos.length === 1 ? '' : 'es'} del presupuesto en la orden`);
+  }
+  async function pintarControl() {
+    const o = O, el = $('oc-pres'); if (!el || !o.presupuesto) return;
+    const pid = o.presupuesto.id;
+    let mats; try { mats = await materialesPres(pid); } catch (e) { el.querySelector('.pa-sub').textContent = puede('presupuestos.ver') ? error(e) : 'No tienes permiso para ver el presupuesto.'; return; }
+    if (O !== o) return;
+    const ya = OC.pedido(ords, pid, o.id), esta = new Map();
+    o.lineas.forEach((l) => { if (l.ref) esta.set(l.ref, (esta.get(l.ref) || 0) + N(l.cant)); });
+    const usados = mats.filter((m) => esta.has(m.ref) || ya.has(m.ref));
+    const fuera = o.lineas.filter((l) => l.desc && !l.ref);
+    const ed = editable();
+    el.innerHTML = `<div class="oc-pres-cab"><h3>📋 Control contra el presupuesto ${E(o.presupuesto.numero || '')}</h3><span class="pa-sub">${E(o.presupuesto.titulo || '')}</span>${ed ? '<span class="der"><button type="button" class="pc-mini" data-a="presupuesto">Cambiar cantidades</button><button type="button" class="pc-mini py-borrar" data-a="pres-quitar">Desvincular</button></span>' : ''}</div>
+      ${usados.length ? `<div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Material</th><th>Und</th><th class="n">Presupuestado</th><th class="n">Otras órdenes</th><th class="n">Esta orden</th><th class="n">Saldo</th></tr></thead><tbody>${usados.map((m) => { const a = ya.get(m.ref) || 0, b = esta.get(m.ref) || 0, saldo = OC.red(m.cant - a - b, 4);
+        return `<tr><td>${E(m.nombre)}</td><td>${E(m.und)}</td><td class="n">${OC.cant(m.cant)}</td><td class="n">${OC.cant(a)}</td><td class="n"><b>${OC.cant(b)}</b></td><td class="n ${saldo < 0 ? 'oc-rojo' : saldo === 0 ? 'oc-verde' : ''}">${saldo < 0 ? `Se pasa ${OC.cant(-saldo)}` : saldo === 0 ? 'Completo' : OC.cant(saldo)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="pa-sub">Ninguna línea de esta orden viene del presupuesto todavía.</p>'}
+      <p class="pa-sub">${mats.length - usados.length > 0 ? `${mats.length - usados.length} material${mats.length - usados.length === 1 ? '' : 'es'} del presupuesto sin pedir todavía. ` : 'Todos los materiales del presupuesto tienen pedido. '}${fuera.length ? `<b>${fuera.length} línea${fuera.length === 1 ? '' : 's'} fuera del presupuesto:</b> ${fuera.map((l) => E(l.desc)).join(', ')}.` : ''}</p>`;
   }
 
   // ---- proveedores
@@ -398,7 +470,7 @@ const PCO = (() => {
     };
     const p = o.proveedor || {}, d = o.destino || {}, w2 = (A - 4) / 2;
     const h1 = caja(M, 37, w2, 'PROVEEDOR', [['', p.nombre], ['NIT', p.nit], ['Contacto', p.contacto], ['Teléfono', p.telefono], ['Correo', p.correo], ['Dirección', p.direccion]]);
-    const h2 = caja(M + w2 + 4, 37, w2, 'DATOS DE LA ORDEN', [['Fecha', fecha(o.fecha)], ['Entrega requerida', fecha(o.entrega) || 'A convenir'], ['Tipo de compra', OC.TIPOS[o.tipo]], ['Proyecto', nomProy(o.proyecto)], ['Centro de costos', o.centro], ['Condiciones de pago', o.pago], ['Moneda', o.moneda === 'USD' ? `Dólares (TRM ${OC.cant(o.trm)})` : 'Pesos colombianos (COP)'], ['Anticipo', N(o.anticipo) ? `${OC.cant(o.anticipo)} %` : '']]);
+    const h2 = caja(M + w2 + 4, 37, w2, 'DATOS DE LA ORDEN', [['Fecha', fecha(o.fecha)], ['Entrega requerida', fecha(o.entrega) || 'A convenir'], ['Tipo de compra', OC.TIPOS[o.tipo]], ['Proyecto', nomProy(o.proyecto)], ['Presupuesto', o.presupuesto ? [o.presupuesto.numero, o.presupuesto.titulo].filter(Boolean).join(' · ') : ''], ['Centro de costos', o.centro], ['Condiciones de pago', o.pago], ['Moneda', o.moneda === 'USD' ? `Dólares (TRM ${OC.cant(o.trm)})` : 'Pesos colombianos (COP)'], ['Anticipo', N(o.anticipo) ? `${OC.cant(o.anticipo)} %` : '']]);
     let y = 37 + Math.max(h1, h2) + 3;
     y += caja(M, y, A, 'LUGAR DE ENTREGA DEL MATERIAL', [['', [d.nombre, d.direccion, d.municipio].filter(Boolean).join(' · ')], ['Recibe', [d.contacto, d.telefono].filter(Boolean).join(' · ')], ['Indicaciones', d.indicaciones], ['Ubicación', MAPA.hay(d.lat, d.lng) ? `${MAPA.fmt(d.lat)}, ${MAPA.fmt(d.lng)} · ${MAPA.enlace(d.lat, d.lng)}` : '']], [235, 244, 252]) + 4;
     doc.autoTable({

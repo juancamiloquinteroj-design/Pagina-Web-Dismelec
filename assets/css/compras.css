@@ -107,3 +107,21 @@
 .mapa-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
 .mapa-pie a{color:var(--blue-600)}
 .mapa-capa{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.mapa-vistas{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.mapa-vistas button{border:0;background:var(--surface);color:var(--body);font:inherit;font-size:12.5px;font-weight:600;padding:6px 14px;cursor:pointer}
+.mapa-vistas button+button{border-left:1px solid var(--border)}
+.mapa-vistas button.act{background:var(--blue-600,#1976d8);color:#fff}
+/* Amarre con el presupuesto */
+.oc-lin-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.oc-pres-btn{border-color:var(--blue-500,#3b8fe0) !important;color:var(--blue-600) !important}
+.oc-pres{border-color:#c9b8f2;box-shadow:inset 4px 0 0 #7c5ce0}
+.oc-pres-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.oc-pres-cab h3{margin:0}.oc-pres-cab .der{margin-left:auto;display:flex;gap:6px}
+.oc-verde{color:#14764a;font-weight:700}
+:root[data-theme="dark"] .oc-verde{color:#5fd39a}
+.oc-dlg-pres{width:min(980px,calc(100vw - 24px))}
+.oc-dlg-pres label select{display:block;width:100%;margin-top:4px;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font:inherit;background:var(--surface);color:var(--ink)}
+.oc-dlg-pres .oc-dlg-tabla{max-height:min(420px,50vh)}
+.oc-dlg-pres td small{display:block;color:var(--muted);font-size:11px}
+.oc-dlg-pres input[data-q]{width:90px;text-align:right;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font:inherit;background:var(--surface);color:var(--ink)}
+.oc-dlg-pres tr.oc-pres-ok td{opacity:.6}
