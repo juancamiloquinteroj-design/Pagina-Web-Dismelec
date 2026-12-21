@@ -132,3 +132,11 @@
 .oc-tabla .oc-sel input{width:15px;height:15px;cursor:pointer}
 .oc-tabla .oc-acc{white-space:nowrap}
 .oc-tabla .oc-acc .pc-mini+.pc-mini{margin-left:4px}
+
+/* Menú de descarga del PDF */
+.oc-pdfm{position:relative;display:inline-block}
+.oc-pdfm>summary{list-style:none;cursor:pointer;display:inline-flex}
+.oc-pdfm>summary::-webkit-details-marker{display:none}
+.oc-pdfm>div{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.14);padding:4px;min-width:210px;display:flex;flex-direction:column}
+.oc-pdfm>div button{background:none;border:0;text-align:left;padding:7px 10px;border-radius:6px;font:inherit;font-size:12.5px;color:var(--ink,#0f172a);cursor:pointer;white-space:nowrap}
+.oc-pdfm>div button:hover{background:var(--bg-soft,#f1f5f9)}

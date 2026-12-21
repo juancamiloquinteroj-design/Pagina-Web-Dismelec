@@ -47,6 +47,8 @@ const PCO = (() => {
   const nomProy = (id) => (proyectos().find((p) => p.id === id) || {}).nombre || '';
   // Permisos (permisos.js). Aprobar: permiso + tope personal (en pesos; las órdenes en dólares necesitan a alguien sin tope).
   const puede = (k) => PERM.puede(k);
+  // Menú de descarga del PDF: con valores o solo materiales y cantidades
+  const menuPdf = (id, enOrden) => `<details class="oc-pdfm"><summary class="pc-mini">PDF ▾</summary><div>${[['0', 'Con valores'], ['1', 'Solo materiales y cantidades']].map(([v, t]) => `<button type="button" ${enOrden ? 'data-a="pdf"' : `data-pdf="${E(id)}"`} data-sv="${v}">${t}</button>`).join('')}</div></details>`;
   // Borrar órdenes es un permiso especial: solo el perfil Administrador (no se delega en la matriz de roles)
   const borraOC = () => PERM.esAdmin();
   const sel = new Set();
@@ -99,7 +101,7 @@ const PCO = (() => {
     const todas = adm && l.length && l.every((o) => sel.has(o.id));
     const fila = (o) => {
       const r = o.resumen || {}, v = OC.vencida(o), p = o.proveedor || {}, d = o.destino || {};
-      return `<tr data-abrir="${E(o.id)}" class="${v ? 'oc-venc' : ''}">${adm ? `<td class="oc-sel"><input type="checkbox" data-ocsel="${E(o.id)}"${sel.has(o.id) ? ' checked' : ''} aria-label="Seleccionar ${E(o.numero || 'orden')}"></td>` : ''}<td><strong>${E(o.numero || 'Sin número')}</strong>${N(o.version) > 1 ? `<small>Versión ${N(o.version)}</small>` : ''}</td><td>${fecha(o.fecha)}</td><td>${E(p.nombre || '—')}${p.nit ? `<small>NIT ${E(p.nit)}</small>` : ''}</td><td>${E(nomProy(o.proyecto) || o.centro || '')}</td><td>${E(d.nombre || '')}${d.municipio ? `<small>${E(d.municipio)}</small>` : ''}</td><td>${fecha(o.entrega)}${v ? '<small class="oc-rojo">Atrasada</small>' : ''}</td><td>${chip(o.estado)}</td><td class="n">${OC.dinero(r.total, o)}</td><td class="n">${r.lineas ? `<span class="oc-barra" title="${OC.cant(r.pct, 0)} % recibido"><i style="width:${Math.min(100, N(r.pct))}%"></i></span><small>${OC.cant(r.pct, 0)} %</small>` : ''}</td><td class="n oc-acc">${puede('oc.exportar') ? `<button type="button" class="pc-mini" data-pdf="${E(o.id)}">PDF</button>` : ''}${adm ? `<button type="button" class="pc-mini py-borrar" data-oc-borrar="${E(o.id)}" title="Eliminar la orden">Eliminar</button>` : ''}</td></tr>`;
+      return `<tr data-abrir="${E(o.id)}" class="${v ? 'oc-venc' : ''}">${adm ? `<td class="oc-sel"><input type="checkbox" data-ocsel="${E(o.id)}"${sel.has(o.id) ? ' checked' : ''} aria-label="Seleccionar ${E(o.numero || 'orden')}"></td>` : ''}<td><strong>${E(o.numero || 'Sin número')}</strong>${N(o.version) > 1 ? `<small>Versión ${N(o.version)}</small>` : ''}</td><td>${fecha(o.fecha)}</td><td>${E(p.nombre || '—')}${p.nit ? `<small>NIT ${E(p.nit)}</small>` : ''}</td><td>${E(nomProy(o.proyecto) || o.centro || '')}</td><td>${E(d.nombre || '')}${d.municipio ? `<small>${E(d.municipio)}</small>` : ''}</td><td>${fecha(o.entrega)}${v ? '<small class="oc-rojo">Atrasada</small>' : ''}</td><td>${chip(o.estado)}</td><td class="n">${OC.dinero(r.total, o)}</td><td class="n">${r.lineas ? `<span class="oc-barra" title="${OC.cant(r.pct, 0)} % recibido"><i style="width:${Math.min(100, N(r.pct))}%"></i></span><small>${OC.cant(r.pct, 0)} %</small>` : ''}</td><td class="n oc-acc">${puede('oc.exportar') ? menuPdf(o.id) : ''}${adm ? `<button type="button" class="pc-mini py-borrar" data-oc-borrar="${E(o.id)}" title="Eliminar la orden">Eliminar</button>` : ''}</td></tr>`;
     };
     const html = `${venc.length ? `<div class="oc-alerta"><b>⚠ ${PY.plural(venc.length, 'entrega atrasada', 'entregas atrasadas')}:</b> ${venc.slice(0, 4).map((o) => `<button type="button" class="oc-link" data-abrir="${E(o.id)}">${E(o.numero)} · ${E((o.proveedor || {}).nombre || '')} (${fecha(o.entrega)})</button>`).join(' ')}${venc.length > 4 ? ` y ${venc.length - 4} más` : ''}</div>` : ''}
       <div class="admin-card"><div class="oc-filtros">
@@ -179,7 +181,7 @@ const PCO = (() => {
     if (['pendiente', 'aprobada', 'enviada'].includes(o.estado) && ed2) acc.push('<button type="button" class="pc-mini" data-a="version">Modificar (nueva versión)</button>');
     if (!['cerrada', 'cancelada'].includes(o.estado) && !o.nuevo && (ed2 || (OC.EDITABLE.includes(o.estado) && puedeEditar(o)))) acc.push('<button type="button" class="pc-mini py-borrar" data-a="cancelar">Cancelar orden</button>');
     if (!acc.length && !o.nuevo) acc.push('<span class="pa-sub">Solo consulta: no tienes permisos para cambiar esta orden.</span>');
-    const exp = puede('oc.exportar') ? '<button type="button" class="pc-mini" data-a="pdf">PDF</button><button type="button" class="pc-mini" data-a="excel">Excel</button>' : '';
+    const exp = puede('oc.exportar') ? `${menuPdf('', true)}<button type="button" class="pc-mini" data-a="excel">Excel</button>` : '';
     const mas = `${o.nuevo ? '' : `${exp}${puede('oc.crear') ? '<button type="button" class="pc-mini" data-a="duplicar">Duplicar</button>' : ''}`}${!o.nuevo && borraOC() ? '<button type="button" class="pc-mini py-borrar" data-a="eliminar">Eliminar</button>' : ''}`;
     const provOps = provs.map((p) => [p.id, `${p.nombre}${p.nit ? ` · NIT ${p.nit}` : ''}`]);
     const proyOps = proyectos().map((p) => [p.id, p.nombre]);
@@ -301,7 +303,7 @@ const PCO = (() => {
       if (r.quitar) { delete d.lat; delete d.lng; } else { d.lat = r.lat; d.lng = r.lng; if (!d.direccion && r.direccion) d.direccion = r.direccion; if (!d.municipio && r.municipio) d.municipio = r.municipio; }
       o.sucio = true; pintarOrden(); return;
     }
-    if (a === 'pdf') { pdf(o).catch((e) => estado(error(e), true)); return; }
+    if (a === 'pdf') { pdf(o, '', b.dataset.sv === '1').catch((e) => estado(error(e), true)); b.closest('details') && b.closest('details').removeAttribute('open'); return; }
     if (a === 'excel') { excel([o], true).catch((e) => estado(error(e), true)); return; }
   }
   const validarMin = (o) => (!(o.proveedor || {}).nombre && !o.lineas.some((l) => l.desc) ? 'Escribe al menos el proveedor o una línea antes de guardar.' : '');
@@ -474,7 +476,8 @@ const PCO = (() => {
       return cv.toDataURL('image/jpeg', 0.85);
     } catch (e) { return null; }
   }
-  async function pdf(o, etiqueta = '') {
+  async function pdf(o, etiqueta = '', sinValores = false) {
+    if (sinValores) etiqueta = [etiqueta, 'Solo materiales y cantidades'].filter(Boolean).join(' · ');
     const dineroPdf = (v, x) => OC.dinero(v, x).replace('\u2212', '-');
     estado('Preparando PDF…');
     if (typeof PYInforme === 'undefined') await PY.libreria('assets/js/proyectos-informes.js');
@@ -503,38 +506,44 @@ const PCO = (() => {
     const wc = (A - wP) / datos.length;
     datos.forEach(([k, v], i) => { const x = M + wP + i * wc; doc.setDrawColor(...LIN).line(x, y + 3, x, y + hF - 3); letra('bold', 6.8, GR).text(k.toUpperCase(), x + 2.5, y + 6.2); letra('normal', 8, B.TINTA); doc.splitTextToSize(String(v || '—'), wc - 4).slice(0, 2).forEach((s2, j) => doc.text(s2, x + 2.5, y + 10.8 + j * 3.6)); });
     y += hF + 4;
-    // Proveedor y lugar de entrega lado a lado; el lugar lleva un mapa pequeño
-    const w2 = (A - 4) / 2, pad = 3, mapW = 32, mapH = 24;
+    // Proveedor y lugar de entrega lado a lado; el lugar lleva el mapa a todo lo ancho y debajo la dirección
+    const w2 = (A - 4) / 2, pad = 3, mapW = w2 - 2 * pad, mapH = 38;
     const lineas = (w, filas) => { const l = []; filas.filter(([, v]) => v).forEach(([k, v]) => { doc.setFont('helvetica', 'normal').setFontSize(8.3); doc.splitTextToSize(`${k ? `${k}: ` : ''}${v}`, w - 2 * pad - (k ? 2 : 0)).forEach((s2, i) => l.push([s2, i === 0 && !!k, k])); }); return l; };
     const fP = [['', p.nombre], ['NIT', p.nit], ['Contacto', p.contacto], ['Teléfono', p.telefono], ['Correo', p.correo], ['Dirección', p.direccion]];
-    const hayMapa = typeof MAPA !== 'undefined' && MAPA.hay(d.lat, d.lng), img = hayMapa ? await mapaImg(+d.lat, +d.lng) : null;
-    const fE = [['', d.nombre || ''], ['', [d.direccion, d.municipio].filter(Boolean).join(', ')], ['Recibe', [d.contacto, d.telefono].filter(Boolean).join(' · ')], ['Indicaciones', d.indicaciones], ['Coordenadas', hayMapa ? `${MAPA.fmt(d.lat)}, ${MAPA.fmt(d.lng)}` : '']];
-    const lP = lineas(w2, fP), lE = lineas(w2 - (img ? mapW + 2 : 0), fE);
-    const hC = Math.max(9 + lP.length * 4 + 2, 9 + lE.length * 4 + 2, img ? mapH + 12 : 0);
-    const caja = (x, titulo, l) => {
+    const hayMapa = typeof MAPA !== 'undefined' && MAPA.hay(d.lat, d.lng), img = hayMapa ? await mapaImg(+d.lat, +d.lng, 16, 660, 300) : null;
+    const fE = [['', d.nombre || ''], ['Dirección', [d.direccion, d.municipio].filter(Boolean).join(', ')], ['Coordenadas', hayMapa ? `${MAPA.fmt(d.lat)}, ${MAPA.fmt(d.lng)}` : ''], ['Recibe', [d.contacto, d.telefono].filter(Boolean).join(' · ')], ['Indicaciones', d.indicaciones]];
+    const lP = lineas(w2, fP), lE = lineas(w2, fE), yTxtE = img ? mapH + 4 : 0;
+    const hC = Math.max(9 + lP.length * 4 + 2, 9 + yTxtE + lE.length * 4 + 2 + (img ? 3 : 0));
+    const caja = (x, titulo, l, dy = 0) => {
       doc.setDrawColor(...LIN).setLineWidth(0.25).roundedRect(x, y, w2, hC, 1.5, 1.5, 'S');
       letra('bold', 7.5, MAR).text(titulo, x + pad, y + 5);
-      l.forEach(([s2, rot, k], i) => { const yy = y + 10 + i * 4; if (rot) { letra('bold', 8.3, OSC); const an = doc.getTextWidth(`${k}: `); doc.text(`${k}:`, x + pad, yy); letra('normal', 8.3, B.TINTA).text(s2.slice(k.length + 1).trim(), x + pad + an + 0.4, yy); } else letra(i === 0 ? 'bold' : 'normal', 8.3, B.TINTA).text(s2, x + pad, yy); });
+      l.forEach(([s2, rot, k], i) => { const yy = y + 10 + dy + i * 4; if (rot) { letra('bold', 8.3, OSC); const an = doc.getTextWidth(`${k}: `); doc.text(`${k}:`, x + pad, yy); letra('normal', 8.3, B.TINTA).text(s2.slice(k.length + 1).trim(), x + pad + an + 0.4, yy); } else letra(i === 0 ? 'bold' : 'normal', 8.3, B.TINTA).text(s2, x + pad, yy); });
     };
-    caja(M, 'PROVEEDOR', lP); caja(M + w2 + 4, 'LUGAR DE ENTREGA', lE);
-    if (img) { const xm = M + w2 + 4 + w2 - pad - mapW, ym = y + 3; doc.addImage(img, 'JPEG', xm, ym, mapW, mapH, 'mapa', 'FAST'); doc.setDrawColor(...LIN).roundedRect(xm, ym, mapW, mapH, 1, 1, 'S'); doc.link(xm, ym, mapW, mapH, { url: MAPA.enlace(d.lat, d.lng) }); letra('normal', 6.3, AZ).text('Ver en Google Maps', xm + mapW / 2, ym + mapH + 3.2, { align: 'center' }); }
+    caja(M, 'PROVEEDOR', lP); caja(M + w2 + 4, 'LUGAR DE ENTREGA', lE, yTxtE);
+    if (img) {
+      const xm = M + w2 + 4 + pad, ym = y + 7.5;
+      doc.addImage(img, 'JPEG', xm, ym, mapW, mapH, 'mapa', 'FAST'); doc.setDrawColor(...LIN).roundedRect(xm, ym, mapW, mapH, 1, 1, 'S'); doc.link(xm, ym, mapW, mapH, { url: MAPA.enlace(d.lat, d.lng) });
+      letra('normal', 7, AZ).text('Abrir en Google Maps', M + w2 + 4 + w2 - pad, y + hC - 2.5, { align: 'right' }); doc.link(M + w2 + 4 + w2 - pad - 28, y + hC - 5.5, 28, 4, { url: MAPA.enlace(d.lat, d.lng) });
+    }
     y += hC + 5;
-    // Tabla de materiales: sobria, sin rejilla ni encabezado de color
-    const alin = { 0: 'center', 3: 'center', 4: 'right', 5: 'right', 6: 'right', 7: 'right', 8: 'right' };
+    // Tabla de materiales: sobria, sin rejilla ni encabezado de color. Sin valores: solo material y cantidad.
+    const filas = o.lineas.filter((l) => l.desc || N(l.cant));
+    const alin = sinValores ? { 0: 'center', 3: 'center', 4: 'right' } : { 0: 'center', 3: 'center', 4: 'right', 5: 'right', 6: 'right', 7: 'right', 8: 'right' };
     doc.autoTable({
       startY: y, margin: { left: M, right: M, bottom: 18 }, theme: 'plain',
-      head: [['#', 'Código', 'Descripción', 'Und', 'Cant.', 'Vr. unitario', 'Dcto', 'IVA', 'Total']],
-      body: o.lineas.filter((l) => l.desc || N(l.cant)).map((l, i) => { const c = t.lineas[o.lineas.indexOf(l)]; return [i + 1, l.cod || '', l.desc, l.und, OC.cant(c.cant), dineroPdf(c.precio, o), N(l.dcto) ? `${OC.cant(l.dcto)} %` : '', `${OC.cant(l.iva)} %`, dineroPdf(c.total, o)]; }),
+      head: [sinValores ? ['#', 'Código', 'Descripción', 'Und', 'Cantidad'] : ['#', 'Código', 'Descripción', 'Und', 'Cant.', 'Vr. unitario', 'Dcto', 'IVA', 'Total']],
+      body: filas.map((l, i) => { const c = t.lineas[o.lineas.indexOf(l)]; return sinValores ? [i + 1, l.cod || '', l.desc, l.und, OC.cant(c.cant)] : [i + 1, l.cod || '', l.desc, l.und, OC.cant(c.cant), dineroPdf(c.precio, o), N(l.dcto) ? `${OC.cant(l.dcto)} %` : '', `${OC.cant(l.iva)} %`, dineroPdf(c.total, o)]; }),
       styles: { font: 'helvetica', fontSize: 7.6, cellPadding: { top: 1.25, bottom: 1.25, left: 1.4, right: 1.4 }, textColor: B.TINTA, valign: 'middle' },
       headStyles: { fillColor: [241, 243, 246], textColor: OSC, fontStyle: 'bold', fontSize: 7 },
-      columnStyles: { 0: { halign: 'center', cellWidth: 7, textColor: GR }, 1: { cellWidth: 15, textColor: OSC }, 3: { halign: 'center', cellWidth: 10 }, 4: { halign: 'right', cellWidth: 12 }, 5: { halign: 'right', cellWidth: 22 }, 6: { halign: 'right', cellWidth: 11 }, 7: { halign: 'right', cellWidth: 11 }, 8: { halign: 'right', cellWidth: 24, fontStyle: 'bold' } },
+      columnStyles: sinValores ? { 0: { halign: 'center', cellWidth: 8, textColor: GR }, 1: { cellWidth: 18, textColor: OSC }, 3: { halign: 'center', cellWidth: 14 }, 4: { halign: 'right', cellWidth: 22, fontStyle: 'bold' } }
+        : { 0: { halign: 'center', cellWidth: 7, textColor: GR }, 1: { cellWidth: 15, textColor: OSC }, 3: { halign: 'center', cellWidth: 10 }, 4: { halign: 'right', cellWidth: 12 }, 5: { halign: 'right', cellWidth: 22 }, 6: { halign: 'right', cellWidth: 11 }, 7: { halign: 'right', cellWidth: 11 }, 8: { halign: 'right', cellWidth: 24, fontStyle: 'bold' } },
       didParseCell: (q) => { if (q.section === 'head') q.cell.styles.halign = alin[q.column.index] || 'left'; },
       didDrawCell: (q) => { doc.setDrawColor(...(q.section === 'head' ? [200, 206, 214] : [232, 235, 240])).setLineWidth(q.section === 'head' ? 0.3 : 0.2).line(q.cell.x, q.cell.y + q.cell.height, q.cell.x + q.cell.width, q.cell.y + q.cell.height); },
     });
     y = doc.lastAutoTable.finalY + 4;
-    const filasT = [['Subtotal', t.bruto], ...(t.dcto ? [['Descuentos', -t.dcto]] : []), ['IVA', t.iva], ...(t.rete ? [[`Retención (${OC.cant(o.rete)} %)`, -t.rete]] : []), ['TOTAL', t.total], ...(t.anticipo ? [[`Anticipo (${OC.cant(o.anticipo)} %)`, t.anticipo]] : [])];
+    const filasT = sinValores ? [] : [['Subtotal', t.bruto], ...(t.dcto ? [['Descuentos', -t.dcto]] : []), ['IVA', t.iva], ...(t.rete ? [[`Retención (${OC.cant(o.rete)} %)`, -t.rete]] : []), ['TOTAL', t.total], ...(t.anticipo ? [[`Anticipo (${OC.cant(o.anticipo)} %)`, t.anticipo]] : [])];
     if (y + filasT.length * 5.5 + 30 > H - 18) { doc.addPage(); y = 18; }
-    const xT = W - M - 72;
+    const xT = sinValores ? W - M : W - M - 72;
     filasT.forEach(([k, v], i) => { const fin = k === 'TOTAL'; if (fin) doc.setDrawColor(...B.TINTA).setLineWidth(0.4).line(xT, y + i * 5.5 - 4, W - M, y + i * 5.5 - 4); letra(fin ? 'bold' : 'normal', fin ? 10 : 8.3, fin ? B.TINTA : TX).text(k, xT + 2, y + i * 5.5); doc.text(dineroPdf(v, o), W - M - 2, y + i * 5.5, { align: 'right' }); });
     letra('bold', 7.5, MAR).text('CONDICIONES Y OBSERVACIONES', M, y);
     letra('normal', 8, TX); const nt = doc.splitTextToSize(o.notas || '', xT - M - 6); doc.text(nt, M, y + 4.5);
@@ -545,7 +554,7 @@ const PCO = (() => {
     letra('normal', 8, GR).text(`Elaboró: ${elab}${ap ? `     ·     Aprobó: ${ap.por} (${new Date(ap.f).toLocaleDateString('es-CO')})` : ''}`, M, y);
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setDrawColor(...AZ).setLineWidth(0.4).line(M, H - 12, W - M, H - 12); letra('normal', 7.5, GR).text(`${o.numero || 'Orden de compra'} · Cite este número en la remisión y la factura`, M, H - 8); doc.text(`Página ${i} de ${n}`, W - M, H - 8, { align: 'right' }); }
-    PY.bajar(doc.output('blob'), `${o.numero || 'Orden de compra'}${N(o.version) > 1 ? ` v${N(o.version)}` : ''} - ${(p.nombre || '').slice(0, 40)}.pdf`.replace(/[\\/:*?"<>|]/g, ''));
+    PY.bajar(doc.output('blob'), `${o.numero || 'Orden de compra'}${N(o.version) > 1 ? ` v${N(o.version)}` : ''}${sinValores ? ' (cantidades)' : ''} - ${(p.nombre || '').slice(0, 40)}.pdf`.replace(/[\\/:*?"<>|]/g, ''));
     estado('');
   }
 
@@ -593,13 +602,14 @@ const PCO = (() => {
       const ck = ev.target.closest('[data-ocsel]');
       if (ck) { ev.stopPropagation(); const id = ck.dataset.ocsel; if (id === '*') { const l = filtradas(); if (ck.checked) l.forEach((o) => sel.add(o.id)); else l.forEach((o) => sel.delete(o.id)); } else if (ck.checked) sel.add(id); else sel.delete(id); pintar(); return; }
       if (ev.target.closest('td.oc-sel')) return;
+      if (ev.target.closest('details.oc-pdfm') && !ev.target.closest('button')) return; // abrir el menú sin abrir la orden
       const b = ev.target.closest('button,[data-abrir],[data-prov]'); if (!b) return;
       const x = b.dataset;
       if (x.ocBorrar) { if (!borraOC()) return; const o = ords.find((y) => y.id === x.ocBorrar); if (!o || !confirm(`¿Eliminar la orden ${o.numero || ''}? No se puede recuperar.`)) return; try { await borrarOrdenes([o.id]); estado('Orden eliminada'); pintar(); } catch (e) { estado(error(e), true); } return; }
       if (x.a === 'borrar-sel') { if (!borraOC() || !sel.size) return; const n = sel.size; if (!confirm(`¿Eliminar ${n === 1 ? '1 orden' : `${n} órdenes`} de compra? No se pueden recuperar.`)) return; try { await borrarOrdenes([...sel]); estado(n === 1 ? 'Orden eliminada' : `${n} órdenes eliminadas`); pintar(); } catch (e) { estado(error(e), true); pintar(); } return; }
       if (x.tab) { tab = x.tab; G = null; f.q = ''; pintar(); document.querySelectorAll('.admin-sidebar-sublink[data-sub=compras]').forEach((l) => l.classList.toggle('active', l.dataset.subTab === tab)); return; }
       if (x.kpi != null) { f.estado = f.estado === x.kpi ? '' : x.kpi; pintar(); return; }
-      if (x.pdf) { const o = ords.find((y) => y.id === x.pdf); if (o) pdf(o).catch((e) => estado(error(e), true)); return; }
+      if (x.pdf) { const o = ords.find((y) => y.id === x.pdf); if (o) pdf(o, '', x.sv === '1').catch((e) => estado(error(e), true)); const dm = b.closest('details'); if (dm) dm.removeAttribute('open'); return; }
       if (x.pdfv) { const el = $('oc-versiones'), v = (el._l || []).find((y) => String(y.version) === x.pdfv); if (v) pdf({ ...JSON.parse(v.datos) }, `versión anterior ${v.version}`).catch((e) => estado(error(e), true)); return; }
       if (x.abrir) { if (O && !salir()) return; abrir(x.abrir); return; }
       if (x.provBorrar) { const p = provs.find((y) => y.id === x.provBorrar); if (p && confirm(`¿Eliminar a ${p.nombre} de la lista? Las órdenes ya hechas conservan sus datos.`)) provRef().doc(p.id).delete().catch((e) => estado(error(e), true)); return; }
