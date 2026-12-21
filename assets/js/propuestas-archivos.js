@@ -632,7 +632,28 @@ const PPArchivos = (() => {
     const per = { ...PR.PERSONAL, ...((extra && extra.per) || {}) }, sal = (extra && extra.sal) || {}, cod = (extra && extra.cod) || {}, dias = PR.n0(per.dias) || 21, fac = PR.factor(per) / 100;
     const z = PR.apu(it.lineas), cz = PR.cierre(z.total, p), re = PR.rendimiento(it.lineas), dist = re === '' && PR.conRend(it.lineas).length > 0, K = dist ? 8 : 7;
     const AZUL = B.MARINO, CLARO = B.CELESTE, SUAVE_ = [238, 245, 251], W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), MX = 10, MY = 10, PIE = 13;
-    const anchos = [16, 50, 11, 12, 14, 18, 19, ...(dist ? [10] : [])], suma = anchos.reduce((x, y) => x + y, 0);
+    // Cada columna toma el ancho de su dato más largo (los títulos parten por
+    // palabras); la descripción se queda con todo lo que sobra.
+    const medirCols = (d, filas, s) => {
+      const util = W - 2 * MX, min = 8, an = Array(K).fill(min);
+      filas.forEach((f) => {
+        let c = 0;
+        f.forEach((x) => {
+          const k = x.colSpan || 1, st = x.styles || {};
+          if (k === 1 && c !== 1 && x.content && !(f.length === 2 && c === 0)) {
+            d.setFont('helvetica', st.fontStyle === 'bold' ? 'bold' : 'normal').setFontSize(st.fontSize || 8 * s);
+            const titulo = st.fillColor === CLARO, txt = String(x.content);
+            const w = titulo ? Math.max(...txt.split(/\s+/).map((p) => d.getTextWidth(p))) : d.getTextWidth(txt);
+            an[c] = Math.max(an[c], w + 3.4);
+          }
+          c += k;
+        });
+      });
+      an[1] = 0; const resto = util - an.reduce((x, y) => x + y, 0);
+      if (resto >= util * 0.4) an[1] = resto;
+      else { const f = (util * 0.6) / (util - resto); an.forEach((v, i) => { an[i] = v * f; }); an[1] = util * 0.4; }
+      return an;
+    };
     const pintar = (d, s) => {
       const filas = [], borde = 0.2;
       const cel = (v, o = {}) => ({ content: v === null || v === undefined ? '' : String(v), colSpan: o.c || 1, styles: { halign: o.al || 'center', fontStyle: o.b ? 'bold' : 'normal', lineWidth: borde, ...(o.fondo ? { fillColor: o.fondo } : {}), ...(o.blanco ? { textColor: 255 } : {}), ...(o.tam ? { fontSize: o.tam * s } : {}), ...(o.alto ? { minCellHeight: o.alto * s } : {}) } });
@@ -673,7 +694,7 @@ const PPArchivos = (() => {
       filas.push([{ content: `Rendimiento: ${it.unidad || 'unidades'} por día. Mano de obra = cantidad x (jornal + prestaciones) / rendimiento. Equipos, EPP y transporte = cantidad x valor día (mes / ${dias}) / rendimiento.`, colSpan: K, styles: { lineWidth: 0, fontSize: 6.3 * s, textColor: B.GRIS, halign: 'left' } }]);
       d.autoTable({ startY: MY, margin: { left: MX, right: MX, top: MY, bottom: PIE }, theme: 'plain', rowPageBreak: 'avoid', body: filas,
         styles: { font: 'helvetica', fontSize: 8 * s, cellPadding: { top: 0.95 * s, bottom: 0.95 * s, left: 1, right: 1 }, textColor: B.TINTA, lineColor: [68, 84, 106], valign: 'middle', overflow: 'linebreak' },
-        columnStyles: Object.fromEntries(anchos.map((a, i) => [i, { cellWidth: a * (W - 2 * MX) / suma }])),
+        columnStyles: Object.fromEntries(medirCols(d, filas, s).map((a, i) => [i, { cellWidth: a }])),
         didDrawCell: ({ row, column, cell }) => {
           if (!logo || row.index || column.index) return;
           const an = Math.min(cell.width - 2, (cell.height - 2) * logo.w / logo.h), al = an * logo.h / logo.w;
