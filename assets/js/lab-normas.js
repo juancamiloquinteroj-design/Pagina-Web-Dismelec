@@ -106,12 +106,33 @@ const LAB = (() => {
     return null;
   }
 
-  // Caída de tensión aproximada (resistencia c.c. 75 °C; no incluye reactancia)
-  function caida({ i, v, fases, mat, k, largo }) {
-    const r = (R[mat] || {})[k];
-    if (!r || !largo || !v) return null;
-    const dv = (fases === 3 ? Math.sqrt(3) : 2) * i * r * largo / 1000;
-    return { dv, pct: (dv / v) * 100, r };
+  // Capítulo 9, tabla 9: resistencia c.a. y reactancia (ohm/km) a 75 °C, 60 Hz, 3 conductores
+  // monopolares en ducto. [PVC, acero]: el ducto de acero (EMT, IMC, RMC) sube R y X.
+  const T9_K = ['14', '12', '10', '8', '6', '4', '3', '2', '1', '1/0', '2/0', '3/0', '4/0', '250', '300', '350', '400', '500', '600', '750', '1000'];
+  const T9 = {
+    x: [[0.190, 0.240], [0.177, 0.223], [0.164, 0.207], [0.171, 0.213], [0.167, 0.210], [0.157, 0.197], [0.154, 0.194], [0.148, 0.187], [0.151, 0.187], [0.144, 0.180], [0.141, 0.177], [0.138, 0.171], [0.135, 0.167], [0.135, 0.171], [0.135, 0.167], [0.131, 0.164], [0.131, 0.161], [0.128, 0.157], [0.128, 0.157], [0.125, 0.157], [0.121, 0.151]],
+    cu: [[10.2, 10.2], [6.6, 6.6], [3.9, 3.9], [2.56, 2.56], [1.61, 1.61], [1.02, 1.02], [0.82, 0.82], [0.62, 0.66], [0.49, 0.52], [0.39, 0.39], [0.33, 0.33], [0.253, 0.259], [0.203, 0.207], [0.171, 0.177], [0.144, 0.148], [0.125, 0.128], [0.108, 0.115], [0.089, 0.095], [0.075, 0.082], [0.062, 0.069], [0.049, 0.059]],
+    al: [null, [10.5, 10.5], [6.6, 6.6], [4.3, 4.3], [2.66, 2.66], [1.67, 1.67], [1.31, 1.31], [1.05, 1.05], [0.82, 0.82], [0.66, 0.66], [0.52, 0.52], [0.43, 0.43], [0.33, 0.33], [0.282, 0.282], [0.236, 0.236], [0.207, 0.207], [0.180, 0.180], [0.148, 0.148], [0.125, 0.125], [0.102, 0.102], [0.082, 0.082]],
+  };
+  const ACERO = { emt: 1, imc: 1, rmc: 1 };
+  // Constantes del conductor: R c.a. y X de la tabla 9; si el calibre no está, R c.c. (tabla 8) y la X del calibre anterior
+  function constantes({ mat = 'cu', k, ducto = 'pvc40' }) {
+    const a = ACERO[ducto] ? 1 : 0, j = T9_K.indexOf(k);
+    if (j >= 0 && T9[mat][j]) return { r: T9[mat][j][a], x: T9.x[j][a], tabla: 9 };
+    const r = (R[mat] || {})[k]; if (!r) return null;
+    const ti = T.findIndex((z) => z.k === k), jx = T9_K.reduce((b, q, n) => (T.findIndex((z) => z.k === q) <= ti ? n : b), 0);
+    return { r, x: T9.x[jx][a], tabla: 8 };
+  }
+  // Caída de tensión con impedancia eficaz Zef = R·cosφ + X·senφ (nota 2 de la tabla 9).
+  // También da la constante de regulación K (% por kVA·m) y las pérdidas I²R del juego de conductores (W).
+  function caida({ i, v, fases, mat, k, largo, fp = 0.85, ducto }) {
+    const c = constantes({ mat, k, ducto });
+    if (!c || !v) return null;
+    const f = Math.min(1, Math.max(0, fp)), zef = c.r * f + c.x * Math.sqrt(1 - f * f), m = fases === 3 ? Math.sqrt(3) : 2;
+    const kReg = (fases === 3 ? 100 : 200) * zef / (v * v); // % por kVA·m
+    if (!largo) return { sinLargo: true, ...c, zef, kReg };
+    const dv = m * i * zef * largo / 1000;
+    return { dv, pct: (dv / v) * 100, ...c, zef, kReg, w: (fases === 3 ? 3 : 2) * i * i * c.r * largo / 1000 };
   }
   function porCaida(p, maxPct) { // menor calibre con caída ≤ maxPct, desde el elegido
     const desde = T.findIndex((x) => x.k === p.k);
@@ -226,13 +247,13 @@ const LAB = (() => {
   function caidaMT({ i, kv, largo, mat, k, fp = 0.9, x = 0.15 }) {
     const r = (R[mat] || {})[k]; if (!r || !largo || !kv) return null;
     const sen = Math.sqrt(Math.max(0, 1 - fp * fp)), dv = Math.sqrt(3) * i * (r * fp + x * sen) * largo / 1000;
-    return { dv, pct: (dv / (kv * 1000)) * 100 };
+    return { dv, pct: (dv / (kv * 1000)) * 100, r, x, w: 3 * i * i * r * largo / 1000 };
   }
   // Fusibles tipo K (cortacircuitos): el menor entre 150 % y 300 % de la corriente nominal (450-3)
   const FUS_K = [1, 2, 3, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 65, 80, 100, 140, 200];
   const fusibleK = (i) => FUS_K.find((f) => f >= 1.5 * i - 1e-9 && f <= 3 * i + 1e-9) || FUS_K.find((f) => f >= i) || null;
 
-  return { MT_MIN, mtMinimo, nivelMT, areaCorto, caidaMT, FUS_K, fusibleK, T, TEMPS, AISL, FT, FA_TXT, ft, fa, amp, etiqueta, P240, ESTANDAR, estandarArriba, estandarAbajo, R, termDe, capacidad, conductor, caida, porCaida,
+  return { T9_K, T9, constantes, MT_MIN, mtMinimo, nivelMT, areaCorto, caidaMT, FUS_K, fusibleK, T, TEMPS, AISL, FT, FA_TXT, ft, fa, amp, etiqueta, P240, ESTANDAR, estandarArriba, estandarAbajo, R, termDe, capacidad, conductor, caida, porCaida,
     T250_122, tierraEquipos, T250_66, tierraAcometida, HP, MONO, TRI, MONO_V, TRI_V, columnaV, corrienteMotor, PROT,
     DUCTO_T, DUCTOS, CALIB_D, AREAS, IN2, areaConductor, llenadoMax, ducto, corriente };
 })();

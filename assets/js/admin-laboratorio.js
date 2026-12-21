@@ -59,13 +59,14 @@ const PLAB = (() => {
   // Conductor final: por capacidad y, si se da la longitud, por caída de tensión; tierra y ducto
   // par: 'auto' o número de conductores por fase. En paralelo: 1/0 o mayor (310-4), cada juego en su ducto.
   const MAX_UNO = LAB.T.findIndex((z) => z.k === '500');
-  function uno({ id, ic, prot, fases, v, largo, excluir240, n, motor }) {
+  function uno({ id, ic, prot, fases, v, largo, excluir240, n, motor, fp }) {
     if (motor) prot = undefined; // 430-52: la protección del motor puede ser mayor que la capacidad del conductor
     const c = CC(), mat = c.mat, x = LAB.conductor({ i: id / n, prot: prot && n > 1 ? prot / n : prot, mat, aisl: c.aisl, term: c.term, tamb: num(c.tamb), n: Math.max(1, Math.round(num(c.n))), excluir240: excluir240 || n > 1, minimo: n > 1 ? '1/0' : '14' });
     if (!x) return null;
-    let k = x.c.k, d = largo ? LAB.caida({ i: ic / n, v, fases, mat, k, largo }) : null, porCaida = false;
-    if (d && d.pct > num(c.caidaMax) + 1e-9) { const o = LAB.porCaida({ i: ic / n, v, fases, mat, k, largo }, num(c.caidaMax) || 3); if (o) { k = o.c.k; d = o; porCaida = true; } else return null; }
-    return { x, k, d, porCaida };
+    const q = { i: ic / n, v, fases, mat, largo, fp: fp || 0.85, ducto: c.ducto };
+    let k = x.c.k, d = largo ? LAB.caida({ ...q, k }) : null, porCaida = false;
+    if (d && d.pct > num(c.caidaMax) + 1e-9) { const o = LAB.porCaida({ ...q, k }, num(c.caidaMax) || 3); if (o) { k = o.c.k; d = o; porCaida = true; } else return null; }
+    return { x, k, d, porCaida, cst: LAB.caida({ ...q, k, largo: 0 }) };
   }
   function resolver(p) {
     let par = p.par === 'auto' ? 0 : Math.max(1, Math.round(num(p.par))), u = null;
@@ -73,14 +74,18 @@ const PLAB = (() => {
     else for (par = 1; par <= 12; par++) { u = uno({ ...p, n: par }); if (u && LAB.T.findIndex((z) => z.k === u.k) <= MAX_UNO) break; }
     if (!u) return null;
     const { hilos } = p, prot = p.sinTierra ? null : p.prot, c = CC(), mat = c.mat;
-    let { x, k, d, porCaida } = u;
+    let { x, k, d, porCaida, cst } = u;
     const ix = (q) => LAB.T.findIndex((z) => z.k === q), te = prot && LAB.tierraEquipos(prot);
     let tk = te && (mat === 'al' ? te.al : te.cu);
     if (tk && porCaida) { const need = LAB.T[ix(tk)].cmil * (LAB.T[ix(k)].cmil / x.c.cmil), t2 = LAB.T.find((z) => z.cmil >= need - 1); if (t2) tk = t2.k; } // 250-122(b)
     if (tk && ix(tk) > ix(k)) tk = k; // 250-122(a)
     const filas = [{ n: hilos, k, tipo: 'thhn' }, ...(tk ? [{ n: 1, k: tk, tipo: 'thhn' }] : [])].filter((f) => LAB.CALIB_D.includes(f.k));
     const du = LAB.ducto({ tipo: c.ducto, filas });
-    return { x, k, d, porCaida, tk, du: du.elegido, par };
+    // Capacidad del calibre final con sus factores de corrección (temperatura y agrupamiento)
+    const cap = LAB.capacidad(LAB.T[ix(k)], { mat, aisl: c.aisl, term: c.term, tamb: num(c.tamb), n: Math.max(1, Math.round(num(c.n))), i: (p.motor ? p.id : p.prot || p.id) / par });
+    // Potencia que lleva el circuito (para el % de pérdidas)
+    const pw = (p.fases === 3 ? Math.sqrt(3) : 1) * p.v * p.ic * (p.fp || 0.85);
+    return { x, k, d, porCaida, tk, du: du.elegido, par, cap, cst, pw, fp: p.fp || 0.85 };
   }
   const mat = () => (CC().mat === 'al' ? 'Al' : 'Cu');
   const AISL = { 60: 'TW 60 °C', 75: 'THW 75 °C', 90: 'THHN 90 °C' };
@@ -144,7 +149,15 @@ const PLAB = (() => {
   const tablaR = (cols) => `<table class="lab-tb"><thead><tr>${cols.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody><tr>${cols.map(([, v, sub, av]) => `<td${av ? ' class="av"' : ''}>${v}${sub ? `<small>${sub}</small>` : ''}</td>`).join('')}</tr></tbody></table>`;
   const calibre = (txt, sub, filas, pie = '') => `<div class="lab-cal"><span class="lab-cal-t">Calibre</span><strong>${E(txt)}</strong><small>${sub}</small><dl>${filas.filter(Boolean).map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}${c ? `<small>${c}</small>` : ''}</dd></div>`).join('')}</dl>${pie}</div>`;
   const salida = (diag, tabla, cal) => `<div class="lab-sec">Resultado</div><div class="lab-res3">${tabla}<div class="lab-diag-box">${diag}</div>${cal}</div>`;
-  const caidaCol = (r, max = num(CC().caidaMax)) => ['Caída', r.d ? `${N(r.d.pct, 2)} %` : '—', r.d ? (r.porCaida ? 'calibre subido' : `máx. ${N(max, 1)} %`) : 'sin longitud', r.porCaida];
+  const caidaCol = (r, max = num(CC().caidaMax)) => ['Caída', r.d && r.d.pct != null ? `${N(r.d.pct, 2)} %` : '—', r.d ? (r.porCaida ? 'calibre subido' : `máx. ${N(max, 1)} %`) : 'sin longitud', r.porCaida];
+  // Pérdidas I²R del juego completo (R c.a. de la tabla 9) y su % frente a la potencia que lleva
+  const perdCol = (r) => (r.d && r.d.w != null ? ['Pérdidas', `${N((r.d.w * r.par) / 1000, 2)} kW`, r.pw > 0 ? `${N((r.d.w * r.par * 100) / r.pw, 2)} % · I²R` : 'I²R'] : ['Pérdidas', '—', 'sin longitud']);
+  // Capacidad del calibre con sus factores: 310-16 × temperatura × agrupamiento (y el tope de los terminales)
+  const factores = (r) => { const c = r.cap; if (!c) return null; const tope = c.lim < c.corr - 1e-9;
+    return ['Capacidad', `${A(c.final * r.par, 1)}${r.par > 1 ? ` (${r.par}x${A(c.final, 1)})` : ''}`, `${c.base} A × ${c.f1.toFixed(2).replace(".", ",")} temp. ${N(num(CC().tamb), 0)} °C × ${c.f2.toFixed(2).replace(".", ",")} agrup. ${Math.max(1, Math.round(num(CC().n)))} cond.${tope ? ` · limitada a ${c.lim} A por terminales de ${c.tt} °C` : ''}`]; };
+  // Constantes del conductor que usa el cálculo
+  const constRow = (r) => (r.cst ? ['Constantes', `R ${N(r.cst.r, 3)} · X ${N(r.cst.x, 3)} Ω/km`, `Zef ${N(r.cst.zef, 3)} Ω/km a FP ${N(r.fp, 2)} · K ${N(r.cst.kReg / Math.max(1, r.par), 6)} %/kVA·m · tabla ${r.cst.tabla}${/emt|imc|rmc/.test(CC().ducto) ? ' (ducto de acero)' : ' (ducto PVC)'}`] : null);
+  const extras = (r) => [factores(r), constRow(r)];
   const tuberia = (r) => ['Tubería', r.du ? `${r.par > 1 ? `${r.par}x` : ''}${r.du.t}" ${DCORTO[CC().ducto] || ''}` : 'No cabe en la tabla', r.du ? `llenado ${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''}` : ''];
   const subCal = (r) => `${mat()} ${AISL[CC().aisl] || ''} · ${mm(r.k)}${r.par > 1 ? ' por conductor' : ''}${r.porCaida ? ' · subido por caída de tensión' : ''}`;
   const caidaSpec = (r, max = num(CC().caidaMax)) => (!r.d ? spec('no', 'Caída de tensión', '—', 'Escribe la longitud para revisarla')
@@ -207,32 +220,32 @@ const PLAB = (() => {
     const s = S.carga, fases = +s.fases, v = num(s.v), i = LAB.corriente({ p: num(s.p), unidad: s.unidad, v, fases, fp: num(s.fp) || 1 });
     if (!(i > 0)) return nota('Escribe la potencia y la tensión.');
     const id = s.continua ? i * 1.25 : i, prot = LAB.estandarArriba(id), hilos = fases === 3 ? 3 : 2, neutro = !!s.neutro && fases === 3;
-    const r = resolver({ id, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto' });
+    const r = resolver({ id, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto', fp: num(s.fp) || 1 });
     if (!r) return noAlcanza(s, 'Ningún calibre ni juego en paralelo lleva esa corriente con estas condiciones.');
     const polos = polosDe(fases, v);
     const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: sist(v, fases) }, { t: 'q', tag: 'Q1', v: `Interruptor ${polos}P · ${prot} A`, sub: 'Termomagnético' },
       { t: 'cable', n: hilos + (neutro ? 1 : 0), tierra: !!r.tk, lineas: lineasCable(r, hilos, neutro, r.tk, num(s.largo), `${polos}x${prot} A`) }, { t: 'fin', forma: 'carga', v: `Carga ${N(num(s.p), 2)} ${s.unidad}`, sub: sist(v, fases) }]);
-    return salida(diag, tablaR([['Potencia', `${N(num(s.p), 2)} ${s.unidad}`], ['Corriente', A(i)], ...(s.continua ? [['Diseño', A(id), '× 125 %']] : []), caidaCol(r)]),
-      calibre(cableCorto(r, hilos, neutro, r.tk), subCal(r), [tuberia(r), ['Protección', `${polos}x${prot} A`, 'termomagnético']]));
+    return salida(diag, tablaR([['Potencia', `${N(num(s.p), 2)} ${s.unidad}`], ['Corriente', A(i)], ...(s.continua ? [['Diseño', A(id), '× 125 %']] : []), caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, neutro, r.tk), subCal(r), [tuberia(r), ...extras(r), ['Protección', `${polos}x${prot} A`, 'termomagnético']]));
   }
   function calcMotorC() {
     const s = S.motor, fases = +s.fases, v = num(s.v), m = LAB.corrienteMotor({ hp: s.hp, fases, v });
     if (!m) return nota('Esa potencia no está en la tabla para este sistema.');
     const [, pct] = LAB.PROT[s.prot], prot = LAB.estandarArriba((m.i * pct) / 100), rele = m.i * (s.fs ? 1.25 : 1.15), hilos = fases === 3 ? 3 : 2;
-    const r = resolver({ id: m.i * 1.25, ic: m.i, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true });
+    const r = resolver({ id: m.i * 1.25, ic: m.i, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true, fp: 0.85 });
     if (!r) return noAlcanza(s, 'Ningún calibre lleva esa corriente.');
     const polos = polosDe(fases, v), fus = s.prot === 'dual' || s.prot === 'fusible';
     const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: sist(v, fases) }, { t: 'q', tag: 'Q1', v: `${fus ? 'Fusibles' : 'Interruptor'} ${polos}P · ${prot} A`, sub: 'Protección del circuito del motor' },
       { t: 'km', tag: 'KM1', v: 'Contactor' }, { t: 'f1', tag: 'F1', v: `Relé térmico ${A(rele)}` },
       { t: 'cable', n: hilos, tierra: !!r.tk, lineas: lineasCable(r, hilos, false, r.tk, num(s.largo), `${polos}x${prot} A`) }, { t: 'fin', forma: 'motor', fases, v: `Motor ${s.hp} HP`, sub: sist(v, fases) }]);
-    return salida(diag, tablaR([['Potencia', `${s.hp} HP`], ['Corriente', A(m.i), m.estimada ? 'estimada' : 'tabla 430-150', m.estimada], ['Relé', A(rele), `${s.fs ? 125 : 115} %`], caidaCol(r)]),
-      calibre(cableCorto(r, hilos, false, r.tk), subCal(r), [tuberia(r), ['Protección', `${polos}x${prot} A`, `${fus ? 'fusible' : 'breaker'} · máx. ${pct} % (430-52)`], ['Arranque', 'Contactor + relé', A(rele)]]));
+    return salida(diag, tablaR([['Potencia', `${s.hp} HP`], ['Corriente', A(m.i), m.estimada ? 'estimada' : 'tabla 430-150', m.estimada], ['Relé', A(rele), `${s.fs ? 125 : 115} %`], caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, false, r.tk), subCal(r), [tuberia(r), ...extras(r), ['Protección', `${polos}x${prot} A`, `${fus ? 'fusible' : 'breaker'} · máx. ${pct} % (430-52)`], ['Arranque', 'Contactor + relé', A(rele)]]));
   }
   function calcAcom() {
     const s = S.acom, fases = +s.fases, v = num(s.v), i = s.unidad === 'A' ? num(s.p) : LAB.corriente({ p: num(s.p), unidad: s.unidad, v, fases, fp: num(s.fp) || 1 });
     if (!(i > 0)) return nota('Escribe la demanda y la tensión.');
     const prot = LAB.estandarArriba(i), hilos = fases === 3 ? 3 : 2, neutro = !!s.neutro;
-    const r = resolver({ id: i, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto', sinTierra: true });
+    const r = resolver({ id: i, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto', sinTierra: true, fp: num(s.fp) || 1 });
     if (!r) return noAlcanza(s, 'Ningún calibre ni juego en paralelo lleva esa corriente.');
     const g = electrodo(r), polos = polosDe(fases, v), mt = CC().mat === 'al' ? 'Al' : 'Cu';
     const diag = unifilar([{ t: 'bus', tag: 'RED', sub: `Operador de red · ${sist(v, fases)}` },
@@ -240,8 +253,8 @@ const PLAB = (() => {
       { t: 'med', tag: 'MED', v: 'Medidor de energía' }, { t: 'q', tag: 'Q1', v: `Totalizador ${polos}P · ${prot} A`, sub: 'Protección principal' },
       { t: 'fin', forma: 'tablero', v: 'Tablero general', sub: sist(v, fases) },
       ...(g ? [{ t: 'electrodo', tag: 'PUESTA A TIERRA', v: `Electrodo ${u(g.k)} ${mt}`, sub: `Por área: ${g.area} (250-66)` }] : [])]);
-    return salida(diag, tablaR([['Demanda', s.unidad === 'A' ? A(num(s.p)) : `${N(num(s.p), 2)} ${s.unidad}`], ['Corriente', A(i)], caidaCol(r)]),
-      calibre(cableCorto(r, hilos, neutro, null), subCal(r), [tuberia(r), ['Totalizador', `${polos}x${prot} A`],
+    return salida(diag, tablaR([['Demanda', s.unidad === 'A' ? A(num(s.p)) : `${N(num(s.p), 2)} ${s.unidad}`], ['Corriente', A(i)], caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, neutro, null), subCal(r), [tuberia(r), ...extras(r), ['Totalizador', `${polos}x${prot} A`],
         g && ['Electrodo', `${u(g.k)} ${mt}`, `por área ${g.area} (250-66)`], g && ['Puente de unión', g.puente ? u(g.puente) : '—', g.g.puente ? '12,5 % del área (250-102(c))' : '250-102(c)']]));
   }
   function calcTrafo() {
@@ -249,7 +262,7 @@ const PLAB = (() => {
     if (!(kva > 0 && kv1 > 0 && v2 > 0)) return nota('Escribe la potencia y las tensiones.');
     const k3 = fases === 3 ? Math.sqrt(3) : 1, i1 = kva / (k3 * kv1), i2 = (kva * 1000) / (k3 * v2), icc = z > 0 ? i2 / (z / 100) : null;
     const fk = LAB.fusibleK(i1), prot = LAB.estandarArriba(i2 * 1.25), hilos = fases === 3 ? 3 : 2;
-    const r = resolver({ id: i2 * 1.25, ic: i2, prot, fases, v: v2, largo: num(s.largo), hilos: hilos + 1, par: s.par || 'auto' });
+    const r = resolver({ id: i2 * 1.25, ic: i2, prot, fases, v: v2, largo: num(s.largo), hilos: hilos + 1, par: s.par || 'auto', fp: 0.9 });
     if (!r) return noAlcanza(s, 'Ningún calibre ni juego en paralelo lleva esa corriente.');
     const g = electrodo(r), polos = polosDe(fases, v2), mt = CC().mat === 'al' ? 'Al' : 'Cu', bmax = z <= 6 ? 600 : 400;
     const diag = unifilar([{ t: 'bus', tag: 'RED MT', sub: `${N(kv1, 2)} kV` }, { t: 'fus', tag: 'F1', v: `Cortacircuitos ${fk ? `${fk}K` : '—'}`, sub: 'Protección primaria' },
@@ -257,8 +270,8 @@ const PLAB = (() => {
       { t: 'q', tag: 'Q1', v: `Interruptor ${polos}P · ${prot} A`, sub: 'Protección secundaria' },
       { t: 'cable', n: hilos + 1, tierra: !!r.tk, lineas: lineasCable(r, hilos, true, r.tk, num(s.largo), `${polos}x${prot} A`) }, { t: 'fin', forma: 'tablero', v: 'Tablero general', sub: sist(v2, fases) },
       ...(g ? [{ t: 'electrodo', tag: 'PUESTA A TIERRA', v: `Electrodo ${u(g.k)} ${mt}`, sub: 'Sistema derivado separadamente (250-30)' }] : [])]);
-    return salida(diag, tablaR([['Potencia', `${N(kva, 1)} kVA`], ['I primaria', A(i1, 2)], ['I secundaria', A(i2)], ['Icc', icc ? `${N(icc / 1000, 1)} kA` : '—', 'en bornes']]),
-      calibre(cableCorto(r, hilos, true, r.tk), subCal(r), [tuberia(r), ['Protección', `${polos}x${prot} A`, '125 % (450-3)'], ['Fusible primario', fk ? `${fk}K` : '—', `tipo K · con interruptor máx. ${bmax} %`],
+    return salida(diag, tablaR([['Potencia', `${N(kva, 1)} kVA`], ['I primaria', A(i1, 2)], ['I secundaria', A(i2)], ['Icc', icc ? `${N(icc / 1000, 1)} kA` : '—', 'en bornes'], caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, true, r.tk), subCal(r), [tuberia(r), ...extras(r), ['Protección', `${polos}x${prot} A`, '125 % (450-3)'], ['Fusible primario', fk ? `${fk}K` : '—', `tipo K · con interruptor máx. ${bmax} %`],
         g && ['Electrodo', `${u(g.k)} ${mt}`, `por área ${g.area} (250-66)`]]));
   }
   const hpDe = (txt) => { const n = parseFloat(String(txt).trim().replace(',', '.')); const f = LAB.HP.find(([k, h]) => Math.abs(h - n) < 1e-6 || k === String(txt).trim()); return f ? f[0] : null; };
@@ -270,13 +283,13 @@ const PLAB = (() => {
     const [, pct] = LAB.PROT[s.prot], otras = num(s.otras), suma = ms.reduce((a, m) => a + m.i, 0), hilos = fases === 3 ? 3 : 2;
     const id = ms[0].i * 1.25 + (suma - ms[0].i) + otras, mayor = LAB.estandarArriba((ms[0].i * pct) / 100);
     const prot = LAB.estandarAbajo(mayor + (suma - ms[0].i) + otras) || mayor;
-    const r = resolver({ id, ic: suma + otras, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true });
+    const r = resolver({ id, ic: suma + otras, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true, fp: 0.85 });
     if (!r) return noAlcanza(s, 'Ningún calibre lleva esa corriente.');
     const polos = polosDe(fases, v), lista = ms.map((m) => m.k).join(' + ');
     const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: sist(v, fases) }, { t: 'q', tag: 'Q1', v: `Interruptor ${polos}P · ${prot} A`, sub: 'Protección del alimentador' },
       { t: 'cable', n: hilos, tierra: !!r.tk, lineas: lineasCable(r, hilos, false, r.tk, num(s.largo), `${polos}x${prot} A`) }, { t: 'fin', forma: 'ccm', v: `${ms.length} motores: ${lista} HP`, sub: sist(v, fases) }]);
-    return salida(diag, tablaR([['Motores', `${lista} HP`], ['Corriente', A(id), '430-24'], caidaCol(r)]),
-      calibre(cableCorto(r, hilos, false, r.tk), subCal(r), [tuberia(r), ['Protección', `${polos}x${prot} A`, `ramal mayor ${mayor} A + los demás (430-62)`]]));
+    return salida(diag, tablaR([['Motores', `${lista} HP`], ['Corriente', A(id), '430-24'], caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, false, r.tk), subCal(r), [tuberia(r), ...extras(r), ['Protección', `${polos}x${prot} A`, `ramal mayor ${mayor} A + los demás (430-62)`]]));
   }
   // Tamaños comerciales de condensadores de baja tensión (kVAr)
   const KVAR = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 75, 100];
@@ -298,13 +311,13 @@ const PLAB = (() => {
       libera = ['Potencia liberada', `${N(s1 - s2, 1)} kVA`, `${N(s1, 1)} → ${N(s2, 1)} kVA · ${A(s1 / k3)} → ${A(s2 / k3)}`];
     } else if (!(kvar > 0 && v > 0)) return nota('Escribe la potencia y la tensión.');
     const i = (kvar * 1000) / ((fases === 3 ? Math.sqrt(3) : 1) * v), prot = LAB.estandarArriba(i * 1.35), hilos = fases === 3 ? 3 : 2;
-    const r = resolver({ id: i * 1.35, ic: i, prot, fases, v, largo: num(s.largo), hilos, par: s.par || 'auto' });
+    const r = resolver({ id: i * 1.35, ic: i, prot, fases, v, largo: num(s.largo), hilos, par: s.par || 'auto', fp: 1 });
     if (!r) return noAlcanza(s, 'Ningún calibre lleva esa corriente.');
     const polos = polosDe(fases, v);
     const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: sist(v, fases) }, { t: 'q', tag: 'Q1', v: `Interruptor ${polos}P · ${prot} A`, sub: 'Protección del banco' },
       { t: 'cable', n: hilos, tierra: !!r.tk, lineas: lineasCable(r, hilos, false, r.tk, num(s.largo), `${polos}x${prot} A`) }, { t: 'fin', forma: 'banco', v: banco, sub }]);
-    return salida(diag, tablaR([...(dimCols || [['Banco', `${N(kvar, 1)} kVAr`]]), ['Corriente', A(i), `diseño ${A(i * 1.35)}`], ...(dimCols ? [] : [caidaCol(r)])]),
-      calibre(cableCorto(r, hilos, false, r.tk), `${subCal(r)} · 135 % de la nominal (460-8)`, [tuberia(r), ['Protección', `${polos}x${prot} A`, '460-8(b)'], libera,
+    return salida(diag, tablaR([...(dimCols || [['Banco', `${N(kvar, 1)} kVAr`]]), ['Corriente', A(i), `diseño ${A(i * 1.35)}`], caidaCol(r), perdCol(r)]),
+      calibre(cableCorto(r, hilos, false, r.tk), `${subCal(r)} · 135 % de la nominal (460-8)`, [tuberia(r), ...extras(r), ['Protección', `${polos}x${prot} A`, '460-8(b)'], libera,
         sobre && ['Ojo', 'Sobrecompensa a plena carga', 'usa más pasos o pasos más pequeños']],
         dim ? '<p class="lab-pie">El operador cobra la reactiva que pase del 50 % de la activa (CREG 015 de 2018). Con variadores o cargas no lineales, revisa armónicos (puede necesitar reactancias de rechazo).</p>' : ''));
   }
@@ -323,8 +336,8 @@ const PLAB = (() => {
       { t: 'cable', n: 3, mt: true, lineas: [[`3x1x${k} F ${mt}`, 'lab-d-v'], [`XLPE/EPR ${nivel} kV · pantalla`, 'lab-d-sub'], ...(fk ? [[`Protección fusible ${fk}K`, 'lab-d-sub']] : []), ...(largo ? [[`${N(largo, 0)} m`, 'lab-d-sub']] : [])] },
       { t: 'fin', forma: 'trafo', v: `Carga ${N(kva, 1)} kVA`, sub: `${N(kv, 2)} kV` }]);
     const porq = { tensión: `Mínimo para ${nivel} kV (tabla 310-5)`, cortocircuito: `Aguanta ${N(num(s.icc), 1)} kA por ${N(num(s.t), 2)} s (mín. ${N(acc / 1000, 1)} kcmil)`, caída: `Se subió para no pasar de ${N(max, 1)} % de caída` }[motivo];
-    return salida(diag, tablaR([['Potencia', `${N(kva, 1)} kVA`], ['Corriente', A(i, 2)], ['Icc', `${N(num(s.icc), 1)} kA`, `${N(num(s.t), 2)} s`], d ? ['Caída', `${N(d.pct, 2)} %`, `máx. ${N(max, 1)} %`, motivo === 'caída'] : ['Caída', '—', 'sin longitud']]),
-      calibre(`3x1x${k} F`, `${mt} XLPE/EPR ${nivel} kV · pantalla · ${porq}`, [['Protección', fk ? `Fusible ${fk}K` : '—', '150 a 300 % de In (450-3)'], ['Por cortocircuito', kCc ? u(kCc.k) : '—', `mín. ${N(acc / 1000, 1)} kcmil`], ['Capacidad', `≥ ${A(i, 1)}`, 'confírmala con la ficha del fabricante']]));
+    return salida(diag, tablaR([['Potencia', `${N(kva, 1)} kVA`], ['Corriente', A(i, 2)], ['Icc', `${N(num(s.icc), 1)} kA`, `${N(num(s.t), 2)} s`], d ? ['Caída', `${N(d.pct, 2)} %`, `máx. ${N(max, 1)} %`, motivo === 'caída'] : ['Caída', '—', 'sin longitud'], d ? ['Pérdidas', `${N(d.w / 1000, 2)} kW`, `${N(d.w / (kva * 10 * (num(s.fp) || 0.9)), 2)} % · I²R`] : ['Pérdidas', '—', 'sin longitud']]),
+      calibre(`3x1x${k} F`, `${mt} XLPE/EPR ${nivel} kV · pantalla · ${porq}`, [['Protección', fk ? `Fusible ${fk}K` : '—', '150 a 300 % de In (450-3)'], ['Por cortocircuito', kCc ? u(kCc.k) : '—', `mín. ${N(acc / 1000, 1)} kcmil`], ['Capacidad', `≥ ${A(i, 1)}`, 'confírmala con la ficha del fabricante'], ['Constantes', `R ${N((LAB.R[m] || {})[k] || 0, 3)} · X 0,150 Ω/km`, 'R c.c. 75 °C (tabla 8) · X típica de cable monopolar MT']]));
   }
   const CALC = { carga: calcCargaC, motor: calcMotorC, acom: calcAcom, trafo: calcTrafo, motores: calcMotores, capac: calcCapac, mt: calcMT };
   const calcCircuitos = () => {
