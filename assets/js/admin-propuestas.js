@@ -79,7 +79,39 @@ const PP = (() => {
     if (s) { s.textContent = txt || (sucio() ? 'Cambios sin guardar' : ''); s.className = malo ? 'admin-status err' : !txt && sucio() ? 'pa-pend' : 'admin-status ok'; }
     if (b) b.disabled = !sucio() || ocupado;
   }
-  function ensuciar() { const x = P || U || G; if (x) x.sucio = true; estado(); }
+  function ensuciar() { const x = P || U || G; if (x) x.sucio = true; if (P) incNuevas(); estado(); }
+
+  // Incremento de materiales de UNA propuesta (precios volátiles). Solo cambia el
+  // precio de las líneas de material de esta propuesta; no toca la lista de insumos
+  // ni los APU de la biblioteca, y no se nombra en ningún documento. Cada línea
+  // guarda en «inc» el % que lleva, para poder cambiarlo o quitarlo sin acumular.
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const matsDe = (p) => { const o = []; (p.caps || []).forEach((c) => (c.items || []).forEach((it) => (it.lineas || []).forEach((l) => { if (l.t === 'mat') o.push(l); }))); return o; };
+  const incDe = (p) => matsDe(p).reduce((a, l) => Math.max(a, PR.n0(l.inc)), 0);
+  const conInc = (l, pct) => { const base = PR.n0(l.precio) / (1 + PR.n0(l.inc) / 100); l.precio = r2(base * (1 + pct / 100)); if (pct) l.inc = pct; else delete l.inc; };
+  function incNuevas() { const pct = incDe(P); if (pct) matsDe(P).forEach((l) => { if (PR.n0(l.inc) !== pct) conInc(l, pct); }); }
+  async function incrementarMat() {
+    const ls = matsDe(P);
+    if (!ls.length) { estado('Esta propuesta no tiene materiales.'); return; }
+    const act = incDe(P), suma = (p) => PR.propuesta(p).total;
+    const prueba = (pct) => { const c = JSON.parse(JSON.stringify(P.caps)), q = { ...P, caps: c }; matsDe(q).forEach((l) => conInc(l, pct)); return suma(q); };
+    const op = (v, t) => `<label class="pp-cz-op"><input type="radio" name="pct" value="${v}"${act === v || (v === 'otro' && act && ![20, 25].includes(act)) ? ' checked' : ''}> <span>${t}</span></label>`;
+    const r = await dialogo({ titulo: 'Incrementar precios de materiales', sub: `Solo en esta propuesta · ${ls.length} ${ls.length === 1 ? 'línea' : 'líneas'} de material`, ancho: 520, ok: 'Aplicar',
+      cuerpo: `<p class="pa-sub">Sube el precio de los materiales para cubrir la variación de precios. No cambia la lista de insumos ni los APU, y en el PDF o Excel solo se ven los precios ya incrementados.${act ? ` Ahora tiene <b>+${PR.ver(act)} %</b>.` : ''}</p>
+        ${op(20, '<b>+20 %</b>')}${op(25, '<b>+25 %</b>')}${op('otro', `Otro: <input type="number" name="otro" min="1" max="300" step="0.5" value="${act && ![20, 25].includes(act) ? act : ''}" style="width:80px;display:inline-block"> %`)}${act ? op(0, 'Quitar el incremento (volver a los precios sin incremento)') : ''}
+        <p class="pp-inc-tot">Valor total: <span data-inc-de>${PY.plata(suma(P))}</span> → <strong data-inc-a>${PY.plata(suma(P))}</strong></p>`,
+      alAbrir: (d) => {
+        const ver = () => { const v = (d.querySelector('[name=pct]:checked') || {}).value, pct = v === 'otro' ? PR.n0(d.querySelector('[name=otro]').value) : PR.n0(v); d.querySelector('[data-inc-a]').textContent = v == null ? '—' : PY.plata(prueba(pct)); };
+        d.querySelector('[name=otro]').addEventListener('focus', () => { d.querySelector('[name=pct][value=otro]').checked = true; ver(); });
+        d.addEventListener('input', ver); d.addEventListener('change', ver); if (!d.querySelector('[name=pct]:checked')) d.querySelector('[name=pct]').checked = true; ver();
+      } });
+    if (!r) return;
+    const pct = r.pct === 'otro' ? PR.n0(r.otro) : PR.n0(r.pct);
+    if (r.pct === 'otro' && !(pct > 0)) { estado('Escribe el porcentaje.', true); return; }
+    ls.forEach((l) => conInc(l, pct));
+    cerrados = new Set(); ensuciar(); pintar();
+    estado(pct ? `Materiales con +${PR.ver(pct)} % en esta propuesta. Recuerda guardar.` : 'Se quitó el incremento de los materiales. Recuerda guardar.');
+  }
 
   function dialogo({ titulo, sub = '', cuerpo, ok = 'Aceptar', ancho = 520, alAbrir }) {
     return new Promise((res) => {
@@ -266,7 +298,7 @@ const PP = (() => {
   function pintarPresu() {
     if (P.simple) { pintarSimple(); return; }
     C(`<div class="pp-dos"><div class="admin-card pp-izq"><div id="pp-arbol"></div>
-      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="subcap" title="Va en el capítulo de la actividad elegida, o en el último">Agregar subcapítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button></div>
+      <div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="cap">Agregar capítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="subcap" title="Va en el capítulo de la actividad elegida, o en el último">Agregar subcapítulo</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="precios">Actualizar precios</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="inc-mat" title="Sube el precio de los materiales solo en esta propuesta">Incrementar materiales %</button></div>
       <div class="pp-cierre"><div id="pp-mezcla" data-h="mezcla"></div>${totales()}</div></div>
       <div class="admin-card pp-der" id="pp-panel"></div></div>`);
     pintarArbol(); pintarPanel();
@@ -992,10 +1024,10 @@ const PP = (() => {
   }
   async function actualizarPrecios() {
     const cambios = new Map(), nuevo = JSON.parse(JSON.stringify(P.caps));
-    nuevo.forEach((c) => c.items.forEach((it) => (it.lineas || []).forEach((l) => { const x = de[l.id]; if (x && x.precio !== PR.n0(l.precio)) { cambios.set(`${l.id}|${l.precio}`, { x, antes: PR.n0(l.precio) }); l.precio = x.precio; } })));
+    nuevo.forEach((c) => c.items.forEach((it) => (it.lineas || []).forEach((l) => { const x = de[l.id], obj = x && (l.t === 'mat' && PR.n0(l.inc) ? r2(x.precio * (1 + PR.n0(l.inc) / 100)) : x.precio); if (x && obj !== PR.n0(l.precio)) { cambios.set(`${l.id}|${l.precio}`, { x, antes: PR.n0(l.precio), obj }); l.precio = obj; } })));
     if (!cambios.size) { estado('Los precios ya están al día.'); return; }
     const a = PR.propuesta(P).total, b = PR.propuesta({ ...P, caps: nuevo }).total;
-    const r = await dialogo({ titulo: 'Actualizar precios', ancho: 680, ok: 'Actualizar', sub: `El valor total pasa de ${PY.plata(a)} a <strong>${PY.plata(b)}</strong>.`, cuerpo: `<table class="pa-tabla"><thead><tr><th>Insumo</th><th class="n">En la propuesta</th><th class="n">En la lista</th></tr></thead><tbody>${[...cambios.values()].map((c) => `<tr><td>${E(c.x.nombre)}</td><td class="n">${PY.plata(c.antes)}</td><td class="n"><strong>${PY.plata(c.x.precio)}</strong></td></tr>`).join('')}</tbody></table>` });
+    const r = await dialogo({ titulo: 'Actualizar precios', ancho: 680, ok: 'Actualizar', sub: `El valor total pasa de ${PY.plata(a)} a <strong>${PY.plata(b)}</strong>.`, cuerpo: `<table class="pa-tabla"><thead><tr><th>Insumo</th><th class="n">En la propuesta</th><th class="n">En la lista</th></tr></thead><tbody>${[...cambios.values()].map((c) => `<tr><td>${E(c.x.nombre)}</td><td class="n">${PY.plata(c.antes)}</td><td class="n"><strong>${PY.plata(c.obj)}</strong></td></tr>`).join('')}</tbody></table>` });
     if (!r) return;
     P.caps = nuevo; cerrados = new Set(); ensuciar(); pintar();
   }
@@ -1017,7 +1049,7 @@ const PP = (() => {
     nueva,
     renglon: () => { const l = P.caps[0].items; l.push(renglon()); ensuciar(); pintarArbol(); foco(`P.caps.0.items.${l.length - 1}.nombre`); },
     completa: () => { if (!confirm('Los renglones pasan a un presupuesto con capítulos y APUs. Los valores no cambian. ¿Continuar?')) return; P.simple = false; P.caps[0].nombre = P.caps[0].nombre || 'Obras eléctricas'; sel = ''; ensuciar(); pintar(); },
-    guardar, 'cz-corregir': corregirCodigos, 'sel-borrar': borrarVarios, 'sel-limpiar': () => { marcados.clear(); barraSel(); }, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
+    guardar, 'inc-mat': incrementarMat, 'cz-corregir': corregirCodigos, 'sel-borrar': borrarVarios, 'sel-limpiar': () => { marcados.clear(); barraSel(); }, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
     'ver-proyecto': () => PA.irA(P.proyecto),
     volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
     descargar: () => bajarPropuesta(P),

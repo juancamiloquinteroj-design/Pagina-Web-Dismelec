@@ -220,3 +220,7 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 tr.pp-sel-on td{background:rgba(29,78,216,.06)}
 .pp-cz-nota{font-size:11px;color:#b45309;margin-top:2px}:root[data-theme="dark"] .pp-cz-nota{color:#fbbf24}
 .pp-rep{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:8px 10px;margin:0 0 10px}.pp-rep-g{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;cursor:pointer}.pp-rep .pa-tabla{font-size:12.5px}
+.pp-inc-tot{margin-top:12px;font-size:14px}
+.pp-dlg .admin-elegir-l label.pp-cz-op{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-weight:400;color:inherit;margin:6px 0}
+.pp-dlg .admin-elegir-l label.pp-cz-op input[type=radio]{width:auto !important;flex:0 0 auto;margin:0}
+.pp-dlg .admin-elegir-l label.pp-cz-op input[type=number]{width:80px !important;display:inline-block;margin:0 4px}
