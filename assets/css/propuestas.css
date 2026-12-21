@@ -218,3 +218,5 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 :root[data-theme="dark"] .pp-sel{background:#172554;border-color:#1e3a8a}
 .pp-sel .pp-sel-borrar{background:#b03427;color:#fff;border:0}.pp-sel .pp-sel-borrar:hover{background:#8f2a1f;color:#fff}
 tr.pp-sel-on td{background:rgba(29,78,216,.06)}
+.pp-cz-nota{font-size:11px;color:#b45309;margin-top:2px}:root[data-theme="dark"] .pp-cz-nota{color:#fbbf24}
+.pp-rep{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:8px 10px;margin:0 0 10px}.pp-rep-g{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;cursor:pointer}.pp-rep .pa-tabla{font-size:12.5px}
