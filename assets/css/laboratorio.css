@@ -74,3 +74,46 @@
 .lab-diag .lab-b{font-size:11px;font-weight:700}
 .lab-diag .lab-s{font-size:9.5px;fill:#6b7280}
 .lab-diag .lab-m{font-size:20px;font-weight:700}
+/* Circuitos v2: encabezado de color, secciones Datos / Resultado, unifilar vertical + cuadro */
+.lab-cond-t{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.lab-cond-t strong{font-size:13px;color:var(--ink,#0f172a)}.lab-cond-t small{font-size:11.5px;color:var(--muted,#6b7280)}
+.lab-circ{border-top:3px solid var(--lab-ac,#1d4ed8) !important}
+.lab-circ-c{--lab-ac:#1d4ed8;--lab-ac-s:#eff6ff}.lab-circ-m{--lab-ac:#0f766e;--lab-ac-s:#f0fdfa}
+:root[data-theme="dark"] .lab-circ-c{--lab-ac-s:#172554}:root[data-theme="dark"] .lab-circ-m{--lab-ac-s:#042f2e}
+.lab-hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}.lab-hd h2{margin:0 !important;font-size:15.5px}.lab-hd small{font-size:11.5px;color:var(--muted,#6b7280)}
+.lab-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--lab-ac-s);color:var(--lab-ac);font-weight:800;font-size:16px;flex:0 0 32px}
+.lab-ico svg{width:18px;height:18px;fill:currentColor}
+.lab-sec{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--lab-ac,#1d4ed8);margin:10px 0 5px;display:flex;align-items:center;gap:8px}
+.lab-sec::after{content:"";flex:1;height:1px;background:var(--border,#e5e7eb)}
+.lab-res2{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:1400px){.lab-res2{grid-template-columns:1fr}.lab-diag-box{max-width:360px}}
+.lab-diag-box{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:8px 6px 2px;background-color:#fbfdff;background-image:radial-gradient(#dbe3ee 1px,transparent 1px);background-size:12px 12px}
+:root[data-theme="dark"] .lab-diag-box{background-color:#0b1220;background-image:radial-gradient(#1e293b 1px,transparent 1px)}
+.lab-diag-box .lab-diag{border:0;margin:0;padding:0}
+.lab-diag .lab-d-bus{fill:#1e3a5f;stroke:none}
+.lab-diag .lab-d-q line{stroke:#dc2626;stroke-width:2.2}
+.lab-diag .lab-d-km path,.lab-diag .lab-d-km line,.lab-diag .lab-d-km rect{stroke:#d97706;stroke-width:2}
+.lab-diag .lab-d-cable{stroke:#1d4ed8;stroke-width:3}.lab-diag .lab-d-cable-f{stroke:#1d4ed8;stroke-width:1.6}
+.lab-diag .lab-d-tierra{stroke:#16a34a;stroke-width:1.8;stroke-dasharray:5 3}.lab-diag .lab-d-gnd line{stroke:#16a34a;stroke-width:2}
+.lab-diag .lab-d-load{stroke-width:2}.lab-diag .lab-d-fino{stroke-width:1.3}
+.lab-diag .lab-d-tag{font-size:11px;font-weight:800;letter-spacing:.03em}
+.lab-diag .lab-d-v{font-size:11.5px;font-weight:700}
+.lab-diag .lab-d-sub{font-size:10px;fill:#64748b}
+.lab-diag .lab-d-n{font-size:10px;font-weight:700;fill:#1d4ed8}
+.lab-diag .lab-d-m{font-size:18px;font-weight:800}
+.lab-diag .lab-c-q{fill:#dc2626}.lab-diag .lab-c-km{fill:#d97706}.lab-diag .lab-c-c{fill:#1d4ed8}.lab-diag .lab-c-t{fill:#16a34a}
+:root[data-theme="dark"] .lab-diag .lab-d-bus{fill:#93c5fd}:root[data-theme="dark"] .lab-diag .lab-c-c,:root[data-theme="dark"] .lab-diag .lab-d-n{fill:#93c5fd}
+:root[data-theme="dark"] .lab-diag .lab-d-cable,:root[data-theme="dark"] .lab-diag .lab-d-cable-f{stroke:#60a5fa}
+.lab-sps{display:flex;flex-direction:column;gap:5px}
+.lab-sp{display:grid;grid-template-columns:4px minmax(0,1fr) auto;column-gap:10px;align-items:center;border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:5px 10px 5px 0;overflow:hidden;--c:#94a3b8}
+.lab-sp i{grid-row:1/3;align-self:stretch;background:var(--c);margin:-5px 0}
+.lab-sp span{font-size:11px;font-weight:600;color:var(--muted,#6b7280);text-transform:uppercase;letter-spacing:.03em}
+.lab-sp strong{grid-row:1/3;grid-column:3;font-size:16px;color:var(--c);white-space:nowrap;text-align:right}
+.lab-sp small{grid-column:2;font-size:11px;color:var(--muted,#6b7280);line-height:1.3}
+.lab-sp-i{--c:#334155}.lab-sp-q{--c:#dc2626}.lab-sp-km{--c:#d97706}.lab-sp-c{--c:#1d4ed8}.lab-sp-c2{--c:#60a5fa}.lab-sp-t{--c:#16a34a}.lab-sp-du{--c:#64748b}
+.lab-sp-ok{--c:#16a34a}.lab-sp-av{--c:#ea580c}.lab-sp-no{--c:#94a3b8}
+.lab-sp-c{background:#eff6ff;border-color:#bfdbfe}.lab-sp-c strong{font-size:19px}
+.lab-sp-av{background:#fff7ed;border-color:#fed7aa}
+:root[data-theme="dark"] .lab-sp-i{--c:#cbd5e1}:root[data-theme="dark"] .lab-sp-c{background:#172554;border-color:#1e3a8a;--c:#93c5fd}:root[data-theme="dark"] .lab-sp-av{background:#3b2a12;border-color:#9a3412}
+.lab-res2{grid-template-columns:minmax(260px,360px) minmax(0,1fr)}
+.lab-diag .lab-d-tag{font-size:12px}.lab-diag .lab-d-v{font-size:12.5px}.lab-diag .lab-d-sub{font-size:11px}

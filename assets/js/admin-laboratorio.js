@@ -43,11 +43,12 @@ const PLAB = (() => {
   const nota = (t, mala) => `<p class="lab-nota${mala ? ' mala' : ''}">${t}</p>`;
 
   // ---------------------------------------------------------------- circuitos: carga general y motor lado a lado
-  const condiciones = () => { const c = S.cond; return `<div class="admin-card lab-cond-bar"><div class="lab-f lab-f-c">
-    ${campo('Material', sel('cond.mat', OP.mat, c.mat))}${campo('Aislamiento', sel('cond.aisl', OP.aisl, c.aisl), 'Columna de la tabla 310-16.')}
-    ${campo('Terminales', sel('cond.term', OP.term, c.term), 'Automático: 60 °C hasta 100 A o calibres 14 a 1 AWG; 75 °C por encima (110-14(c)). Si el equipo está marcado 75 °C, escoge 75 °C.')}
+  const DCORTO = { pvc40: 'PVC Sch 40', pvc80: 'PVC Sch 80', emt: 'EMT', imc: 'IMC', rmc: 'RMC galvanizado' };
+  const condiciones = () => { const c = S.cond; return `<div class="admin-card lab-cond-bar"><div class="lab-cond-t"><strong>Condiciones de instalación</strong><small>Aplican a la carga y al motor</small></div><div class="lab-f lab-f-c">
+    ${campo('Material', sel('cond.mat', OP.mat, c.mat))}${campo('Aislamiento', sel('cond.aisl', [['60', '60 °C · TW'], ['75', '75 °C · THW, THWN'], ['90', '90 °C · THHN, XHHW-2']], c.aisl), 'Columna de la tabla 310-16.')}
+    ${campo('Terminales', sel('cond.term', [['auto', 'Automático'], ['60', '60 °C'], ['75', '75 °C']], c.term), 'Automático: 60 °C hasta 100 A o calibres 14 a 1 AWG; 75 °C por encima (110-14(c)). Si el equipo está marcado 75 °C, escoge 75 °C.')}
     ${campo('T. ambiente °C', inp('cond.tamb', c.tamb, 'min="0" max="85"'))}${campo('Portadores en el ducto', inp('cond.n', c.n, 'min="1" step="1"'), 'Conductores que llevan corriente en la misma canalización. La tierra no cuenta.')}
-    ${campo('Ducto', sel('cond.ducto', Object.entries(LAB.DUCTOS).map(([k, [t]]) => [k, t.replace(/ \\(.*\\)/, '')]), c.ducto))}${campo('Caída máx. %', inp('cond.caidaMax', c.caidaMax, 'min="0.5" max="10"'), 'NTC 2050: 3 % en ramales, 5 % en total.')}</div></div>`; };
+    ${campo('Ducto', sel('cond.ducto', Object.keys(LAB.DUCTOS).map((k) => [k, DCORTO[k] || k]), c.ducto))}${campo('Caída máx. %', inp('cond.caidaMax', c.caidaMax, 'min="0.5" max="10"'), 'NTC 2050: 3 % en ramales, 5 % en total.')}</div></div>`; };
 
   // Conductor final: por capacidad y, si se da la longitud, por caída de tensión; tierra y ducto
   // par: 'auto' o número de conductores por fase. En paralelo: 1/0 o mayor (310-4), cada juego en su ducto.
@@ -75,71 +76,98 @@ const PLAB = (() => {
     const du = LAB.ducto({ tipo: c.ducto, filas });
     return { x, k, d, porCaida, tk, du: du.elegido, par };
   }
-  const caja = (t, v, sub = '', cls = '') => `<div class="lab-k ${cls}"><span>${t}</span><strong>${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
   const mat = () => (S.cond.mat === 'al' ? 'Al' : 'Cu');
-  // Diagrama unifilar: protección → (contactor + relé) → cable → carga
-  function diagrama({ prot, polos, cable, ducto, carga, sub, motor, rele }) {
-    const W = 640, y = 58, txt = (x, yy, t, a = 'middle', c = '') => `<text x="${x}" y="${yy}" text-anchor="${a}" class="${c}">${E(t)}</text>`;
-    let s = `<line x1="14" y1="16" x2="14" y2="100" class="lab-bus"/>${txt(9, 112, 'Tablero', 'start', 'lab-s')}<line x1="14" y1="${y}" x2="70" y2="${y}"/>`;
-    // interruptor
-    s += `<circle cx="74" cy="${y}" r="3"/><line x1="76" y1="${y - 1}" x2="104" y2="${y - 14}"/><circle cx="108" cy="${y}" r="3"/><path d="M84 ${y - 20} q10 -8 20 0" class="lab-arc"/>`;
-    s += txt(91, y + 22, `${polos}P · ${prot} A`, 'middle', 'lab-b') + txt(91, y + 35, motor ? 'Breaker' : 'Breaker', 'middle', 'lab-s');
-    let x = 111;
-    if (motor) {
-      s += `<line x1="${x}" y1="${y}" x2="150" y2="${y}"/><line x1="150" y1="${y - 10}" x2="150" y2="${y + 10}"/><line x1="158" y1="${y - 10}" x2="158" y2="${y + 10}"/><line x1="158" y1="${y}" x2="186" y2="${y}"/>${txt(154, y - 16, 'Contactor', 'middle', 'lab-s')}`;
-      s += `<rect x="186" y="${y - 11}" width="30" height="22" rx="3"/><path d="M190 ${y} l4 -5 l4 10 l4 -10 l4 10 l4 -5" class="lab-arc"/>${txt(201, y + 26, `Relé ${rele}`, 'middle', 'lab-b')}`;
-      x = 216;
-    }
-    const x2 = W - 92;
-    s += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" class="lab-cable"/>`;
-    const mid = (x + x2) / 2;
-    s += txt(mid, y - 10, cable, 'middle', 'lab-b') + (ducto ? txt(mid, y + 18, ducto, 'middle', 'lab-s') : '');
-    if (motor) s += `<circle cx="${x2 + 30}" cy="${y}" r="26"/>${txt(x2 + 30, y + 6, 'M', 'middle', 'lab-m')}`;
-    else s += `<rect x="${x2}" y="${y - 24}" width="62" height="48" rx="6"/>${txt(x2 + 31, y + 5, 'Carga', 'middle', 'lab-b')}`;
-    s += txt(x2 + 31, y + 44, carga, 'middle', 'lab-b') + txt(x2 + 31, y + 57, sub, 'middle', 'lab-s');
-    return `<svg class="lab-diag" viewBox="0 0 ${W} 122" role="img" aria-label="Diagrama unifilar">${s}</svg>`;
-  }
-    function cableTexto(f, k, tk, neutro, par = 1) { const kc = (q) => (LAB.T.find((z) => z.k === q) || {}).kcmil; const u = (q) => `${q}${kc(q) ? ' kcmil' : ' AWG'}`; const j = `${f}×${u(k)}${neutro ? ` + N ${u(k)}` : ''}${tk ? ` + T ${u(tk)}` : ''}`; return `${par > 1 ? `${par} juegos de (${j})` : j} ${mat()} ${S.cond.aisl} °C`; }
-  const parOp = [['auto', 'Automático'], ...[1, 2, 3, 4, 5, 6, 8].map((n) => [String(n), String(n)])];
-  const ductoTxt = (r, largo) => (r.du ? `${r.par > 1 ? `${r.par} ductos` : 'Ducto'} ${r.du.t}" ${LAB.DUCTOS[S.cond.ducto][0].replace(/ \(.*\)/, '')}${largo ? ` · ${N(largo, 0)} m` : ''}` : '');
-  const condTxt = (r) => (r.par > 1 ? `${r.par} por fase · ${mm(r.k)}` : mm(r.k));
+  const AISL = { 60: 'TW 60 °C', 75: 'THW 75 °C', 90: 'THHN 90 °C' };
+  const u = (q) => `${q}${(LAB.T.find((z) => z.k === q) || {}).kcmil ? ' kcmil' : ' AWG'}`;
+  // Cuadro de resultados: una fila por elemento, con el mismo color que en el unifilar
+  const spec = (cls, t, v, sub = '') => `<div class="lab-sp lab-sp-${cls}"><i></i><span>${t}</span><strong>${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
+  // Diagrama unifilar vertical (símbolos IEC): tablero → Q1 → (KM1 + F1) → cable → carga
+  function diagrama({ fuente, prot, polos, motor, rele, fase, neutro, tierra, hilos, par, ducto, largo, carga, sub }) {
+    const X = 66, TX = 112, W = 340, t = (x, y, s, c = '', a = 'start') => `<text x="${x}" y="${y}" text-anchor="${a}" class="${c}">${E(s)}</text>`;
+    const ln = (x1, y1, x2, y2, c = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${c ? ` class="${c}"` : ''}/>`;
+    let s = `<rect x="14" y="22" width="120" height="7" rx="2" class="lab-d-bus"/>${t(14, 14, 'TABLERO', 'lab-d-tag')}${t(78, 14, fuente, 'lab-d-sub')}`;
+    // Q1: interruptor automático
+    s += ln(X, 29, X, 52) + `<g class="lab-d-q">${ln(X - 5, 47, X + 5, 57)}${ln(X + 5, 47, X - 5, 57)}${ln(X, 88, X + 15, 56)}</g>` + ln(X, 88, X, 104);
+    s += t(TX, 62, 'Q1', 'lab-d-tag lab-c-q') + t(TX, 77, `Interruptor ${polos}P · ${prot} A`, 'lab-d-v') + t(TX, 90, motor ? 'Protección del circuito del motor' : 'Termomagnético', 'lab-d-sub');
+    let y = 104;
+    if (motor) {
+      s += `<g class="lab-d-km"><path d="M${X - 5} ${y + 10} a5 5 0 0 0 10 0"/>${ln(X, y + 44, X + 15, y + 12)}</g>` + ln(X, y, X, y + 10) + ln(X, y + 44, X, y + 58);
+      s += t(TX, y + 24, 'KM1', 'lab-d-tag lab-c-km') + t(TX, y + 38, 'Contactor', 'lab-d-v');
+      y += 58;
+      s += `<g class="lab-d-km"><rect x="${X - 13}" y="${y}" width="26" height="24" rx="3"/><path d="M${X - 8} ${y + 12} h4 v-6 h8 v12 h4" class="lab-d-fino"/></g>` + ln(X, y + 24, X, y + 38);
+      s += t(TX, y + 9, 'F1', 'lab-d-tag lab-c-km') + t(TX, y + 23, `Relé térmico ${rele}`, 'lab-d-v');
+      y += 38;
+    }
+    // cable: fases (+N) en azul con la marca de cuántos conductores, tierra verde aparte
+    const y2 = y + 128;
+    s += ln(X, y, X, y2, 'lab-d-cable') + ln(X - 7, y + 30, X + 7, y + 22, 'lab-d-cable-f') + t(X - 12, y + 30, String(hilos), 'lab-d-n', 'end');
+    if (tierra) s += ln(30, y + 8, 30, y2 + 30, 'lab-d-tierra') + ln(30, y + 8, X, y + 8, 'lab-d-tierra') + `<g class="lab-d-gnd">${ln(20, y2 + 30, 40, y2 + 30)}${ln(24, y2 + 35, 36, y2 + 35)}${ln(28, y2 + 40, 32, y2 + 40)}</g>`;
+    let ty = y + 18;
+    const lin = (s2, c) => { s += t(TX, ty, s2, c); ty += 15; };
+    if (par > 1) lin(`${par} juegos en paralelo, cada uno:`, 'lab-d-sub');
+    lin(`${hilos - (neutro ? 1 : 0)}×${u(fase)}${neutro ? ` + N ${u(fase)}` : ''}`, 'lab-d-v lab-c-c');
+    if (tierra) lin(`T ${u(tierra)}`, 'lab-d-v lab-c-t');
+    lin(`${mat()} · ${AISL[S.cond.aisl] || ''}`, 'lab-d-sub');
+    if (ducto) lin(ducto, 'lab-d-sub lab-c-du');
+    if (largo) lin(largo, 'lab-d-sub');
+    // carga
+    if (motor) s += `<circle cx="${X}" cy="${y2 + 24}" r="22" class="lab-d-load"/>${t(X, y2 + 27, 'M', 'lab-d-m', 'middle')}${t(X, y2 + 39, polos === 3 ? '3~' : '1~', 'lab-d-sub', 'middle')}`;
+    else s += `<rect x="${X - 24}" y="${y2}" width="48" height="40" rx="5" class="lab-d-load"/>${ln(X - 14, y2 + 30, X + 14, y2 + 10, 'lab-d-fino')}`;
+    s += t(TX, y2 + 22, carga, 'lab-d-v') + t(TX, y2 + 36, sub, 'lab-d-sub');
+    return `<svg class="lab-diag" viewBox="0 0 ${W} ${y2 + 52}" role="img" aria-label="Diagrama unifilar">${s}</svg>`;
+  }
+  const parOp = [['auto', 'Automático'], ...[1, 2, 3, 4, 5, 6, 8].map((n) => [String(n), String(n)])];
+  const ductoTxt = (r) => (r.du ? `${r.par > 1 ? `${r.par} ductos de ` : 'Ducto '}${r.du.t}" ${DCORTO[S.cond.ducto] || ''}` : '');
+  const resultado = (diag, filas) => `<div class="lab-sec">Resultado</div><div class="lab-res2"><div class="lab-diag-box">${diag}</div><div class="lab-sps">${filas}</div></div>`;
+  const caidaSpec = (r) => (!r.d ? spec('no', 'Caída de tensión', '—', 'Escribe la longitud para revisarla')
+    : spec(r.porCaida ? 'av' : 'ok', 'Caída de tensión', `${N(r.d.pct, 1)} %`, r.porCaida ? `Se subió el calibre para no pasar de ${N(num(S.cond.caidaMax), 1)} %` : `Cumple (máx. ${N(num(S.cond.caidaMax), 1)} %)`));
+  const condSpec = (r) => spec('c', 'Conductor de fase', u(r.k), `${r.par > 1 ? `${r.par} por fase · ` : ''}${mm(r.k)} · ${mat()} ${AISL[S.cond.aisl] || ''}`);
+  const ductoSpec = (r) => spec('du', 'Ducto', r.du ? `${r.du.t}"` : '—', r.du ? `${r.par > 1 ? `${r.par} ductos · ` : ''}${DCORTO[S.cond.ducto] || ''} · llenado ${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''}` : 'No cabe en los tamaños de la tabla');
+
+  const icono = (m) => (m ? '<span class="lab-ico lab-ico-m">M</span>' : '<span class="lab-ico lab-ico-c"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>');
   function vistaCircuitos() {
     const a = S.carga, m = S.motor, hp = LAB.HP.filter(([k]) => (m.fases === '1' ? LAB.MONO[k] : LAB.TRI[k]));
     return `${condiciones()}<div class="lab-dos">
-      <div class="admin-card lab-circ"><h2>Carga general</h2><div class="lab-f lab-f-c">
+      <div class="admin-card lab-circ lab-circ-c"><div class="lab-hd">${icono(0)}<div><h2>Carga general</h2><small>Alimentador o ramal hacia una carga</small></div></div>
+        <div class="lab-sec">Datos</div><div class="lab-f lab-f-c">
         ${campo('Potencia', `<div class="lab-par">${inp('carga.p', a.p, 'min="0"')}${sel('carga.unidad', [['W', 'W'], ['kW', 'kW'], ['VA', 'VA'], ['kVA', 'kVA'], ['HP', 'HP']], a.unidad)}</div>`)}
         ${campo('Sistema', sel('carga.fases', OP.fases, a.fases))}${campo('Tensión V', inp('carga.v', a.v, 'min="1"'))}${campo('FP', inp('carga.fp', a.fp, 'min="0.1" max="1" step="0.01"'))}${campo('Longitud m', inp('carga.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('carga.par', parOp, a.par), 'Automático: un conductor por fase hasta 500 kcmil; si se necesita más, conductores en paralelo de 1/0 o mayor, cada juego en su ducto.')}</div>
         <div class="lab-chks">${chk('carga.continua', a.continua, 'Carga continua (× 125 %)')}${chk('carga.neutro', a.neutro, 'Con neutro')}</div>
         <div id="lab-res-carga"></div></div>
-      <div class="admin-card lab-circ"><h2>Motor</h2><div class="lab-f lab-f-c">
+      <div class="admin-card lab-circ lab-circ-m"><div class="lab-hd">${icono(1)}<div><h2>Motor</h2><small>Circuito ramal de un motor (sección 430)</small></div></div>
+        <div class="lab-sec">Datos</div><div class="lab-f lab-f-c">
         ${campo('Potencia', sel('motor.hp', hp.map(([k, , kw]) => [k, `${k} HP · ${N(kw, 2)} kW`]), m.hp))}${campo('Sistema', sel('motor.fases', OP.fases, m.fases))}${campo('Tensión V', inp('motor.v', m.v, 'min="1"'))}
-        ${campo('Protección', sel('motor.prot', Object.entries(LAB.PROT).map(([k, [t, p]]) => [k, `${t.replace('Interruptor automático de tiempo inverso', 'Breaker').replace('Interruptor de disparo instantáneo', 'Disparo instantáneo')} ${p} %`]), m.prot))}${campo('Longitud m', inp('motor.largo', m.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('motor.par', parOp, m.par), 'Automático: un conductor por fase hasta 500 kcmil; si se necesita más, conductores en paralelo de 1/0 o mayor.')}</div>
+        ${campo('Protección', sel('motor.prot', Object.entries(LAB.PROT).map(([k, [t, p]]) => [k, `${t.replace('Interruptor automático de tiempo inverso', 'Breaker').replace('Interruptor de disparo instantáneo', 'Disparo instantáneo').replace('Fusible de elemento dual (con retardo)', 'Fusible dual').replace('Fusible sin retardo de tiempo', 'Fusible sin retardo')} ${p} %`]), m.prot))}${campo('Longitud m', inp('motor.largo', m.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('motor.par', parOp, m.par), 'Automático: un conductor por fase hasta 500 kcmil; si se necesita más, conductores en paralelo de 1/0 o mayor.')}</div>
         <div class="lab-chks">${chk('motor.fs', m.fs, 'Factor de servicio ≥ 1,15')}</div>
         <div id="lab-res-motor"></div></div></div>`;
   }
-  const caidaTxt = (r) => (r.d ? `Caída ${N(r.d.pct, 1)} %` : 'Sin longitud: no se revisa la caída');
+  const noAlcanza = (s, txt) => nota(s.par && s.par !== 'auto' ? 'Con esos conductores por fase no alcanza: sube la cantidad o déjalo en Automático.' : txt, true);
   function calcCargaC() {
     const s = S.carga, fases = +s.fases, v = num(s.v), i = LAB.corriente({ p: num(s.p), unidad: s.unidad, v, fases, fp: num(s.fp) || 1 });
     if (!(i > 0)) return nota('Escribe la potencia y la tensión.');
     const id = s.continua ? i * 1.25 : i, prot = LAB.estandarArriba(id), hilos = fases === 3 ? 3 : 2, neutro = !!s.neutro && fases === 3;
     const r = resolver({ id, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto' });
-    if (!r) return nota((s.par && s.par !== 'auto' ? 'Con esos conductores por fase no alcanza: sube la cantidad o déjalo en Automático.' : 'Ningún calibre ni juego en paralelo lleva esa corriente con estas condiciones.'), true);
-    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1;
-    return `<div class="lab-ks">${caja('Corriente', A(i), s.continua ? `Diseño ${A(id)}` : '')}${caja('Protección', `${polos}P · ${prot} A`)}${caja('Conductor', cal(r.k), r.porCaida ? `Subido por caída de tensión${r.par > 1 ? ` · ${r.par} por fase` : ''}` : condTxt(r), 'lab-k-dest')}${caja('Tierra', r.tk ? cal(r.tk) : '—')}</div>
-      <p class="lab-lin">${caidaTxt(r)}${r.du ? ` · ${r.par > 1 ? `${r.par} ductos de` : 'Ducto'} ${r.du.t}" (${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''})` : ''}</p>
-      ${diagrama({ prot, polos, cable: cableTexto(hilos, r.k, r.tk, neutro, r.par), ducto: ductoTxt(r, num(s.largo)), carga: `${N(num(s.p), 2)} ${s.unidad}`, sub: `${N(v, 0)} V ${fases === 3 ? '3F' : '1F'}` })}`;
+    if (!r) return noAlcanza(s, 'Ningún calibre ni juego en paralelo lleva esa corriente con estas condiciones.');
+    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1, red = `${N(v, 0)} V · ${fases === 3 ? '3F' : '1F'}`;
+    const diag = diagrama({ fuente: red, prot, polos, fase: r.k, neutro, tierra: r.tk, hilos: hilos + (neutro ? 1 : 0), par: r.par, ducto: ductoTxt(r), largo: num(s.largo) ? `${N(num(s.largo), 0)} m` : '', carga: `Carga ${N(num(s.p), 2)} ${s.unidad}`, sub: red });
+    return resultado(diag, spec('i', 'Corriente', A(i), s.continua ? `De diseño ${A(id)} (× 125 %)` : 'Corriente de la carga')
+      + spec('q', 'Protección · Q1', `${polos}P · ${prot} A`, 'Interruptor termomagnético')
+      + condSpec(r) + (neutro ? spec('c2', 'Neutro', u(r.k), 'Igual a la fase') : '')
+      + spec('t', 'Tierra', r.tk ? u(r.tk) : '—', r.tk ? `Según la protección de ${prot} A (250-122)${r.porCaida ? ', aumentada por caída' : ''}` : '') + ductoSpec(r) + caidaSpec(r));
   }
   function calcMotorC() {
     const s = S.motor, fases = +s.fases, v = num(s.v), m = LAB.corrienteMotor({ hp: s.hp, fases, v });
     if (!m) return nota('Esa potencia no está en la tabla para este sistema.');
     const [, pct] = LAB.PROT[s.prot], prot = LAB.estandarArriba((m.i * pct) / 100), rele = m.i * (s.fs ? 1.25 : 1.15), hilos = fases === 3 ? 3 : 2;
     const r = resolver({ id: m.i * 1.25, ic: m.i, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true });
-    if (!r) return nota(s.par && s.par !== 'auto' ? 'Con esos conductores por fase no alcanza: sube la cantidad o déjalo en Automático.' : 'Ningún calibre lleva esa corriente.', true);
-    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1, tipo = s.prot === 'breaker' || s.prot === 'instantaneo' ? '' : ' (fusible)';
-    return `<div class="lab-ks">${caja('Corriente', A(m.i), m.estimada ? 'Estimada: confirma con la placa' : `Tabla, ${m.vt} V`, m.estimada ? 'lab-k-av' : '')}${caja('Protección', `${polos}P · ${prot} A`, `máx. ${pct} %${tipo}`)}${caja('Conductor', cal(r.k), r.porCaida ? `Subido por caída de tensión${r.par > 1 ? ` · ${r.par} por fase` : ''}` : condTxt(r), 'lab-k-dest')}${caja('Tierra', r.tk ? cal(r.tk) : '—')}${caja('Relé térmico', A(rele), `${s.fs ? 125 : 115} % de la placa`)}</div>
-      <p class="lab-lin">${caidaTxt(r)}${r.du ? ` · ${r.par > 1 ? `${r.par} ductos de` : 'Ducto'} ${r.du.t}" (${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''})` : ''}</p>
-      ${diagrama({ prot, polos, motor: true, rele: A(rele), cable: cableTexto(hilos, r.k, r.tk, false, r.par), ducto: ductoTxt(r, num(s.largo)), carga: `${s.hp} HP`, sub: `${N(v, 0)} V ${fases === 3 ? '3F' : '1F'}` })}`;
+    if (!r) return noAlcanza(s, 'Ningún calibre lleva esa corriente.');
+    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1, fus = s.prot === 'dual' || s.prot === 'fusible', red = `${N(v, 0)} V · ${fases === 3 ? '3F' : '1F'}`;
+    const diag = diagrama({ fuente: red, prot, polos, motor: true, rele: A(rele), fase: r.k, tierra: r.tk, hilos, par: r.par, ducto: ductoTxt(r), largo: num(s.largo) ? `${N(num(s.largo), 0)} m` : '', carga: `Motor ${s.hp} HP`, sub: red });
+    return resultado(diag, spec(m.estimada ? 'av' : 'i', 'Corriente', A(m.i), m.estimada ? 'Estimada: confirma con la placa' : `Tabla 430-150, ${m.vt} V`)
+      + spec('q', `Protección · Q1`, `${polos}P · ${prot} A`, `${fus ? 'Fusible' : 'Breaker'}, máx. ${pct} % (430-52)`)
+      + spec('km', 'Contactor y relé · KM1/F1', A(rele), `Relé al ${s.fs ? 125 : 115} % de la placa`)
+      + condSpec(r) + spec('t', 'Tierra', r.tk ? u(r.tk) : '—', r.tk ? `Según la protección de ${prot} A (250-122)${r.porCaida ? ', aumentada por caída' : ''}` : '') + ductoSpec(r) + caidaSpec(r));
   }
   const calcCircuitos = () => { const a = $('lab-res-carga'), b = $('lab-res-motor'); if (a) a.innerHTML = calcCargaC(); if (b) b.innerHTML = calcMotorC(); return null; };
 
