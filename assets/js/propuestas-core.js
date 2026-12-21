@@ -21,6 +21,16 @@ const PR = (() => {
       garantia: 'Un (1) año sobre la mano de obra, contado desde la entrega. Los equipos y materiales tienen la garantía de su fabricante.',
       exclusiones: 'Obras civiles, permisos y trámites que no estén descritos en el presupuesto.',
     },
+    // Presentación de la empresa y datos del PDF técnico-económico. servicios y
+    // notas van como «Rótulo: texto», uno por línea.
+    pres: {
+      titulo: 'Ingeniería eléctrica integral',
+      texto: 'DISMELEC INGENIEROS S.A.S. es una empresa con sede en Neiva, Huila, dedicada al desarrollo de soluciones de ingeniería eléctrica para los sectores industrial, comercial y energético.\nIntegramos diseño, construcción, medición y gestión técnica para acompañar a nuestros clientes desde la evaluación inicial hasta la legalización y puesta en servicio de sus proyectos.\nTrabajamos con enfoque en seguridad eléctrica, calidad técnica y cumplimiento normativo.',
+      servicios: 'Diseño e ingeniería eléctrica: Redes MT y BT, ampliaciones de carga, sistemas de protección y puesta a tierra.\nConstrucción y montaje: Suministro, montaje electromecánico y adecuación de redes y transformación.\nSistemas de medición: Medición directa, semidirecta e indirecta; equipos de medida y fronteras comerciales.\nGestión técnica y regulatoria: Trámites ante operadores de red y acompañamiento en inspección y certificación RETIE.',
+      lema: 'Medimos, diseñamos y construimos energía confiable.',
+      foto: '', pie: '', telefono: '316 448 6452', correo: 'dismelecingenieros@gmail.com', web: 'www.dismelec.com.co',
+      notas: 'Modalidad: suministro, transporte, mano de obra, herramientas, construcción e ingeniería, conforme a la delimitación de la presente oferta.',
+    },
   };
 
   // Costo del personal: cada cargo es un factor del salario mínimo y los

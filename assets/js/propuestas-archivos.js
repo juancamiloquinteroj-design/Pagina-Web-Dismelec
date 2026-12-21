@@ -862,5 +862,280 @@ const PPArchivos = (() => {
     h.pageSetup.printArea = `A1:${L(jT)}${f}`;
   }
 
-  return { plantilla, leer, pdf, resumen, excel, apus, apusPdf };
+
+  // ------------------------------------------------------------ PDF técnico-económico
+  // Estilo presentación: encabezado con logo, una idea por hoja y pie con los
+  // datos de contacto. Hojas: presentación de la empresa (opcional), propuesta
+  // con el valor total, alcance, cuadro de cantidades, registro fotográfico y
+  // oferta económica con condiciones. p.pres trae los textos de la pestaña
+  // Presentación; p.refs, los proyectos de referencia; p.fotosData, las fotos.
+  // Con p.vista devuelve la dirección del PDF para mostrarlo en la página.
+  const medidas = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => ok(null); i.src = url; });
+  // "Rótulo: texto" por línea -> [rótulo, texto]
+  const pares = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const k = l.indexOf(':'); return k > 0 && k < 60 ? [l.slice(0, k).trim(), l.slice(k + 1).trim()] : ['', l]; });
+  async function tecnica(p) {
+    const { doc, W, H, letra } = await B.documento();
+    const AZUL = [10, 116, 187], NAVY = [17, 56, 86], TEXTO = [55, 65, 78], GRIS = [104, 116, 130], CLARO = [239, 245, 250], SUAVE = [245, 247, 250], RAYA = [214, 223, 232];
+    const M = 19, AN = W - 2 * M, ARR = 40, ABA = 25, der = { align: 'right' };
+    const op = p.descarga || {}, c = PR.propuesta(p), cl = p.cliente || {}, tx = p.textos || {}, em = p.empresa || {}, pr = p.pres || {}, pe = em.pres || {}, fotos = p.fotosData || {};
+    const logo = await B.imagen('assets/img/logo-dismelec.png'), conIva = p.ivaSobre !== 'no', EMP = 'DISMELEC INGENIEROS S.A.S.';
+    const fecha = [PY.fLarga(p.fecha), em.ciudad].filter(Boolean).join('  ·  ');
+    const rotulos = [];
+    let y = ARR, rot = '';
+    function cabecera() {
+      doc.setFillColor(...AZUL).rect(0, 0, W, 2.2, 'F');
+      if (logo) { const h = 15, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 8.5, w, h, 'logo', 'FAST'); }
+      letra('bold', 8.6, NAVY).text(rot, W - M, 14, der);
+      letra('normal', 8, GRIS).text(fecha, W - M, 19, der);
+      doc.setDrawColor(...AZUL).setLineWidth(0.45).line(M, 29, W - M, 29);
+    }
+    const hoja = (r) => { if (rotulos.length) doc.addPage(); rot = r; rotulos.push(r); cabecera(); y = ARR; };
+    // Una sección nueva sigue en la misma hoja si le queda espacio; si no, abre otra
+    const seccion = (r, falta) => { if (rotulos.length && rot === r && y + falta < H - ABA) { y += 6; doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, y, W - M, y); y += 8; } else hoja(r); };
+    const cabe = (h) => { if (y + h > H - ABA) { doc.addPage(); rotulos.push(rot); cabecera(); y = ARR; } };
+    const titulo = (t, sub) => {
+      letra('bold', 21, NAVY); const l = doc.splitTextToSize(t, AN); doc.text(l, M, y + 6, { lineHeightFactor: 1.12 }); y += 6 + (l.length - 1) * 8.6 + 3;
+      if (sub) { letra('normal', 9.5, GRIS); const s = doc.splitTextToSize(sub, AN); doc.text(s, M, y + 3); y += s.length * 4.4 + 2; }
+      y += 4;
+    };
+    const h2 = (t) => { cabe(16); letra('bold', 14, NAVY).text(t, M, y + 5); y += 10; };
+    const h3 = (t, x = M) => { letra('bold', 10.5, NAVY).text(t, x, y + 4); y += 6.3; };
+    // Párrafo; con rot, el rótulo va en negrilla al comienzo de la primera línea
+    const parrafo = (s, { r = '', tam = 9.6, color = TEXTO, x = M, ancho = AN, ld = 4.55 } = {}) => {
+      letra('bold', tam, NAVY); const sangra = r ? doc.getTextWidth(`${r}: `) : 0;
+      letra('normal', tam, color);
+      const pal = String(s).split(' '); let prim = '';
+      while (pal.length && doc.getTextWidth(`${prim} ${pal[0]}`.trim()) <= ancho - sangra) prim = `${prim} ${pal.shift()}`.trim();
+      [prim, ...(pal.length ? doc.splitTextToSize(pal.join(' '), ancho) : [])].forEach((q, i) => {
+        cabe(ld); if (!i && r) letra('bold', tam, NAVY).text(`${r}:`, x, y + 3.4);
+        letra('normal', tam, color).text(q, x + (i ? 0 : sangra), y + 3.4); y += ld;
+      });
+      y += 1.6;
+    };
+    const alto = (s, tam, ancho, ld) => letra('normal', tam, TEXTO).splitTextToSize(String(s), ancho).length * ld;
+    const caja = (x, yy, w, h, color = CLARO) => doc.setFillColor(...color).roundedRect(x, yy, w, h, 1.8, 1.8, 'F');
+    const foto = async (id, x, yy, w, h) => { // la foto completa, centrada en el recuadro
+      const u = fotos[id]; if (!u) return false;
+      const m = await medidas(u); if (!m) return false;
+      const e = Math.min(w / m.w, h / m.h), fw = m.w * e, fh = m.h * e;
+      doc.addImage(u, 'JPEG', x + (w - fw) / 2, yy + (h - fh) / 2, fw, fh, `f${id}`, 'FAST');
+      return true;
+    };
+    const lema = () => { const l = pe.lema; if (!l) return; cabe(9); y += 2; letra('bold', 10.5, AZUL).text(l, M, y + 4); y += 7; };
+
+    // 1. Presentación de la empresa
+    if (op.portada) {
+      hoja('PRESENTACIÓN CORPORATIVA');
+      const conFoto = !!(pe.foto && fotos[pe.foto]), at = conFoto ? AN * 0.62 : AN, xf = M + AN * 0.66, wf = AN * 0.34;
+      const y0 = y;
+      letra('bold', 22, NAVY); const t = doc.splitTextToSize(pe.titulo || EMP, at); doc.text(t, M, y + 6.5, { lineHeightFactor: 1.1 }); y += 6.5 + (t.length - 1) * 8.8 + 5;
+      String(pe.texto || '').split('\n').map((s) => s.trim()).filter(Boolean).forEach((s) => { parrafo(s, { tam: 9.8, ancho: at, ld: 4.6 }); y += 0.6; });
+      if (conFoto) {
+        const m = await medidas(fotos[pe.foto]), hf = m ? Math.min(78, wf * m.h / m.w) : 60;
+        await foto(pe.foto, xf, y0, wf, hf);
+        if (pe.pie) letra('normal', 7.5, GRIS).text(doc.splitTextToSize(pe.pie, wf), xf, y0 + hf + 4);
+        y = Math.max(y, y0 + hf + (pe.pie ? 8 : 2));
+      }
+      y += 3;
+      const serv = pares(pe.servicios);
+      if (serv.length) {
+        h2('Soluciones y capacidades');
+        const wc = (AN - 5) / 2;
+        for (let i = 0; i < serv.length; i += 2) {
+          const par = serv.slice(i, i + 2), hc = Math.max(...par.map(([, d]) => alto(d, 8.8, wc - 9, 4))) + 12.5;
+          cabe(hc + 3.5);
+          par.forEach(([t2, d], k) => { const x = M + k * (wc + 5); caja(x, y, wc, hc, SUAVE); letra('bold', 10, NAVY).text(t2 || '', x + 4.5, y + 6.5); letra('normal', 8.8, TEXTO).text(doc.splitTextToSize(d, wc - 9), x + 4.5, y + 11.5, { lineHeightFactor: 1.3 }); });
+          y += hc + 3.5;
+        }
+        y += 2;
+      }
+      const refs = p.refs || [];
+      if (refs.length) {
+        h2('Proyectos de referencia');
+        refs.forEach((r) => {
+          const d = r.desc ? letra('normal', 8.8, GRIS).splitTextToSize(r.desc, AN - 38) : [], hr = 6.5 + d.length * 3.9 + 2.5;
+          cabe(hr);
+          letra('bold', 12.5, AZUL).text(r.cap || '', M, y + 5.2);
+          letra('bold', 10.5, NAVY).text(doc.splitTextToSize(r.nombre || '', AN - 38)[0], M + 38, y + 5);
+          if (d.length) letra('normal', 8.8, GRIS).text(d, M + 38, y + 9.3, { lineHeightFactor: 1.25 });
+          y += hr; doc.setDrawColor(...RAYA).setLineWidth(0.25).line(M, y, W - M, y); y += 1.5;
+        });
+      }
+      lema();
+    }
+
+    // 2. La propuesta y su valor total
+    hoja('PROPUESTA TÉCNICO-ECONÓMICA');
+    let tam = 24, t;
+    do { letra('bold', tam, NAVY); t = doc.splitTextToSize(p.titulo || 'Propuesta', AN); } while (t.length > 3 && (tam -= 1) > 14);
+    doc.text(t, M, y + tam * 0.3, { lineHeightFactor: 1.1 }); y += tam * 0.3 + (t.length - 1) * tam * 0.39 + 5;
+    if (p.subtitulo) { letra('normal', 12, TEXTO); const s = doc.splitTextToSize(p.subtitulo, AN); doc.text(s, M, y + 3); y += s.length * 5.4 + 3; }
+    y += 3;
+    const datos = [[cl.direccion, cl.municipio].filter(Boolean).join(', '), cl.nit && `NIT ${cl.nit}`, cl.contacto && `Atención: ${cl.contacto}`].filter(Boolean);
+    if (cl.nombre || datos.length) {
+      const hb = 17 + datos.length * 4.8;
+      caja(M, y, AN, hb, SUAVE);
+      letra('bold', 7.5, AZUL).text('CLIENTE', M + 6, y + 7);
+      letra('bold', 13, NAVY).text(doc.splitTextToSize(cl.nombre || '', AN - 12)[0], M + 6, y + 13);
+      datos.forEach((d, i) => letra('normal', 9.5, TEXTO).text(d, M + 6, y + 19 + i * 4.8));
+      y += hb + 7;
+    }
+    const saludo = String(pr.saludo || '').trim() || (cl.contacto || cl.nombre ? `Señor(a) ${cl.contacto || cl.nombre}:` : '');
+    if (saludo) { letra('bold', 10, NAVY).text(saludo, M, y + 4); y += 7; }
+    const carta = String(pr.carta || '').trim() || `${EMP} presenta a su consideración la propuesta técnico-económica para ${p.titulo}${cl.municipio ? `, en ${cl.municipio}` : ''}. En las páginas siguientes se describen el alcance, el cuadro de cantidades y las condiciones de la oferta.`;
+    carta.split('\n').map((s) => s.trim()).filter(Boolean).forEach((s) => parrafo(s, { tam: 9.8 }));
+    y += 3;
+    const dest = pares(pr.destacados).slice(0, 3);
+    if (dest.length) {
+      const wd = (AN - 5 * (dest.length - 1)) / dest.length, hd = 19;
+      cabe(hd + 5);
+      dest.forEach(([v, d], k) => { const x = M + k * (wd + 5); caja(x, y, wd, hd); letra('bold', 14.5, NAVY).text(doc.splitTextToSize(v || d, wd - 8)[0], x + 5, y + 8.5); if (v) letra('normal', 8.5, GRIS).text(doc.splitTextToSize(d, wd - 8)[0], x + 5, y + 14.5); });
+      y += hd + 6;
+    }
+    cabe(36);
+    doc.setFillColor(...NAVY).roundedRect(M, y, AN, 33, 2, 2, 'F');
+    letra('bold', 8.8, [255, 255, 255]).text('VALOR TOTAL DE LA PROPUESTA', M + 8, y + 8.5);
+    letra('bold', 25, [255, 255, 255]).text(`${PY.plata(c.total)} COP`, M + 8, y + 20);
+    letra('normal', 8.5, [200, 220, 236]).text(doc.splitTextToSize(`${conIva ? 'IVA incluido' : 'Sin IVA'}  ·  ${PR.letras(c.total) ? `Son: ${PR.letras(c.total)}` : 'Pesos colombianos'}`, AN - 16)[0], M + 8, y + 27.5);
+    y += 39;
+    pares(pr.notas).forEach(([r, s]) => parrafo(s, { r, tam: 9.4 }));
+    lema();
+
+    // 3. Alcance técnico
+    const bloques = String(tx.alcance || '').split(/\n\s*\n/).map((b) => b.split('\n').map((s) => s.trim()).filter(Boolean)).filter((b) => b.length);
+    const incluye = String(tx.incluye || '').split('\n').map((s) => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean), noInc = String(tx.exclusiones || '').trim();
+    if (bloques.length || incluye.length || noInc) {
+      hoja('PROPUESTA TÉCNICO-ECONÓMICA');
+      titulo('Alcance técnico de los trabajos', 'Actividades, suministros y servicios que comprende la oferta.');
+      bloques.forEach((b, i) => {
+        // Una primera línea corta y sin punto final es el subtítulo del bloque
+        const sub = b.length > 1 && b[0].length < 80 && !/[.;:]$/.test(b[0]);
+        cabe(14);
+        if (sub) h3(b[0]);
+        (sub ? b.slice(1) : b).forEach((s) => parrafo(s));
+        if (i < bloques.length - 1 || incluye.length) { y += 1; doc.setDrawColor(...RAYA).setLineWidth(0.25).line(M, y, W - M, y); y += 4; }
+      });
+      if (incluye.length) {
+        cabe(14); h3('La propuesta incluye');
+        incluye.forEach((s) => { const l = letra('normal', 9.6, TEXTO).splitTextToSize(s, AN - 5); l.forEach((q, k) => { cabe(4.6); if (!k) doc.setFillColor(...AZUL).circle(M + 1.2, y + 2.2, 0.7, 'F'); letra('normal', 9.6, TEXTO).text(q, M + 5, y + 3.4); y += 4.55; }); y += 0.8; });
+      }
+      if (noInc) {
+        y += 4;
+        const l = letra('normal', 9.4, TEXTO).splitTextToSize(noInc.replace(/\n+/g, ' '), AN - 14), hb = l.length * 4.4 + 15;
+        cabe(hb);
+        caja(M, y, AN, hb); doc.setFillColor(...AZUL).rect(M, y, 1.4, hb, 'F');
+        letra('bold', 10.5, NAVY).text('No incluye', M + 7, y + 7.5);
+        letra('normal', 9.4, TEXTO).text(l, M + 7, y + 13.2, { lineHeightFactor: 1.35 });
+        y += hb + 3;
+      }
+    }
+
+    // 4. Cuadro de cantidades: capítulos, subcapítulos y actividades
+    seccion('PROPUESTA TÉCNICO-ECONÓMICA', 70);
+    const conAiu = aiuDe(p, c).length;
+    titulo('Cuadro de cantidades', conAiu ? `Valores en pesos colombianos (COP), antes de administración, imprevistos, utilidad${c.iva ? ' e IVA' : ''}.` : `Valores en pesos colombianos (COP)${c.iva ? ', antes de IVA' : ''}.`);
+    const dr = { halign: 'right' }, cap = { fontStyle: 'bold', fillColor: [222, 235, 246], textColor: NAVY }, scap = { fontStyle: 'bold', fillColor: [240, 246, 251], textColor: NAVY };
+    const fila = (q, z, { j, n }) => { const it = q.items[j]; return [n, it.nombre || '', it.unidad || '', PR.verCant(it.cant), PY.plata(z.items[j].u), PY.plata(z.items[j].v)]; };
+    const soloCaps = op.detalle === 'caps' && !p.simple;
+    const cuerpo = p.simple ? p.caps.flatMap((q, i) => q.items.map((it, j) => ({ it, j })).filter(({ it, j }) => String(it.nombre || '').trim() || c.caps[i].items[j].v).map(({ j }, k) => fila(q, c.caps[i], { j, n: k + 1 })))
+      : p.caps.flatMap((q, i) => {
+        if (!q.items.length) return [];
+        const z = c.caps[i], e = PR.esquema(q, i), subs = subsDe(q, i), filaCap = [[{ content: i + 1, styles: cap }, { content: q.nombre || `Capítulo ${i + 1}`, colSpan: 4, styles: cap }, { content: PY.plata(z.sub), styles: { ...cap, ...dr } }]];
+        if (soloCaps) return [...filaCap, ...subs.map((s) => [s.n, { content: s.nombre, colSpan: 4 }, { content: PY.plata(sumaSub(s, z)), styles: dr }]), ...(subs.length && e.sueltos.length ? [['', { content: 'Otras actividades', colSpan: 4 }, { content: PY.plata(sumaSueltas(q, i, z)), styles: dr }]] : [])];
+        return [...filaCap, ...e.sueltos.map((x) => fila(q, z, x)), ...subs.flatMap((s) => [[{ content: s.n, styles: scap }, { content: s.nombre, colSpan: 4, styles: scap }, { content: PY.plata(sumaSub(s, z)), styles: { ...scap, ...dr } }], ...s.items.map((x) => fila(q, z, x))])];
+      });
+    doc.autoTable({ startY: y, margin: { left: M, right: M, top: ARR, bottom: ABA }, theme: 'plain', rowPageBreak: 'avoid',
+      head: [['Ítem', 'Descripción', 'Unidad', { content: 'Cant.', styles: dr }, { content: 'Vr. unitario', styles: dr }, { content: 'Vr. total', styles: dr }]],
+      body: [...cuerpo, [{ content: '', styles: { fillColor: SUAVE } }, { content: conAiu ? 'Costo directo' : 'Subtotal', colSpan: 4, styles: { fontStyle: 'bold', textColor: NAVY, fillColor: SUAVE } }, { content: PY.plata(c.directo), styles: { fontStyle: 'bold', textColor: NAVY, fillColor: SUAVE, ...dr } }]],
+      styles: { font: 'helvetica', fontSize: 8.6, cellPadding: { top: 1.9, bottom: 1.9, left: 2.4, right: 2.4 }, textColor: TEXTO, valign: 'middle', lineColor: RAYA, lineWidth: { bottom: 0.15 } },
+      headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.8, cellPadding: { top: 3, bottom: 3, left: 2.4, right: 2.4 } },
+      alternateRowStyles: { fillColor: [250, 251, 253] },
+      columnStyles: { 0: { cellWidth: 13 }, 2: { cellWidth: 17 }, 3: { cellWidth: 15, ...dr }, 4: { cellWidth: 28, ...dr }, 5: { cellWidth: 30, ...dr } },
+      didDrawPage: () => { if (doc.getNumberOfPages() > rotulos.length) { rotulos.push(rot); cabecera(); } } });
+    y = doc.lastAutoTable.finalY + 4;
+
+    // 5. Registro fotográfico, 4 fotos por hoja
+    const lf = (pr.fotos || []).filter((f) => fotos[f.id]);
+    if (lf.length) {
+      const wc = (AN - 6) / 2, hi = wc * 0.72;
+      for (let i = 0; i < lf.length; i++) {
+        if (i % 4 === 0) { hoja('REGISTRO FOTOGRÁFICO'); titulo(pr.fotosTitulo || 'Registro fotográfico', pr.fotosSub || ''); }
+        const f = lf[i], k = i % 4, x = M + (k % 2) * (wc + 6);
+        if (k === 2) y += hi + 26;
+        caja(x, y, wc, hi + 5, SUAVE);
+        await foto(f.id, x + 2.5, y + 2.5, wc - 5, hi);
+        if (f.titulo) letra('bold', 10, NAVY).text(doc.splitTextToSize(f.titulo, wc)[0], x, y + hi + 11);
+        if (f.texto) letra('normal', 8.6, GRIS).text(doc.splitTextToSize(f.texto, wc).slice(0, 2), x, y + hi + 16, { lineHeightFactor: 1.3 });
+      }
+    }
+
+    // 6. Oferta económica y condiciones
+    seccion('PROPUESTA TÉCNICO-ECONÓMICA', 110);
+    titulo('Oferta económica y condiciones');
+    doc.setFillColor(...NAVY).roundedRect(M, y, AN, 21, 2, 2, 'F');
+    letra('bold', 9, [255, 255, 255]).text(conIva ? 'TOTAL IVA INCLUIDO' : 'VALOR TOTAL', M + 7, y + 8);
+    letra('bold', 21, [255, 255, 255]).text(`${PY.plata(c.total)} COP`, W - M - 7, y + 13.8, der);
+    y += 26;
+    const aiu = aiuDe(p, c), cuentas = [['Costo directo', c.directo, true], ...aiu.map(([a, k, v]) => [`${a} (${pctTxt(k)})`, v, false])];
+    if (c.desc) cuentas.push(['Subtotal antes de descuento', c.antes, true], [`Descuento comercial (${pctTxt(p.desc)})`, -c.desc, false], ['Subtotal con descuento', c.base, true]);
+    if (conIva) cuentas.push([ivaTxt(p).replace(/^IVA (.+? %)/, 'IVA ($1)'), c.iva, false]);
+    if (cuentas.length > 1) {
+      cabe(cuentas.length * 5 + 4);
+      cuentas.forEach(([q, v, f]) => { letra(f ? 'bold' : 'normal', 9.2, f ? NAVY : TEXTO).text(q, M + 7, y + 3.6); doc.text(`${v < 0 ? '-' : ''}${PY.plata(Math.abs(v))}`, W - M - 7, y + 3.6, der); y += 5; });
+      y += 4;
+    }
+    // Forma de pago: si cada línea empieza con un porcentaje y suman 100, va como tabla de pagos
+    const pago = String(tx.pago || '').split('\n').map((s) => s.trim()).filter(Boolean), cuotas = pago.map((s) => /^(\d+(?:[.,]\d+)?)\s*%\s*(.*)$/.exec(s));
+    if (pago.length) {
+      h2('Forma de pago');
+      const sumP = cuotas.every(Boolean) ? cuotas.reduce((a, m) => a + PR.numero(m[1], true), 0) : 0;
+      if (Math.abs(sumP - 100) < 0.01) {
+        let queda = c.total;
+        cuotas.forEach((m, i) => {
+          const v = i === cuotas.length - 1 ? queda : PR.peso(c.total * PR.numero(m[1], true) / 100), d = m[2].replace(/^(de|del)\s+/i, ''), [a, ...b] = d.split(/[,.:]\s+/);
+          queda -= v; cabe(13);
+          if (i % 2) caja(M, y, AN, 12, SUAVE);
+          letra('bold', 11, NAVY).text(`${m[1]} %`, M + 5, y + 7.5);
+          letra('bold', 10, NAVY).text(doc.splitTextToSize((a || d).replace(/^./, (x) => x.toUpperCase()), AN - 80)[0], M + 30, y + 5.6);
+          if (b.length) letra('normal', 8.4, GRIS).text(doc.splitTextToSize(b.join(', ').replace(/^./, (x) => x.toUpperCase()), AN - 80)[0], M + 30, y + 9.8);
+          letra('bold', 11, NAVY).text(PY.plata(v), W - M - 5, y + 7.5, der);
+          y += 12;
+        });
+        y += 4;
+      } else pago.forEach((s) => parrafo(s));
+    }
+    const cond = [['Plazo estimado', tx.plazo], ['Observaciones', tx.notas]].filter(([, s]) => String(s || '').trim());
+    if (cond.length) { h2('Condiciones'); cond.forEach(([r, s]) => parrafo(String(s).replace(/\n+/g, ' '), { r })); y += 2; }
+    const tarj = [['Vigencia de la oferta', PR.n0(p.vigencia) ? `${p.vigencia} días calendario desde la emisión.` : ''], ['Garantía', String(tx.garantia || '').replace(/\n+/g, ' ')]].filter(([, s]) => s);
+    if (tarj.length) {
+      const wc = (AN - 5) / 2, hc = Math.max(...tarj.map(([, s]) => alto(s, 9, wc - 9, 4.2))) + 13;
+      cabe(hc + 4);
+      tarj.forEach(([r, s], k) => { const x = M + k * (wc + 5); caja(x, y, wc, hc, SUAVE); letra('bold', 10.2, NAVY).text(r, x + 4.5, y + 7); letra('normal', 9, TEXTO).text(doc.splitTextToSize(s, wc - 9), x + 4.5, y + 12.3, { lineHeightFactor: 1.32 }); });
+      y += hc + 6;
+    }
+    const fi = p.firma || {};
+    if (fi.nombre) {
+      const l = [fi.cargo, fi.profesion, fi.matricula && `Matrícula ${fi.matricula}`].filter(Boolean);
+      cabe(22 + l.length * 4.4);
+      y += 14;
+      letra('bold', 10.5, NAVY).text(fi.nombre, M, y); y += 4.8;
+      l.forEach((s) => { letra('normal', 9.2, TEXTO).text(s, M, y); y += 4.4; });
+    }
+
+    // Pie de todas las hojas
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i);
+      doc.setDrawColor(...RAYA).setLineWidth(0.3).line(M, H - 17, W - M, H - 17);
+      letra('bold', 7.6, NAVY).text(`${EMP}${em.nit ? `  |  NIT ${em.nit}` : ''}`, M, H - 12.5);
+      letra('normal', 7.6, GRIS).text([pe.telefono, pe.correo].filter(Boolean).join('  ·  '), M, H - 8.5);
+      letra('bold', 7.6, NAVY).text(`${i} / ${n}`, W - M, H - 12.5, der);
+      if (pe.web) letra('bold', 7.6, AZUL).text(pe.web, W - M, H - 8.5, der);
+    }
+    if (p.vista) return URL.createObjectURL(doc.output('blob'));
+    PY.bajar(doc.output('blob'), `${PY.archivo(`${p.numero} v${p.version} tecnico-economica ${p.titulo}`)}.pdf`);
+    return '';
+  }
+
+  return { plantilla, leer, pdf, resumen, tecnica, excel, apus, apusPdf };
 })();
