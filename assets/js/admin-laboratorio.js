@@ -15,7 +15,7 @@ const PLAB = (() => {
     acom: { p: 100, unidad: 'kVA', fases: '3', v: 220, fp: 0.9, neutro: true, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
     trafo: { kva: 112.5, kv1: 13.2, v2: 220, fases: '3', z: 4, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
     motores: { lista: '10, 5, 3', fases: '3', v: 220, prot: 'breaker', otras: 0, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
-    capac: { kvar: 30, fases: '3', v: 220, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
+    capac: { modo: 'dim', pkw: 100, fp1: 0.8, fp2: 0.95, pasos: 4, kvar: 30, fases: '3', v: 220, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
     mt: { kva: 500, kv: 13.2, mat: 'cu', largo: 300, icc: 8, t: 0.5, fp: 0.9, caidaMax: 2 },
     tabla: { ver: 'ambos', tamb: 30, n: 3, buscar: '' },
     ductos: { tipo: 'pvc40', filas: [{ n: 3, k: '8', tipo: 'thhn' }, { n: 1, k: '10', tipo: 'desnudo' }] },
@@ -164,7 +164,7 @@ const PLAB = (() => {
     ['acom', 'Acometida principal', 'Acometida, totalizador y puesta a tierra (230 y 250)', 'a', 'AC'],
     ['trafo', 'Transformador', 'Protecciones y salida en baja tensión (450-3)', 'tr', 'T'],
     ['motores', 'Alimentador de varios motores', 'Conductor y protección del alimentador (430-24 y 430-62)', 'mm', 'CCM'],
-    ['capac', 'Banco de condensadores', 'Conductor y protección (460-8)', 'cp', 'C'],
+    ['capac', 'Banco de condensadores', 'Dimensionamiento del banco, conductor y protección (460-8)', 'cp', 'C'],
     ['mt', 'Media tensión', 'Cable y protección de una red o acometida en MT', 'mt', 'MT'],
   ];
   const hpOp = (f) => LAB.HP.filter(([k]) => (f === '1' ? LAB.MONO[k] : LAB.TRI[k])).map(([k, , kw]) => [k, `${k} HP · ${N(kw, 2)} kW`]);
@@ -184,7 +184,10 @@ const PLAB = (() => {
       ${campo('Sistema', sel('trafo.fases', OP.fases, a.fases))}${campo('Impedancia Z %', inp('trafo.z', a.z, 'min="1" max="15"'), 'De la placa del transformador.')}${campo('Longitud salida m', inp('trafo.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('trafo.par', parOp, a.par))}</div>`,
     motores: (a) => `<div class="lab-f lab-f-c">${campo('Motores (HP)', txtIn('motores.lista', a.lista, 'Ej: 10, 5, 3'), 'Potencia de cada motor separada por comas. Ej: 10, 7.5, 3')}${campo('Sistema', sel('motores.fases', OP.fases, a.fases))}${campo('Tensión V', inp('motores.v', a.v, 'min="1"'))}
       ${campo('Protección de ramales', sel('motores.prot', protOp, a.prot))}${campo('Otras cargas A', inp('motores.otras', a.otras, 'min="0"'), 'Otras cargas que alimenta el mismo alimentador.')}${campo('Longitud m', inp('motores.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('motores.par', parOp, a.par))}</div>`,
-    capac: (a) => `<div class="lab-f lab-f-c">${campo('Potencia kVAr', inp('capac.kvar', a.kvar, 'min="0"'))}${campo('Sistema', sel('capac.fases', OP.fases, a.fases))}${campo('Tensión V', inp('capac.v', a.v, 'min="1"'))}${campo('Longitud m', inp('capac.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('capac.par', parOp, a.par))}</div>`,
+    capac: (a) => `<div class="lab-f lab-f-c">${campo('Calcular', sel('capac.modo', [['dim', 'Dimensionar'], ['kvar', 'Ya sé los kVAr']], a.modo))}
+      ${a.modo === 'kvar' ? campo('Potencia kVAr', inp('capac.kvar', a.kvar, 'min="0"'))
+        : `${campo('Potencia activa kW', inp('capac.pkw', a.pkw, 'min="0"'), 'Demanda máxima de la carga a compensar.')}${campo('FP actual', inp('capac.fp1', a.fp1, 'min="0.3" max="0.999" step="0.01"'), 'Factor de potencia medido (factura o analizador de redes).')}${campo('FP deseado', inp('capac.fp2', a.fp2, 'min="0.5" max="1" step="0.01"'), 'Lo usual es 0,95.')}${campo('Pasos', inp('capac.pasos', a.pasos, 'min="1" max="12" step="1"'), '1 = banco fijo. Más de 1 = banco automático con regulador y pasos iguales.')}`}
+      ${campo('Sistema', sel('capac.fases', OP.fases, a.fases))}${campo('Tensión V', inp('capac.v', a.v, 'min="1"'))}${campo('Longitud m', inp('capac.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('capac.par', parOp, a.par))}</div>`,
     mt: (a) => `<div class="lab-f lab-f-c">${campo('Potencia kVA', inp('mt.kva', a.kva, 'min="1"'))}${campo('Tensión kV', inp('mt.kv', a.kv, 'min="1" max="35"'))}${campo('Material', sel('mt.mat', OP.mat, a.mat))}${campo('Longitud m', inp('mt.largo', a.largo, 'min="0" placeholder="—"'))}
       ${campo('Cortocircuito kA', inp('mt.icc', a.icc, 'min="0"'), 'Corriente de cortocircuito disponible en el punto de conexión (la da el operador de red).')}${campo('Tiempo de despeje s', inp('mt.t', a.t, 'min="0.01" step="0.01"'), 'Tiempo en que la protección aguas arriba despeja la falla.')}${campo('FP', inp('mt.fp', a.fp, 'min="0.1" max="1" step="0.01"'))}${campo('Caída máx. %', inp('mt.caidaMax', a.caidaMax, 'min="0.1" max="10"'))}</div>`,
   };
@@ -279,18 +282,36 @@ const PLAB = (() => {
       + spec('q', 'Protección · Q1', `${polos}P · ${prot} A`, `Protección del ramal mayor (${mayor} A) + corrientes de los demás, sin pasar al siguiente estándar (430-62)`)
       + condSpec(r) + tierraSpec(r, prot) + ductoSpec(r) + caidaSpec(r));
   }
+  // Tamaños comerciales de condensadores de baja tensión (kVAr)
+  const KVAR = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 75, 100];
   function calcCapac() {
-    const s = S.capac, fases = +s.fases, v = num(s.v), kvar = num(s.kvar);
-    if (!(kvar > 0 && v > 0)) return nota('Escribe la potencia y la tensión.');
+    const s = S.capac, fases = +s.fases, v = num(s.v), dim = s.modo !== 'kvar';
+    let kvar = num(s.kvar), dimSpecs = '', banco = `Banco ${N(kvar, 1)} kVAr`, sub = sist(v, fases);
+    if (dim) {
+      const pk = num(s.pkw), f1 = num(s.fp1), f2 = num(s.fp2), n = Math.max(1, Math.min(12, Math.round(num(s.pasos)) || 1));
+      if (!(pk > 0 && v > 0)) return nota('Escribe la potencia activa y la tensión.');
+      if (!(f1 > 0 && f1 < 1 && f2 > 0 && f2 <= 1)) return nota('El factor de potencia va entre 0 y 1.', true);
+      if (f2 <= f1) return nota('El FP actual ya es igual o mejor que el deseado: no hace falta compensar.');
+      const tg = (f) => Math.tan(Math.acos(f)), q1 = pk * tg(f1), qc = pk * (tg(f1) - tg(f2));
+      const paso = KVAR.find((x) => x * n >= qc - 1e-9) || Math.ceil(qc / n / 5) * 5;
+      kvar = paso * n;
+      const q2 = q1 - kvar, s1 = pk / f1, s2 = Math.hypot(pk, q2), fpR = pk / s2, k3 = (fases === 3 ? Math.sqrt(3) : 1) * v / 1000;
+      banco = n > 1 ? `Banco ${N(kvar, 1)} kVAr` : `Banco fijo ${N(kvar, 1)} kVAr`; sub = n > 1 ? `${n} pasos de ${N(paso, 1)} kVAr · ${sist(v, fases)}` : sist(v, fases);
+      dimSpecs = spec('cp', 'Reactiva a compensar', `${N(qc, 1)} kVAr`, `Qc = P × (tan φ1 − tan φ2) = ${N(pk, 1)} × (${N(tg(f1), 3)} − ${N(tg(f2), 3)})`)
+        + spec('cp', n > 1 ? 'Banco automático' : 'Banco fijo', `${N(kvar, 1)} kVAr`, n > 1 ? `${n} pasos de ${N(paso, 1)} kVAr con regulador de FP` : 'Tamaño comercial siguiente')
+        + spec(q2 < -1e-9 ? 'av' : 'ok', 'FP con el banco', q2 < -1e-9 ? `${N(fpR, 3)} cap.` : N(fpR, 3), q2 < -1e-9 ? 'Sobrecompensa a plena carga: usa más pasos o pasos más pequeños' : `Antes ${N(f1, 2)} · reactiva de ${N(q1, 1)} a ${N(Math.max(q2, 0), 1)} kVAr`)
+        + spec('i', 'Potencia aparente', `${N(s2, 1)} kVA`, `Antes ${N(s1, 1)} kVA: se liberan ${N(s1 - s2, 1)} kVA (${N((1 - s2 / s1) * 100, 0)} %) · corriente de ${A(s1 / k3)} a ${A(s2 / k3)}`);
+    } else if (!(kvar > 0 && v > 0)) return nota('Escribe la potencia y la tensión.');
     const i = (kvar * 1000) / ((fases === 3 ? Math.sqrt(3) : 1) * v), prot = LAB.estandarArriba(i * 1.35), hilos = fases === 3 ? 3 : 2;
     const r = resolver({ id: i * 1.35, ic: i, prot, fases, v, largo: num(s.largo), hilos, par: s.par || 'auto' });
     if (!r) return noAlcanza(s, 'Ningún calibre lleva esa corriente.');
     const polos = polosDe(fases, v);
     const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: sist(v, fases) }, { t: 'q', tag: 'Q1', v: `Interruptor ${polos}P · ${prot} A`, sub: 'Protección del banco' },
-      { t: 'cable', n: hilos, tierra: !!r.tk, lineas: lineasCable(r, hilos, false, r.tk, num(s.largo)) }, { t: 'fin', forma: 'banco', v: `Banco ${N(kvar, 1)} kVAr`, sub: sist(v, fases) }]);
-    return resultado(diag, spec('i', 'Corriente nominal', A(i), `Diseño ${A(i * 1.35)} (135 %)`)
+      { t: 'cable', n: hilos, tierra: !!r.tk, lineas: lineasCable(r, hilos, false, r.tk, num(s.largo)) }, { t: 'fin', forma: 'banco', v: banco, sub }]);
+    return resultado(diag, dimSpecs + spec('i', 'Corriente del banco', A(i), `Diseño ${A(i * 1.35)} (135 %)`)
       + spec('q', 'Protección · Q1', `${polos}P · ${prot} A`, 'Lo más baja posible sin disparar al energizar (460-8(b))')
-      + spec('c', 'Conductor', u(r.k), `${r.par > 1 ? `${r.par} por fase · ` : ''}Lleva al menos el 135 % de la corriente nominal (460-8(a)) · ${mat()} ${AISL[CC().aisl] || ''}`) + tierraSpec(r, prot) + ductoSpec(r) + caidaSpec(r));
+      + spec('c', 'Conductor', u(r.k), `${r.par > 1 ? `${r.par} por fase · ` : ''}Lleva al menos el 135 % de la corriente nominal (460-8(a)) · ${mat()} ${AISL[CC().aisl] || ''}`) + tierraSpec(r, prot) + ductoSpec(r) + caidaSpec(r)
+      + (dim ? '<p class="lab-pie">En Colombia el operador cobra la energía reactiva que pase del 50 % de la activa (FP menor que 0,89 aprox., CREG 015 de 2018). Si hay variadores o muchas cargas no lineales, revisa armónicos antes de instalar el banco (puede necesitar reactancias de rechazo).</p>' : ''));
   }
   function calcMT() {
     const s = S.mt, kv = num(s.kv), kva = num(s.kva), m = s.mat === 'al' ? 'al' : 'cu', largo = num(s.largo), max = num(s.caidaMax) || 2;
@@ -430,7 +451,7 @@ const PLAB = (() => {
       const el = ev.target, k = el.dataset.k; if (!k) return;
       poner(k, el.type === 'checkbox' ? el.checked : el.value); guardar();
       // Cambios que cambian el formulario mismo
-      if (k === 'motor.fases' || (tab === 'acometida' && k === 'modo')) {
+      if (k === 'motor.fases' || k === 'capac.modo' || (tab === 'acometida' && k === 'modo')) {
         if (k === 'motor.fases' && !(S.motor.fases === '1' ? LAB.MONO : LAB.TRI)[S.motor.hp]) S.motor.hp = S.motor.fases === '1' ? '1' : '1/2';
         pintar(); return;
       }
