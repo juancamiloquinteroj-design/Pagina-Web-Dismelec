@@ -18,7 +18,7 @@
 const PERM = (() => {
   const A = { ver: 'Ver', crear: 'Crear', editar: 'Editar', eliminar: 'Eliminar', aprobar: 'Aprobar', exportar: 'Exportar' };
   const MODULOS = [
-    { id: 'oc', nombre: 'Órdenes de compra', acc: ['ver', 'crear', 'editar', 'eliminar', 'aprobar', 'exportar'] },
+    { id: 'oc', nombre: 'Órdenes de compra', acc: ['ver', 'crear', 'editar', 'aprobar', 'exportar'] }, // borrar órdenes: solo Administrador
     { id: 'proveedores', nombre: 'Proveedores', acc: ['ver', 'crear', 'editar', 'eliminar', 'exportar'] },
     { id: 'recepciones', nombre: 'Recepciones / Almacén', acc: ['ver', 'crear'] },
     { id: 'facturas', nombre: 'Facturas de proveedor', acc: ['ver', 'crear'] },

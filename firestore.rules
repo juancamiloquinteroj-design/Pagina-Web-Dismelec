@@ -211,10 +211,12 @@ service cloud.firestore {
         && (request.resource.data.estado in ['borrador', 'pendiente']
           || (request.resource.data.estado == 'aprobada' && apruebaOK(request.resource.data)));
       allow update: if veOC(resource.data) && ordenCambioOK(resource.data, request.resource.data);
-      allow delete: if veOC(resource.data) && (puede('oc', 'eliminar') || (propiaEditable(resource.data) && resource.data.estado == 'borrador'));
+      // Borrar una orden (en cualquier estado) es exclusivo del perfil Administrador
+      allow delete: if esJefe();
       match /versiones/{v} {
         allow read: if veOC(get(/databases/$(database)/documents/comercial/compras/ordenes/$(id)).data);
         allow create: if puede('oc', 'editar');
+        allow delete: if esJefe();
       }
     }
     match /comercial/compras/proveedores/{id} {
