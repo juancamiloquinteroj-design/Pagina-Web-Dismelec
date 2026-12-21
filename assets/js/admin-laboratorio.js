@@ -18,7 +18,7 @@ const PLAB = (() => {
     capac: { modo: 'dim', pkw: 100, fp1: 0.8, fp2: 0.95, pasos: 4, kvar: 30, fases: '3', v: 220, largo: '', par: 'auto' , cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 }},
     mt: { kva: 500, kv: 13.2, mat: 'cu', largo: 300, icc: 8, t: 0.5, fp: 0.9, caidaMax: 2 },
     tabla: { ver: 'ambos', tamb: 30, n: 3, buscar: '' },
-    ductos: { tipo: 'pvc40', filas: [{ n: 3, k: '8', tipo: 'thhn' }, { n: 1, k: '10', tipo: 'desnudo' }] },
+    ductos: { tipo: 'pvc40', filas: [{ n: 3, k: '8', tipo: 'thhn' }, { n: 1, k: '10', tipo: 'desnudo' }], ban: { tipo: 'escalera', cable: 'mono', alto: 100, filas: [{ n: 6, k: '500', tipo: 'thhn', fn: 'fase', d: '' }, { n: 2, k: '4/0', tipo: 'thhn', fn: 'tierra', d: '' }] } },
     tierra: { prot: 60, mat: 'cu' },
     acometida: { modo: 'conductor', k: '2/0', mat: 'cu', paralelo: 1, i: 150, aisl: '75', tamb: 30 },
   };
@@ -381,14 +381,30 @@ const PLAB = (() => {
   // ---------------------------------------------------------------- ductos: corte del tubo con los cables adentro
   const FN = [['fase', 'Fase'], ['neutro', 'Neutro'], ['tierra', 'Tierra']];
   const fnDe = (f) => f.fn || (f.tipo === 'desnudo' ? 'tierra' : 'fase');
+  // Tarjeta apilada (datos arriba, resultado abajo) para poner dos lado a lado
+  const tarjetaA = (c, ico, t, d, datos, id) => `<div class="admin-card lab-circ lab-circ-${c}"><div class="lab-hd"><span class="lab-ico">${ico}</span><div><h2>${t}</h2><small>${d}</small></div></div><div class="lab-sec">Datos</div>${datos}<div id="${id}"></div></div>`;
+  const tablaCables = (pre, filas, conD) => `<table class="pa-tabla lab-cond lab-cond-c"><thead><tr><th style="width:54px">Cant.</th><th>Calibre</th><th>Aislamiento</th><th style="width:84px">Función</th>${conD ? '<th style="width:70px" title="Diámetro exterior del cable si lo da el fabricante (obligatorio en multiconductor)">Ø mm</th>' : ''}<th style="width:26px"></th></tr></thead><tbody>
+    ${filas.map((f, j) => `<tr><td>${inp(`${pre}filas.${j}.n`, f.n, 'min="0" step="1"')}</td><td>${sel(`${pre}filas.${j}.k`, LAB.CALIB_D.map((k) => [k, cal(k)]), f.k)}</td><td>${sel(`${pre}filas.${j}.tipo`, Object.entries(LAB.AREAS).map(([k, [t]]) => [k, t.replace(' (cableado)', '')]), f.tipo)}</td><td>${sel(`${pre}filas.${j}.fn`, FN, fnDe(f))}</td>${conD ? `<td>${inp(`${pre}filas.${j}.d`, f.d || '', 'min="0" placeholder="auto"')}</td>` : ''}<td><button type="button" class="pa-x" data-lab="${pre ? 'ban-quitar' : 'quitar'}" data-j="${j}" title="Quitar">×</button></td></tr>`).join('')}
+    </tbody></table><button type="button" class="btn btn-outline-dark btn-sm lab-mas" data-lab="${pre ? 'ban-fila' : 'fila'}">+ Agregar cables</button>`;
   function vistaDuctos() {
-    const s = S.ductos;
-    const izq = `<div class="lab-f lab-f-c">${campo('Tipo de tubería', sel('tipo', Object.keys(LAB.DUCTOS).map((k) => [k, DCORTO[k] || k]), s.tipo))}${campo('¿Es un niple?', sel('niple', [['no', 'No'], ['si', 'Sí (≤ 600 mm)']], s.niple === 'si' ? 'si' : 'no'), 'Niples de 600 mm o menos: hasta 60 % (nota 4 del capítulo 9).')}</div>
-      <div class="lab-sec lab-sec-2">Cables</div><table class="pa-tabla lab-cond lab-cond-c"><thead><tr><th style="width:64px">Cant.</th><th>Calibre</th><th>Aislamiento</th><th style="width:96px">Función</th><th style="width:28px"></th></tr></thead><tbody>
-        ${s.filas.map((f, j) => `<tr><td>${inp(`filas.${j}.n`, f.n, 'min="0" step="1"')}</td><td>${sel(`filas.${j}.k`, LAB.CALIB_D.map((k) => [k, cal(k)]), f.k)}</td><td>${sel(`filas.${j}.tipo`, Object.entries(LAB.AREAS).map(([k, [t]]) => [k, t]), f.tipo)}</td><td>${sel(`filas.${j}.fn`, FN, fnDe(f))}</td><td><button type="button" class="pa-x" data-lab="quitar" data-j="${j}" title="Quitar">×</button></td></tr>`).join('')}
-      </tbody></table><button type="button" class="btn btn-outline-dark btn-sm lab-mas" data-lab="fila">+ Agregar cables</button>`;
-    return tarjeta('du', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9.5" cy="14" r="2.4"/><circle cx="14.5" cy="14" r="2.4"/><circle cx="12" cy="9.8" r="2.4"/></svg>', 'Ductos', 'Ocupación de la tubería (capítulo 9, tablas 1, 4, 5 y 8)', izq);
+    const s = S.ductos, bn = s.ban;
+    const duc = `<div class="lab-f lab-f-c">${campo('Tipo de tubería', sel('tipo', Object.keys(LAB.DUCTOS).map((k) => [k, DCORTO[k] || k]), s.tipo))}${campo('¿Es un niple?', sel('niple', [['no', 'No'], ['si', 'Sí (≤ 600 mm)']], s.niple === 'si' ? 'si' : 'no'), 'Niples de 600 mm o menos: hasta 60 % (nota 4 del capítulo 9).')}</div>
+      <div class="lab-sec lab-sec-2">Cables</div>${tablaCables('', s.filas, false)}`;
+    const ban = `<div class="lab-f lab-f-c">${campo('Tipo de bandeja', sel('ban.tipo', [['escalera', 'Escalera / canal ventilado'], ['solida', 'Fondo sólido']], bn.tipo))}${campo('Cables', sel('ban.cable', [['mono', 'Monoconductores'], ['multi', 'Multiconductores']], bn.cable), 'Monoconductores: 318-10. Multiconductores: 318-9.')}${campo('Altura útil mm', inp('ban.alto', bn.alto, 'min="50" step="5"'), 'Solo para el dibujo.')}</div>
+      <div class="lab-sec lab-sec-2">Cables</div>${tablaCables('ban.', bn.filas, true)}`;
+    return `<div class="lab-dos">${tarjetaA('du', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9.5" cy="14" r="2.4"/><circle cx="14.5" cy="14" r="2.4"/><circle cx="12" cy="9.8" r="2.4"/></svg>', 'Ductos', 'Ocupación de la tubería (capítulo 9, tablas 1, 4, 5 y 8)', duc, 'lab-res-duc')}
+      ${tarjetaA('ba', '<svg viewBox="0 0 24 24"><path d="M3 7v10h18V7" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="7.5" cy="14" r="2.3"/><circle cx="12" cy="14" r="2.3"/><circle cx="16.5" cy="14" r="2.3"/></svg>', 'Bandejas portacables', 'Ancho de la bandeja (sección 318)', ban, 'lab-res-ban')}</div>`;
   }
+  // Dibujo de un cable en corte: aislamiento del color de su función y conductor con hilos
+  const hilosSvg = (x, y, rc) => { const a = rc / 5, pts = [[0, 0]]; for (let k = 0; k < 6; k++) pts.push([2 * a * Math.cos(k * Math.PI / 3), 2 * a * Math.sin(k * Math.PI / 3)]); for (let k = 0; k < 12; k++) pts.push([3.9 * a * Math.cos(k * Math.PI / 6 + Math.PI / 12), 3.9 * a * Math.sin(k * Math.PI / 6 + Math.PI / 12)]);
+    return pts.map(([dx, dy]) => `<circle cx="${(x + dx).toFixed(1)}" cy="${(y + dy).toFixed(1)}" r="${(a * 0.95).toFixed(2)}" class="lab-tu-hilo"/>`).join(''); };
+  const cableSvg = (x, y, r, rc, fn, desnudo) => `<g>${desnudo ? '' : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" class="lab-tu-ais lab-tu-${fn}"/>`}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rc.toFixed(1)}" class="lab-tu-cu"/>${rc > 5 ? hilosSvg(x, y, rc) : ''}</g>`;
+  const leyenda = (cables) => cables.map((c) => `<li><i class="lab-tu-dot lab-tu-${c.desnudo ? 'cu' : c.fn}"></i><div><b>${c.n} × ${cal(c.k)} · ${FN.find((x) => x[0] === c.fn)[1]}</b><small>${E(LAB.AREAS[c.tipo][0])} · Ø ext ${N(c.dExt, 2)} mm${c.manual ? ' (fabricante)' : ''} · ${N(c.a * c.n, 1)} mm²</small></div></li>`).join('');
+  const barraOcu = (pct, max, txt = 'Ocupación') => `<div class="lab-ocu"><div class="lab-ocu-t">${txt} <b>${N(pct, 1)} %</b>${max ? ` (máx. ${max} %)` : ''}</div><div class="lab-ocu-b"><span style="width:${Math.min(100, pct)}%" class="${pct > (max || 100) ? 'mal' : ''}"></span>${max ? `<i style="left:${max}%"></i>` : ''}</div></div>`;
+  const cablesDe = (filas) => filas.filter((f) => +f.n > 0 && LAB.areaConductor(f.tipo, f.k)).map((f) => {
+    const dm = num(f.d), a0 = LAB.areaConductor(f.tipo, f.k) * LAB.IN2, c = LAB.T.find((z) => z.k === f.k), a = dm > 0 ? Math.PI * dm * dm / 4 : a0;
+    return { n: +f.n, k: f.k, tipo: f.tipo, fn: fnDe(f), desnudo: f.tipo === 'desnudo', dExt: dm > 0 ? dm : 2 * Math.sqrt(a0 / Math.PI), dCu: 2 * Math.sqrt(((c && c.mm2) || a0) / Math.PI), a, manual: dm > 0, cmil: c ? c.cmil : 0 };
+  });
   // Acomoda los cables dentro del tubo "por gravedad": cada uno en el punto libre más bajo
   function acomodar(radios, R) {
     const st = R / 55, puestos = [];
@@ -410,10 +426,7 @@ const PLAB = (() => {
     cables.forEach((c) => { for (let q = 0; q < c.n; q++) lista.push({ r: (c.dExt / 2) * s, rc: Math.min((c.dCu / 2) * s, (c.dExt / 2) * s * (c.desnudo ? 1 : 0.78)), fn: c.fn, desnudo: c.desnudo }); });
     lista.sort((a, b) => b.r - a.r);
     const ps = acomodar(lista, RI);
-    const hilos = (x, y, rc) => { const a = rc / 5, pts = [[0, 0]]; for (let k = 0; k < 6; k++) pts.push([2 * a * Math.cos(k * Math.PI / 3), 2 * a * Math.sin(k * Math.PI / 3)]); for (let k = 0; k < 12; k++) pts.push([3.9 * a * Math.cos(k * Math.PI / 6 + Math.PI / 12), 3.9 * a * Math.sin(k * Math.PI / 6 + Math.PI / 12)]);
-      return pts.map(([dx, dy]) => `<circle cx="${(x + dx).toFixed(1)}" cy="${(y + dy).toFixed(1)}" r="${(a * 0.95).toFixed(2)}" class="lab-tu-hilo"/>`).join(''); };
-    const cab = ps.map((p) => { const x = CX + p.x, y = CY + p.y;
-      return `<g>${p.desnudo ? '' : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r.toFixed(1)}" class="lab-tu-ais lab-tu-${p.fn}"/>`}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.rc.toFixed(1)}" class="lab-tu-cu"/>${p.rc > 5 ? hilos(x, y, p.rc) : ''}</g>`; }).join('');
+    const cab = ps.map((p) => cableSvg(CX + p.x, CY + p.y, p.r, p.rc, p.fn, p.desnudo)).join('');
     return `<svg class="lab-tubo-svg" viewBox="0 0 300 300" role="img" aria-label="Corte del tubo">
       <defs><radialGradient id="labTuG" cx="45%" cy="40%" r="65%"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#cbd5e1"/></radialGradient></defs>
       <line x1="${CX - RI}" y1="14" x2="${CX + RI}" y2="14" class="lab-tu-cota"/><path d="M${CX - RI} 10 v8 M${CX + RI} 10 v8" class="lab-tu-cota"/>
@@ -422,16 +435,16 @@ const PLAB = (() => {
       ${cab}<text x="${CX}" y="${CY + RO + 13}" text-anchor="middle" class="lab-tu-txt">${E(etiqueta)}</text></svg>`;
   }
   function calcDuctos() {
+    const pon = (id, f) => { const el = $(id); if (!el) return; try { el.innerHTML = f(); } catch (e) { el.innerHTML = nota(`No se pudo calcular: ${E(e.message)}`, true); } };
+    pon('lab-res-duc', calcTubo); pon('lab-res-ban', calcBandeja);
+    return null;
+  }
+  function calcTubo() {
     const s = S.ductos, d = LAB.ducto(s);
     if (!d.n) return nota('Agrega los cables que van en la tubería.');
     const max = s.niple === 'si' ? 60 : d.max, el = d.tamanos.find((x) => x.pct <= max + 1e-9) || null, tu = el || d.tamanos[d.tamanos.length - 1];
     const dInt = 2 * Math.sqrt((tu.total * LAB.IN2) / Math.PI);
-    const cables = s.filas.filter((f) => +f.n > 0 && LAB.areaConductor(f.tipo, f.k)).map((f) => {
-      const a = LAB.areaConductor(f.tipo, f.k) * LAB.IN2, c = LAB.T.find((z) => z.k === f.k);
-      return { n: +f.n, k: f.k, tipo: f.tipo, fn: fnDe(f), desnudo: f.tipo === 'desnudo', dExt: 2 * Math.sqrt(a / Math.PI), dCu: 2 * Math.sqrt(((c && c.mm2) || a) / Math.PI), a };
-    });
-    const ley = cables.map((c) => `<li><i class="lab-tu-dot lab-tu-${c.desnudo ? 'cu' : c.fn}"></i><div><b>${c.n} × ${cal(c.k)} · ${FN.find((x) => x[0] === c.fn)[1]}</b><small>${E(LAB.AREAS[c.tipo][0])} · Ø ext ${N(c.dExt, 2)} mm · ${N(c.a * c.n, 1)} mm²</small></div></li>`).join('');
-    const pct = tu.pct, barra = `<div class="lab-ocu"><div class="lab-ocu-t">Ocupación <b>${N(pct, 1)} %</b> (máx. ${max} %)</div><div class="lab-ocu-b"><span style="width:${Math.min(100, pct)}%" class="${pct > max ? 'mal' : ''}"></span><i style="left:${max}%"></i></div></div>`;
+    const cables = cablesDe(s.filas), ley = leyenda(cables), pct = tu.pct, barra = barraOcu(pct, max);
     const tabla = tablaR([['Cables', N(d.n, 0), `máx. ${max} %${s.niple === 'si' ? ' (niple)' : ' (tabla 1)'}`], ['Área cables', `${N(d.area * LAB.IN2, 1)} mm²`, `${N(d.area, 4)} pulg²`], ['Tubería', el ? `${el.t}"` : '—', el ? DCORTO[s.tipo] : 'no cabe en uno', !el], ['Ocupación', `${N(pct, 1)} %`, el ? 'cumple' : `con ${tu.t}" no cumple`, !el]]);
     return `<div class="lab-sec">Resultado</div>${tabla}
       <div class="lab-tubo"><div class="lab-diag-box">${tuboSvg(cables, dInt, `Tubo ${tu.t}" ${DCORTO[s.tipo]}`)}</div>
@@ -441,6 +454,54 @@ const PLAB = (() => {
       <details class="lab-det"><summary>Ver todos los tamaños</summary><table class="pa-tabla lab-mini"><thead><tr><th>Tamaño</th><th class="n">Área interior</th><th class="n">Área al ${max} %</th><th class="n">Ocupación</th><th></th></tr></thead><tbody>
       ${d.tamanos.map((x) => `<tr${el && el.t === x.t ? ' class="lab-on"' : ''}><td>${x.t}" (${x.mm})</td><td class="n">${N(x.total * LAB.IN2, 0)} mm²</td><td class="n">${N((x.total * LAB.IN2 * max) / 100, 0)} mm²</td><td class="n">${N(x.pct, 1)} %</td><td>${x.pct <= max + 1e-9 ? '<span class="pp-baja">Cumple</span>' : '<span class="pp-sube">No</span>'}</td></tr>`).join('')}</tbody></table></details>
       <p class="lab-pie">Áreas aproximadas de las tablas 5 y 8; si el fabricante da otro diámetro, manda ese. El dibujo es ilustrativo: acomoda los cables al fondo del tubo.</p>`;
+  }
+
+  // ---------------------------------------------------------------- bandejas portacables (sección 318 = NEC 392)
+  // Anchos comerciales (pulgadas → mm)
+  const BAN_W = [[6, 150], [9, 225], [12, 300], [18, 450], [24, 600], [30, 750], [36, 900]];
+  function calcBandeja() {
+    const bn = S.ductos.ban, cables = cablesDe(bn.filas), mono = bn.cable !== 'multi', sol = bn.tipo === 'solida';
+    if (!cables.length) return nota('Agrega los cables que van en la bandeja.');
+    if (mono && sol) return nota('Los monoconductores van en bandeja tipo escalera o canal ventilado (318-3(b)): cambia el tipo de bandeja.', true);
+    const IN = 25.4, avisos = [];
+    // Reglas de llenado: suma de diámetros (una sola capa) o suma de áreas según el calibre
+    let sD = 0, sA = 0, sDs = 0, kA, kD = 1, kMix;
+    const grupos = { d: [], a: [], s: [] };
+    cables.forEach((c) => {
+      const dIn = c.dExt / IN, aIn = c.a / (IN * IN);
+      if (mono) {
+        if (c.cmil < 105600) avisos.push(`${cal(c.k)}: en escalera solo se permiten monoconductores de 1/0 AWG o mayores (318-3(b)(1)).`);
+        if (c.cmil >= 1000000) { sD += c.n * dIn; grupos.d.push(c); } else if (c.cmil >= 250000) { sA += c.n * aIn; grupos.a.push(c); } else { sDs += c.n * dIn; grupos.s.push(c); }
+      } else if (c.cmil >= 211600) { sD += c.n * dIn; grupos.d.push(c); } else { sA += c.n * aIn; grupos.a.push(c); }
+    });
+    if (mono) { kA = 13 / 12; kMix = 1.1; } else if (sol) { kA = 5.5 / 6; kMix = 1; kD = 0.9; } else { kA = 7 / 6; kMix = 1.2; }
+    // Ancho necesario (pulgadas)
+    const wReq = mono ? sDs + (sA > 0 ? (sA + kMix * sD) / kA : sD) : (sA > 0 ? (sA + kMix * sD) / kA : sD / kD);
+    const elegido = BAN_W.find(([w]) => w >= wReq - 1e-9) || null, wIn = elegido ? elegido[0] : BAN_W[BAN_W.length - 1][0], wMm = elegido ? elegido[1] : BAN_W[BAN_W.length - 1][1];
+    const pct = (wReq / wIn) * 100;
+    const regla = mono ? '318-10: 1000 kcmil o más y 1/0–4/0 por suma de diámetros (una capa); 250–900 kcmil por área (1,083 pulg² por pulgada de ancho)'
+      : sol ? '318-9(c): 4/0 o más por diámetros hasta el 90 % del ancho; menores por área (0,917 pulg² por pulgada)'
+        : '318-9(a): 4/0 o más por suma de diámetros (una capa); menores por área (1,167 pulg² por pulgada)';
+    const tabla = tablaR([['Cables', N(cables.reduce((t, c) => t + c.n, 0), 0), mono ? 'monoconductores' : 'multiconductores'], ['Ancho necesario', `${N(wReq * IN, 0)} mm`, `${N(wReq, 2)}"`], ['Bandeja', elegido ? `${wMm} mm` : '—', elegido ? `${wIn}" · ${sol ? 'fondo sólido' : 'escalera'}` : 'ninguna alcanza', !elegido], ['Ocupación', `${N(pct, 1)} %`, elegido ? 'del ancho permitido' : 'divide en dos bandejas', !elegido]]);
+    return `<div class="lab-sec">Resultado</div>${tabla}
+      <div class="lab-tubo lab-ban"><div class="lab-diag-box">${bandejaSvg(cables, wMm, num(bn.alto) || 100, sol, mono)}</div>
+        <div><ul class="lab-tu-ley">${leyenda(cables)}</ul>${barraOcu(pct, 100, 'Ocupación del ancho')}
+          <div class="lab-tu-info">${grupos.d.length ? `Por diámetro: ${N(sD * IN, 0)} mm${sDs ? '' : ''}<br>` : ''}${grupos.s.length ? `1/0 a 4/0 en una capa: ${N(sDs * IN, 0)} mm<br>` : ''}${grupos.a.length ? `Por área: ${N(sA * IN * IN, 0)} mm² · permitido ${N(kA * wIn * IN * IN - kMix * sD * IN * IN, 0)} mm²<br>` : ''}${regla}</div></div></div>
+      ${avisos.map((t) => nota(t, true)).join('')}${elegido ? '' : nota('Ni la bandeja de 900 mm alcanza: reparte los cables en dos bandejas.', true)}
+      <p class="lab-pie">Capacidad de corriente en bandeja: 318-11 (monoconductores sin cubierta en una capa con separación, o en trébol). El dibujo acomoda los cables en una capa por orden de tamaño.</p>`;
+  }
+  function bandejaSvg(cables, wMm, alto, sol, mono) {
+    const X0 = 24, WP = 292, s = Math.min(WP / wMm, 130 / alto), wp = wMm * s, hp = alto * s, x0 = X0 + (WP - wp) / 2, yB = 176;
+    const lista = []; cables.forEach((c) => { for (let q = 0; q < c.n; q++) lista.push({ r: (c.dExt / 2) * s, rc: Math.min((c.dCu / 2) * s, (c.dExt / 2) * s * (c.desnudo ? 1 : 0.78)), fn: c.fn, desnudo: c.desnudo }); });
+    lista.sort((a, b) => b.r - a.r);
+    // Una capa de izquierda a derecha; si no cabe, sigue en otra capa encima
+    let x = x0 + 1.5, y = yB, alto0 = 0, cab = '';
+    lista.forEach((c) => { if (x + 2 * c.r > x0 + wp - 1 && x > x0 + 2) { x = x0 + 1.5; y -= alto0 + 1; alto0 = 0; } cab += cableSvg(x + c.r, y - c.r, c.r, c.rc, c.fn, c.desnudo); x += 2 * c.r + (mono ? 0.6 : 0.4); alto0 = Math.max(alto0, 2 * c.r); });
+    return `<svg class="lab-tubo-svg" viewBox="0 0 340 210" role="img" aria-label="Corte de la bandeja">
+      <line x1="${x0}" y1="12" x2="${x0 + wp}" y2="12" class="lab-tu-cota"/><path d="M${x0} 8 v8 M${x0 + wp} 8 v8" class="lab-tu-cota"/><text x="${x0 + wp / 2}" y="8" text-anchor="middle" class="lab-tu-txt">Ancho ${wMm} mm</text>
+      <path d="M${x0 - 5} ${yB - hp} V${yB + 5} H${x0 + wp + 5} V${yB - hp}" class="lab-ba-riel"/>
+      ${sol ? `<rect x="${x0}" y="${yB}" width="${wp}" height="3" class="lab-ba-fondo"/>` : `<rect x="${x0}" y="${yB}" width="${wp}" height="5" class="lab-ba-trav"/>`}
+      ${cab}<text x="${x0 + wp / 2}" y="${yB + 20}" text-anchor="middle" class="lab-tu-txt">Bandeja ${sol ? 'fondo sólido' : 'tipo escalera'} ${wMm} × ${N(alto, 0)} mm</text></svg>`;
   }
 
   // ---------------------------------------------------------------- tierra de equipos
@@ -525,6 +586,8 @@ const PLAB = (() => {
       if (b.dataset.labTab) { irA(b.dataset.labTab); marcarMenu(); return; }
       if (b.dataset.lab === 'fila') { const u = S.ductos.filas[S.ductos.filas.length - 1] || { k: '12', tipo: 'thhn' }; S.ductos.filas.push({ n: 1, k: u.k, tipo: u.tipo }); }
       if (b.dataset.lab === 'quitar') S.ductos.filas.splice(+b.dataset.j, 1);
+      if (b.dataset.lab === 'ban-fila') { const l = S.ductos.ban.filas, u = l[l.length - 1] || { k: '1/0', tipo: 'thhn', fn: 'fase' }; l.push({ n: 1, k: u.k, tipo: u.tipo, fn: u.fn, d: '' }); }
+      if (b.dataset.lab === 'ban-quitar') S.ductos.ban.filas.splice(+b.dataset.j, 1);
       guardar(); pintar();
     });
   }
