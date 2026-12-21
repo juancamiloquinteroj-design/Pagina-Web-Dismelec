@@ -187,3 +187,50 @@
 .lab-cal>strong{font-size:19px;line-height:1.25;word-break:break-word}
 .lab-cal dl>div{grid-template-columns:92px 1fr}
 .lab-cal dd small{display:block;margin:1px 0 0}
+
+/* ---- Pestañas Tabla / Ductos / Tierras con estilo de tarjeta (sin botones de salto) */
+.admin-module .lab .lab-cuerpo:has(.lab-uno){padding:4px 16px 0}
+.lab-dos.lab-uno{grid-template-columns:1fr !important}
+.lab-circ-du{--lab-ac:#0369a1;--lab-ac-s:#f0f9ff}.lab-circ-te{--lab-ac:#15803d;--lab-ac-s:#f0fdf4}
+:root[data-theme="dark"] .lab-circ-du,:root[data-theme="dark"] .lab-circ-te{--lab-ac-s:#1e293b}
+.lab-ico svg{width:18px;height:18px;fill:currentColor}
+.lab-2c{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:22px;align-items:start}
+@media (max-width:1200px){.lab-2c{grid-template-columns:1fr}}
+.lab-2c .lab-res3{grid-template-columns:minmax(220px,280px) minmax(0,1fr)}
+.lab-cond-c th{font-size:10.5px;padding:4px 6px}
+.lab-cond-c td{padding:2px 4px}
+.lab-cond-c select,.lab-cond-c input{height:27px;font-size:12.5px;padding:2px 6px;width:100%}
+.lab-mas{margin-top:6px;font-size:12px;padding:3px 10px}
+.lab-det{margin-top:10px;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:6px 10px}
+.lab-det summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted,#6b7280)}
+.lab-det[open] summary{margin-bottom:6px}
+.lab-tabla .lab-tb{margin-bottom:8px}
+
+/* Corte del tubo */
+.lab-tubo{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:14px;align-items:start;margin-top:10px}
+@media (max-width:700px){.lab-tubo{grid-template-columns:1fr}}
+.lab-tubo-svg{width:100%;height:auto;display:block}
+.lab-tu-pared{fill:#94a3b8;stroke:#64748b;stroke-width:1}
+.lab-tu-int{stroke:#64748b;stroke-width:.8}
+.lab-tu-cota{stroke:#475569;stroke-width:1;fill:none}
+.lab-tu-txt{font-size:10px;font-weight:600;fill:#334155}
+.lab-tu-ais{stroke:#0f172a;stroke-width:.8}
+.lab-tu-fase{fill:#1f2937}.lab-tu-neutro{fill:#f8fafc;stroke:#94a3b8}.lab-tu-tierra{fill:#15803d}
+.lab-tu-cu{fill:#c8742f;stroke:#8a4a18;stroke-width:.6}
+.lab-tu-hilo{fill:#e6a066;stroke:#9a5420;stroke-width:.45}
+.lab-tu-ley{list-style:none;margin:0;padding:0}
+.lab-tu-ley li{display:flex;gap:9px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--border,#e5e7eb)}
+.lab-tu-ley b{display:block;font-size:13px;color:var(--ink,#0f172a)}
+.lab-tu-ley small{display:block;font-size:11px;color:var(--muted,#6b7280)}
+.lab-tu-dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px;margin-top:2px;border:1px solid #475569}
+.lab-tu-dot.lab-tu-cu{background:#c8742f}.lab-tu-dot.lab-tu-fase{background:#1f2937}.lab-tu-dot.lab-tu-neutro{background:#f8fafc}.lab-tu-dot.lab-tu-tierra{background:#15803d}
+.lab-ocu{margin:10px 0 8px}
+.lab-ocu-t{font-size:12px;color:var(--muted,#6b7280);margin-bottom:4px}
+.lab-ocu-t b{color:var(--ink,#0f172a)}
+.lab-ocu-b{position:relative;height:10px;border-radius:6px;background:var(--bg-soft,#eef2f7)}
+.lab-ocu-b span{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#15803d}
+.lab-ocu-b span.mal{background:#c2410c}
+.lab-ocu-b i{position:absolute;top:-3px;bottom:-3px;width:2px;background:#b91c1c}
+.lab-tu-info{font-size:11.5px;color:var(--muted,#6b7280);border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:6px 9px;line-height:1.5}
+:root[data-theme="dark"] .lab-tu-ley b,:root[data-theme="dark"] .lab-ocu-t b{color:#e2e8f0}
+:root[data-theme="dark"] .lab-tu-txt{fill:#cbd5e1}

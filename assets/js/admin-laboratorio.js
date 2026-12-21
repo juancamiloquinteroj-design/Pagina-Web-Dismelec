@@ -19,7 +19,7 @@ const PLAB = (() => {
     mt: { kva: 500, kv: 13.2, mat: 'cu', largo: 300, icc: 8, t: 0.5, fp: 0.9, caidaMax: 2 },
     tabla: { ver: 'ambos', tamb: 30, n: 3, buscar: '' },
     ductos: { tipo: 'pvc40', filas: [{ n: 3, k: '8', tipo: 'thhn' }, { n: 1, k: '10', tipo: 'desnudo' }] },
-    tierra: { prot: 60 },
+    tierra: { prot: 60, mat: 'cu' },
     acometida: { modo: 'conductor', k: '2/0', mat: 'cu', paralelo: 1, i: 150, aisl: '75', tamb: 30 },
   };
   let tab = 'circuitos', S = leer();
@@ -210,7 +210,7 @@ const PLAB = (() => {
       ${campo('Cortocircuito kA', inp('mt.icc', a.icc, 'min="0"'), 'Corriente de cortocircuito disponible en el punto de conexión (la da el operador de red).')}${campo('Tiempo de despeje s', inp('mt.t', a.t, 'min="0.01" step="0.01"'), 'Tiempo en que la protección aguas arriba despeja la falla.')}${campo('FP', inp('mt.fp', a.fp, 'min="0.1" max="1" step="0.01"'))}${campo('Caída máx. %', inp('mt.caidaMax', a.caidaMax, 'min="0.1" max="10"'))}</div>`,
   };
   function vistaCircuitos() {
-    return `<div class="lab-nav">${SAL.map(([k, t, , c]) => `<button type="button" class="lab-nav-${c}" data-lab-ir="${k}">${t}</button>`).join('')}</div><div class="lab-dos">
+    return `<div class="lab-dos">
       ${SAL.map(([k, t, d, c, ic]) => `<div class="admin-card lab-circ lab-circ-${c}" id="lab-s-${k}"><div class="lab-hd"><span class="lab-ico">${ic}</span><div><h2>${t}</h2><small>${d}</small></div></div>
         <div class="lab-sec">Datos</div>${DATOS[k](S[k])}${S[k].cond ? condiciones(k) : ''}<div id="lab-res-${k}"></div></div>`).join('')}</div>`;
   }
@@ -346,93 +346,150 @@ const PLAB = (() => {
   };
 
 
+  // ---------------------------------------------------------------- tarjetas de las demás pestañas
+  // Mismo estilo que "Salidas y circuitos": encabezado de color, Datos a la izquierda y Resultado a la derecha
+  const tarjeta = (c, ico, t, d, izq, der = '<div id="lab-res"></div>') => `<div class="lab-dos lab-uno"><div class="admin-card lab-circ lab-circ-${c}"><div class="lab-hd"><span class="lab-ico">${ico}</span><div><h2>${t}</h2><small>${d}</small></div></div>
+    <div class="lab-2c"><div><div class="lab-sec">Datos</div>${izq}</div><div>${der}</div></div></div></div>`;
+
   // ---------------------------------------------------------------- tabla 310-16 interactiva
   function vistaTabla() {
     const s = S.tabla;
-    return `<div class="admin-card lab-tabla"><h2>Tabla 310-16</h2><p class="pa-sub">Capacidad de corriente (A) de conductores aislados de 0 a 2000 V, de 60 a 90 °C, no más de tres conductores portadores en canalización, cable o enterrados, a 30 °C. Con temperatura o agrupamiento distintos, la tabla muestra los valores ya corregidos.</p>
-      <div class="lab-f lab-f-t">${campo('Ver', sel('ver', [['ambos', 'Cobre y aluminio'], ['cu', 'Solo cobre'], ['al', 'Solo aluminio']], s.ver))}${campo('Temperatura ambiente (°C)', inp('tamb', s.tamb, 'min="0" max="85"'))}
-        ${campo('Conductores portadores', inp('n', s.n, 'min="1" step="1"'))}${campo('Buscar corriente (A)', inp('buscar', s.buscar, 'min="0" placeholder="Ej. 85"'), 'Marca en cada columna el menor calibre que lleva esa corriente.')}</div>
-      <div id="lab-res"></div></div>`;
+    return `<div class="lab-dos lab-uno"><div class="admin-card lab-circ lab-circ-c lab-tabla"><div class="lab-hd"><span class="lab-ico">A</span><div><h2>Tabla 310-16</h2><small>Capacidad de corriente (A), 0 a 2000 V, de 60 a 90 °C, hasta 3 portadores, a 30 °C. Con otra temperatura o más conductores muestra los valores corregidos.</small></div></div>
+      <div class="lab-sec">Datos</div><div class="lab-f lab-f-c">${campo('Ver', sel('ver', [['ambos', 'Cobre y aluminio'], ['cu', 'Solo cobre'], ['al', 'Solo aluminio']], s.ver))}${campo('T. ambiente °C', inp('tamb', s.tamb, 'min="0" max="85"'))}
+        ${campo('Portadores', inp('n', s.n, 'min="1" step="1"'))}${campo('Buscar corriente A', inp('buscar', s.buscar, 'min="0" placeholder="Ej. 85"'), 'Marca en cada columna el menor calibre que lleva esa corriente.')}</div>
+      <div id="lab-res"></div></div></div>`;
   }
   function calcTabla() {
     const s = S.tabla, tamb = num(s.tamb), n = Math.max(1, Math.round(num(s.n))), f2 = LAB.fa(n), b = num(s.buscar);
     const mats = s.ver === 'ambos' ? ['cu', 'al'] : [s.ver], cols = mats.flatMap((m) => LAB.TEMPS.map((t) => [m, t]));
     const val = (c, m, t) => { const a = LAB.amp(c, m, t), f1 = LAB.ft(tamb, t); return a == null || f1 == null ? null : a * f1 * f2; };
     const primero = {}; cols.forEach(([m, t]) => { if (b > 0) { const c = LAB.T.find((x) => (val(x, m, t) || 0) >= b - 1e-9); if (c) primero[`${m}${t}`] = c.k; } });
-    const corr = tamb !== 30 || n > 3;
+    const corr = tamb !== 30 || n > 3, fts = LAB.TEMPS.map((t) => LAB.ft(tamb, t));
+    const resumen = tablaR([['Temperatura', `${N(tamb, 0)} °C`, `factor ${fts.map((f) => (f == null ? '—' : f.toFixed(2).replace('.', ','))).join(' / ')} (60/75/90)`], ['Agrupamiento', `${n} cond.`, `factor ${f2.toFixed(2).replace('.', ',')}`],
+      ...(b > 0 ? cols.slice(0, 3).map(([m, t]) => [`${m === 'cu' ? 'Cu' : 'Al'} ${t} °C`, primero[`${m}${t}`] ? u(primero[`${m}${t}`]) : '—', `para ${A(b, 1)}`]) : [])]);
     const fac = `<div class="lab-facs"><div><h3>Corrección por temperatura ambiente</h3><table class="pa-tabla lab-mini"><thead><tr><th>Ambiente °C</th><th class="n">60 °C</th><th class="n">75 °C</th><th class="n">90 °C</th></tr></thead><tbody>${LAB.FT.map(([h, t, f]) => `<tr${LAB.FT.find((x) => tamb <= x[0]) && LAB.FT.find((x) => tamb <= x[0])[0] === h ? ' class="lab-on"' : ''}><td>${t}</td>${f.map((x) => `<td class="n">${x == null ? '—' : N(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <div><h3>Ajuste por más de 3 conductores portadores</h3><table class="pa-tabla lab-mini"><thead><tr><th>Conductores</th><th class="n">Factor</th></tr></thead><tbody>${LAB.FA_TXT.map(([a, f], j) => `<tr${[3, 6, 9, 20, 30, 40, Infinity][j] >= n && (j === 0 || [3, 6, 9, 20, 30, 40][j - 1] < n) ? ' class="lab-on"' : ''}><td>${a}</td><td class="n">${f}</td></tr>`).join('')}</tbody></table>
       <h3 style="margin-top:14px">Tipos de aislamiento</h3><ul class="lab-ais">${LAB.TEMPS.map((t) => `<li><b>${t} °C:</b> ${LAB.AISL[t]}</li>`).join('')}</ul></div></div>`;
-    return `${corr ? nota(`Valores corregidos: factor de temperatura según la columna × ${N(f2)} por ${n} conductores. Los valores de la tabla original están en gris debajo.`) : ''}
-      ${b > 0 ? nota(`Resaltado: el menor calibre de cada columna que lleva ${A(b, 1)}${corr ? ' ya con los factores' : ''}.`) : ''}
+    return `<div class="lab-sec">Resultado</div>${resumen}
+      ${corr ? nota(`Valores corregidos (arriba) y de la tabla original (gris, abajo).`) : ''}
       <div class="pa-scroll lab-scroll"><table class="pa-tabla lab-t"><thead><tr><th rowspan="2">Calibre</th><th rowspan="2" class="n">mm²</th>${mats.map((m) => `<th colspan="3" class="lab-mat">${m === 'cu' ? 'Cobre' : 'Aluminio o aluminio recubierto de cobre'}</th>`).join('')}</tr>
         <tr>${cols.map(([, t]) => `<th class="n" title="${E(LAB.AISL[t])}">${t} °C</th>`).join('')}</tr></thead>
         <tbody>${LAB.T.map((c) => `<tr><td><b>${cal(c.k)}</b></td><td class="n">${N(c.mm2, 2)}</td>${cols.map(([m, t]) => { const v0 = LAB.amp(c, m, t), v = val(c, m, t), on = primero[`${m}${t}`] === c.k; return `<td class="n${on ? ' lab-hit' : ''}">${v == null ? '—' : corr ? `${N(v, 1)}<small>${v0}</small>` : v0}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="lab-pie">240-4(d): salvo lo permitido en otras secciones, la protección no debe superar 15 A para 14 AWG, 20 A para 12 AWG y 30 A para 10 AWG de cobre; 15 A para 12 AWG y 25 A para 10 AWG de aluminio.</p>${fac}`;
   }
 
-  // ---------------------------------------------------------------- ductos
+  // ---------------------------------------------------------------- ductos: corte del tubo con los cables adentro
+  const FN = [['fase', 'Fase'], ['neutro', 'Neutro'], ['tierra', 'Tierra']];
+  const fnDe = (f) => f.fn || (f.tipo === 'desnudo' ? 'tierra' : 'fase');
   function vistaDuctos() {
     const s = S.ductos;
-    return `<div class="lab-col"><div class="admin-card lab-form"><h2>Ductos</h2><p class="pa-sub">Ocupación de la canalización según el capítulo 9 (tablas 1, 4, 5 y 8): 53 % con un conductor, 31 % con dos y 40 % con más de dos.</p>
-      <div class="lab-f">${campo('Tipo de ducto', sel('tipo', Object.entries(LAB.DUCTOS).map(([k, [t]]) => [k, t]), s.tipo))}</div>
-      <div class="lab-grupo"><h3>Conductores</h3><table class="pa-tabla lab-cond"><thead><tr><th style="width:80px">Cantidad</th><th>Calibre</th><th>Aislamiento</th><th></th></tr></thead><tbody>
-        ${s.filas.map((f, j) => `<tr><td>${inp(`filas.${j}.n`, f.n, 'min="0" step="1"')}</td><td>${sel(`filas.${j}.k`, LAB.CALIB_D.map((k) => [k, cal(k)]), f.k)}</td><td>${sel(`filas.${j}.tipo`, Object.entries(LAB.AREAS).map(([k, [t]]) => [k, t]), f.tipo)}</td><td><button type="button" class="pa-x" data-lab="quitar" data-j="${j}" title="Quitar">×</button></td></tr>`).join('')}
-      </tbody></table><button type="button" class="btn btn-outline-dark btn-sm" data-lab="fila">Agregar conductores</button></div></div>
-      <div class="admin-card lab-res" id="lab-res"></div></div>`;
+    const izq = `<div class="lab-f lab-f-c">${campo('Tipo de tubería', sel('tipo', Object.keys(LAB.DUCTOS).map((k) => [k, DCORTO[k] || k]), s.tipo))}${campo('¿Es un niple?', sel('niple', [['no', 'No'], ['si', 'Sí (≤ 600 mm)']], s.niple === 'si' ? 'si' : 'no'), 'Niples de 600 mm o menos: hasta 60 % (nota 4 del capítulo 9).')}</div>
+      <div class="lab-sec lab-sec-2">Cables</div><table class="pa-tabla lab-cond lab-cond-c"><thead><tr><th style="width:64px">Cant.</th><th>Calibre</th><th>Aislamiento</th><th style="width:96px">Función</th><th style="width:28px"></th></tr></thead><tbody>
+        ${s.filas.map((f, j) => `<tr><td>${inp(`filas.${j}.n`, f.n, 'min="0" step="1"')}</td><td>${sel(`filas.${j}.k`, LAB.CALIB_D.map((k) => [k, cal(k)]), f.k)}</td><td>${sel(`filas.${j}.tipo`, Object.entries(LAB.AREAS).map(([k, [t]]) => [k, t]), f.tipo)}</td><td>${sel(`filas.${j}.fn`, FN, fnDe(f))}</td><td><button type="button" class="pa-x" data-lab="quitar" data-j="${j}" title="Quitar">×</button></td></tr>`).join('')}
+      </tbody></table><button type="button" class="btn btn-outline-dark btn-sm lab-mas" data-lab="fila">+ Agregar cables</button>`;
+    return tarjeta('du', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9.5" cy="14" r="2.4"/><circle cx="14.5" cy="14" r="2.4"/><circle cx="12" cy="9.8" r="2.4"/></svg>', 'Ductos', 'Ocupación de la tubería (capítulo 9, tablas 1, 4, 5 y 8)', izq);
+  }
+  // Acomoda los cables dentro del tubo "por gravedad": cada uno en el punto libre más bajo
+  function acomodar(radios, R) {
+    const st = R / 55, puestos = [];
+    for (const c of radios) {
+      let mejor = null;
+      for (let x = -R; x <= R; x += st) for (let y = -R; y <= R; y += st) {
+        if (Math.hypot(x, y) > R - c.r - 0.4) continue;
+        if (puestos.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + c.r + 0.3)) continue;
+        const sc = y - Math.abs(x) * 0.04;
+        if (!mejor || sc > mejor.sc) mejor = { x, y, sc };
+      }
+      puestos.push({ ...c, x: mejor ? mejor.x : 0, y: mejor ? mejor.y : 0, fuera: !mejor });
+    }
+    return puestos;
+  }
+  function tuboSvg(cables, dInt, etiqueta) {
+    const CX = 150, CY = 156, RI = 112, RO = 128, s = RI / (dInt / 2);
+    const lista = [];
+    cables.forEach((c) => { for (let q = 0; q < c.n; q++) lista.push({ r: (c.dExt / 2) * s, rc: Math.min((c.dCu / 2) * s, (c.dExt / 2) * s * (c.desnudo ? 1 : 0.78)), fn: c.fn, desnudo: c.desnudo }); });
+    lista.sort((a, b) => b.r - a.r);
+    const ps = acomodar(lista, RI);
+    const hilos = (x, y, rc) => { const a = rc / 5, pts = [[0, 0]]; for (let k = 0; k < 6; k++) pts.push([2 * a * Math.cos(k * Math.PI / 3), 2 * a * Math.sin(k * Math.PI / 3)]); for (let k = 0; k < 12; k++) pts.push([3.9 * a * Math.cos(k * Math.PI / 6 + Math.PI / 12), 3.9 * a * Math.sin(k * Math.PI / 6 + Math.PI / 12)]);
+      return pts.map(([dx, dy]) => `<circle cx="${(x + dx).toFixed(1)}" cy="${(y + dy).toFixed(1)}" r="${(a * 0.95).toFixed(2)}" class="lab-tu-hilo"/>`).join(''); };
+    const cab = ps.map((p) => { const x = CX + p.x, y = CY + p.y;
+      return `<g>${p.desnudo ? '' : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r.toFixed(1)}" class="lab-tu-ais lab-tu-${p.fn}"/>`}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.rc.toFixed(1)}" class="lab-tu-cu"/>${p.rc > 5 ? hilos(x, y, p.rc) : ''}</g>`; }).join('');
+    return `<svg class="lab-tubo-svg" viewBox="0 0 300 300" role="img" aria-label="Corte del tubo">
+      <defs><radialGradient id="labTuG" cx="45%" cy="40%" r="65%"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#cbd5e1"/></radialGradient></defs>
+      <line x1="${CX - RI}" y1="14" x2="${CX + RI}" y2="14" class="lab-tu-cota"/><path d="M${CX - RI} 10 v8 M${CX + RI} 10 v8" class="lab-tu-cota"/>
+      <text x="${CX}" y="10" text-anchor="middle" class="lab-tu-txt">Ø interior ${N(dInt, 1)} mm</text>
+      <circle cx="${CX}" cy="${CY}" r="${RO}" class="lab-tu-pared"/><circle cx="${CX}" cy="${CY}" r="${RI}" fill="url(#labTuG)" class="lab-tu-int"/>
+      ${cab}<text x="${CX}" y="${CY + RO + 13}" text-anchor="middle" class="lab-tu-txt">${E(etiqueta)}</text></svg>`;
   }
   function calcDuctos() {
     const s = S.ductos, d = LAB.ducto(s);
-    if (!d.n) return nota('Agrega los conductores que van en el ducto.');
-    return `${fila('Conductores', N(d.n, 0), `Ocupación máxima ${d.max} % (tabla 1)`)}${fila('Área de los conductores', `${N(d.area * LAB.IN2, 1)} mm²`, `${N(d.area, 4)} pulg²`)}
-      ${d.elegido ? `<div class="lab-dest"><span>Ducto</span><strong>${d.elegido.t}" (${d.elegido.mm})</strong><small>${E(LAB.DUCTOS[s.tipo][0])} · ocupación ${N(d.elegido.pct, 1)} %</small></div>` : nota('Ningún tamaño de este ducto alcanza: divide los conductores en varios ductos.', true)}
-      <table class="pa-tabla lab-mini"><thead><tr><th>Tamaño</th><th class="n">Área interior</th><th class="n">Área al ${d.max} %</th><th class="n">Ocupación</th><th></th></tr></thead><tbody>
-      ${d.tamanos.map((x) => `<tr${d.elegido && d.elegido.t === x.t ? ' class="lab-on"' : ''}><td>${x.t}" (${x.mm})</td><td class="n">${N(x.total * LAB.IN2, 0)} mm²</td><td class="n">${N((x.total * LAB.IN2 * d.max) / 100, 0)} mm²</td><td class="n">${N(x.pct, 1)} %</td><td>${x.pct <= d.max + 1e-9 ? '<span class="pp-baja">Cumple</span>' : '<span class="pp-sube">No</span>'}</td></tr>`).join('')}</tbody></table>
-      <p class="lab-pie">Niples de 600 mm o menos: se permite hasta 60 % (nota 4 del capítulo 9). Áreas de los conductores aproximadas de las tablas 5 y 8; si el fabricante da otro diámetro, manda ese.</p>`;
+    if (!d.n) return nota('Agrega los cables que van en la tubería.');
+    const max = s.niple === 'si' ? 60 : d.max, el = d.tamanos.find((x) => x.pct <= max + 1e-9) || null, tu = el || d.tamanos[d.tamanos.length - 1];
+    const dInt = 2 * Math.sqrt((tu.total * LAB.IN2) / Math.PI);
+    const cables = s.filas.filter((f) => +f.n > 0 && LAB.areaConductor(f.tipo, f.k)).map((f) => {
+      const a = LAB.areaConductor(f.tipo, f.k) * LAB.IN2, c = LAB.T.find((z) => z.k === f.k);
+      return { n: +f.n, k: f.k, tipo: f.tipo, fn: fnDe(f), desnudo: f.tipo === 'desnudo', dExt: 2 * Math.sqrt(a / Math.PI), dCu: 2 * Math.sqrt(((c && c.mm2) || a) / Math.PI), a };
+    });
+    const ley = cables.map((c) => `<li><i class="lab-tu-dot lab-tu-${c.desnudo ? 'cu' : c.fn}"></i><div><b>${c.n} × ${cal(c.k)} · ${FN.find((x) => x[0] === c.fn)[1]}</b><small>${E(LAB.AREAS[c.tipo][0])} · Ø ext ${N(c.dExt, 2)} mm · ${N(c.a * c.n, 1)} mm²</small></div></li>`).join('');
+    const pct = tu.pct, barra = `<div class="lab-ocu"><div class="lab-ocu-t">Ocupación <b>${N(pct, 1)} %</b> (máx. ${max} %)</div><div class="lab-ocu-b"><span style="width:${Math.min(100, pct)}%" class="${pct > max ? 'mal' : ''}"></span><i style="left:${max}%"></i></div></div>`;
+    const tabla = tablaR([['Cables', N(d.n, 0), `máx. ${max} %${s.niple === 'si' ? ' (niple)' : ' (tabla 1)'}`], ['Área cables', `${N(d.area * LAB.IN2, 1)} mm²`, `${N(d.area, 4)} pulg²`], ['Tubería', el ? `${el.t}"` : '—', el ? DCORTO[s.tipo] : 'no cabe en uno', !el], ['Ocupación', `${N(pct, 1)} %`, el ? 'cumple' : `con ${tu.t}" no cumple`, !el]]);
+    return `<div class="lab-sec">Resultado</div>${tabla}
+      <div class="lab-tubo"><div class="lab-diag-box">${tuboSvg(cables, dInt, `Tubo ${tu.t}" ${DCORTO[s.tipo]}`)}</div>
+        <div><ul class="lab-tu-ley">${ley}</ul>${barra}
+          <div class="lab-tu-info">Tubo ${tu.t}" (${tu.mm}) ${E(LAB.DUCTOS[s.tipo][0])} · área ${N(tu.total * LAB.IN2, 0)} mm²<br>Cables ${N(d.area * LAB.IN2, 1)} mm² · área permitida ${N((tu.total * LAB.IN2 * max) / 100, 0)} mm² · holgura ${N((tu.total * LAB.IN2 * max) / 100 - d.area * LAB.IN2, 0)} mm²</div></div></div>
+      ${el ? '' : nota('Ningún tamaño de esta tubería alcanza: divide los cables en varios tubos.', true)}
+      <details class="lab-det"><summary>Ver todos los tamaños</summary><table class="pa-tabla lab-mini"><thead><tr><th>Tamaño</th><th class="n">Área interior</th><th class="n">Área al ${max} %</th><th class="n">Ocupación</th><th></th></tr></thead><tbody>
+      ${d.tamanos.map((x) => `<tr${el && el.t === x.t ? ' class="lab-on"' : ''}><td>${x.t}" (${x.mm})</td><td class="n">${N(x.total * LAB.IN2, 0)} mm²</td><td class="n">${N((x.total * LAB.IN2 * max) / 100, 0)} mm²</td><td class="n">${N(x.pct, 1)} %</td><td>${x.pct <= max + 1e-9 ? '<span class="pp-baja">Cumple</span>' : '<span class="pp-sube">No</span>'}</td></tr>`).join('')}</tbody></table></details>
+      <p class="lab-pie">Áreas aproximadas de las tablas 5 y 8; si el fabricante da otro diámetro, manda ese. El dibujo es ilustrativo: acomoda los cables al fondo del tubo.</p>`;
   }
 
   // ---------------------------------------------------------------- tierra de equipos
   function vistaTierra() {
     const s = S.tierra;
-    return `<div class="lab-col"><div class="admin-card lab-form"><h2>Conductor de tierra de equipos</h2><p class="pa-sub">Calibre mínimo del conductor de puesta a tierra de equipos según la capacidad del dispositivo de protección contra sobrecorriente del circuito (tabla 250-122).</p>
-      <div class="lab-f">${campo('Protección del circuito (A)', inp('prot', s.prot, 'min="1"'))}</div>
-      <p class="lab-pie">Si los conductores de fase se aumentan por caída de tensión, el de tierra se aumenta en la misma proporción de área (250-122(b)). No se exige que sea mayor que los conductores de fase (250-122(a)).</p></div>
-      <div class="admin-card lab-res" id="lab-res"></div></div>`;
+    const izq = `<div class="lab-f lab-f-c">${campo('Protección A', inp('prot', s.prot, 'min="1"'))}${campo('Material', sel('mat', OP.mat, s.mat || 'cu'))}</div>
+      <p class="lab-pie">Calibre mínimo del conductor de puesta a tierra de equipos según la protección del circuito (tabla 250-122). Si las fases se aumentan por caída de tensión, la tierra se aumenta en la misma proporción de área (250-122(b)); no se exige mayor que las fases (250-122(a)).</p>`;
+    return tarjeta('te', 'T', 'Tierra de equipos', 'Conductor de puesta a tierra de equipos (250-122)', izq);
   }
   function calcTierra() {
-    const p = num(S.tierra.prot), t = p > 0 && LAB.tierraEquipos(p);
+    const s = S.tierra, p = num(s.prot), t = p > 0 && LAB.tierraEquipos(p), al = s.mat === 'al';
     if (!t) return nota(p > 6000 ? 'La tabla llega hasta 6000 A.' : 'Escribe la capacidad de la protección.');
-    return `<div class="lab-dest"><span>Cobre</span><strong>${cal(t.cu)}</strong><small>${mm(t.cu)}</small></div><div class="lab-dest al"><span>Aluminio</span><strong>${cal(t.al)}</strong><small>${mm(t.al)}</small></div>
-      <table class="pa-tabla lab-mini"><thead><tr><th>Protección hasta (A)</th><th>Cobre</th><th>Aluminio</th></tr></thead><tbody>${LAB.T250_122.map(([h, cu, al]) => `<tr${h === t.hasta ? ' class="lab-on"' : ''}><td>${h}</td><td>${cal(cu)}</td><td>${cal(al)}</td></tr>`).join('')}</tbody></table>`;
+    const k = al ? t.al : t.cu, mt = al ? 'Al' : 'Cu';
+    const diag = unifilar([{ t: 'bus', tag: 'TABLERO', sub: '' }, { t: 'q', tag: 'Q1', v: `Protección ${N(p, 0)} A`, sub: `Fila hasta ${t.hasta} A` },
+      { t: 'cable', n: '', tierra: true, lineas: [['Tierra de equipos', 'lab-d-sub'], [`1x${k} T ${mt}`, 'lab-d-v'], [mm(k), 'lab-d-sub'], ['Verde o desnudo', 'lab-d-sub']] }, { t: 'fin', forma: 'carga', v: 'Equipo', sub: 'Partes metálicas a tierra' }]);
+    return salida(diag, tablaR([['Protección', `${N(p, 0)} A`, `fila hasta ${t.hasta} A`], ['Cobre', u(t.cu), mm(t.cu)], ['Aluminio', u(t.al), mm(t.al)]]),
+      calibre(`1x${k} T`, `${mt} · ${mm(k)} · tabla 250-122`, [['Cobre', u(t.cu), mm(t.cu)], ['Aluminio', u(t.al), mm(t.al)], ['Si sube por caída', 'Misma proporción de área', '250-122(b)'], ['En paralelo', 'Una tierra por cada ducto', 'calculada con la protección total (250-122(f))']]))
+      + `<details class="lab-det"><summary>Ver tabla 250-122</summary><table class="pa-tabla lab-mini"><thead><tr><th>Protección hasta (A)</th><th>Cobre</th><th>Aluminio</th></tr></thead><tbody>${LAB.T250_122.map(([h, cu, a]) => `<tr${h === t.hasta ? ' class="lab-on"' : ''}><td>${h}</td><td>${cal(cu)}</td><td>${cal(a)}</td></tr>`).join('')}</tbody></table></details>`;
   }
 
   // ---------------------------------------------------------------- tierra de acometida
   function vistaAcometida() {
     const s = S.acometida;
-    return `<div class="lab-col"><div class="admin-card lab-form"><h2>Conductor de puesta a tierra de la acometida</h2><p class="pa-sub">Conductor del electrodo de puesta a tierra según el calibre de los conductores de entrada de la acometida (tabla 250-66) y puente de unión del lado de la alimentación (250-102(c)).</p>
-      <div class="lab-f">${campo('Calcular desde', sel('modo', [['conductor', 'El calibre de la acometida'], ['corriente', 'La corriente de la acometida']], s.modo))}
-        ${s.modo === 'corriente' ? `${campo('Corriente (A)', inp('i', s.i, 'min="1"'))}${campo('Aislamiento', sel('aisl', OP.aisl, s.aisl))}${campo('Temperatura ambiente (°C)', inp('tamb', s.tamb, 'min="0" max="85"'))}` : campo('Calibre por fase', sel('k', LAB.T.filter((c) => LAB.T.indexOf(c) >= 2).map((c) => [c.k, cal(c.k)]), s.k))}
-        ${campo('Material de la acometida', sel('mat', OP.mat, s.mat))}${campo('Conductores por fase en paralelo', inp('paralelo', s.paralelo, 'min="1" step="1"'))}</div></div>
-      <div class="admin-card lab-res" id="lab-res"></div></div>`;
+    const izq = `<div class="lab-f lab-f-c">${campo('Calcular desde', sel('modo', [['conductor', 'El calibre'], ['corriente', 'La corriente']], s.modo))}
+        ${s.modo === 'corriente' ? `${campo('Corriente A', inp('i', s.i, 'min="1"'))}${campo('Aislamiento', sel('aisl', [['60', '60 °C · TW'], ['75', '75 °C · THW'], ['90', '90 °C · THHN']], s.aisl))}${campo('T. ambiente °C', inp('tamb', s.tamb, 'min="0" max="85"'))}` : campo('Calibre por fase', sel('k', LAB.T.filter((c) => LAB.T.indexOf(c) >= 2).map((c) => [c.k, cal(c.k)]), s.k))}
+        ${campo('Material', sel('mat', OP.mat, s.mat))}${campo('En paralelo', inp('paralelo', s.paralelo, 'min="1" step="1"'), 'Conductores por fase.')}</div>
+      <p class="lab-pie">Conductor del electrodo de puesta a tierra por el área de los conductores de entrada (tabla 250-66) y puente de unión del lado de la alimentación (250-102(c)).</p>`;
+    return tarjeta('a', 'AC', 'Tierra de acometida', 'Electrodo de puesta a tierra y puente de unión (250-66)', izq);
   }
   function calcAcometida() {
-    const s = S.acometida, par = Math.max(1, Math.round(num(s.paralelo)));
-    let k = s.k, extra = '';
+    const s = S.acometida, par = Math.max(1, Math.round(num(s.paralelo))), mt = s.mat === 'al' ? 'Al' : 'Cu';
+    let k = s.k, prot = null, x = null;
     if (s.modo === 'corriente') {
       const i = num(s.i); if (!(i > 0)) return nota('Escribe la corriente.');
-      const prot = LAB.estandarArriba(i), x = LAB.conductor({ i: i / par, prot: prot && prot / par, mat: s.mat, aisl: s.aisl, term: '75', tamb: num(s.tamb), n: 3 });
+      prot = LAB.estandarArriba(i); x = LAB.conductor({ i: i / par, prot: prot && prot / par, mat: s.mat, aisl: s.aisl, term: '75', tamb: num(s.tamb), n: 3 });
       if (!x) return nota('Ningún calibre lleva esa corriente: aumenta los conductores en paralelo.', true);
       k = x.c.k;
-      extra = `${fila('Protección de la acometida', prot ? `${prot} A` : '—')}<div class="lab-dest"><span>Acometida</span><strong>${par > 1 ? `${par} × ` : ''}${cal(k)} por fase</strong><small>${s.mat === 'al' ? 'aluminio' : 'cobre'} ${s.aisl} °C, terminales a 75 °C · ${A(x.final)}${par > 1 ? ' cada uno' : ''}</small></div>`;
     }
     const r = LAB.tierraAcometida({ k, mat: s.mat, paralelo: par });
     if (!r) return nota('Escoge el calibre.');
-    const f = r.fila;
-    return `${extra}${fila('Área equivalente por fase', `${N(r.area / 1000, 1)} kcmil`, par > 1 ? `${par} conductores de ${cal(k)}` : cal(k))}
-      <div class="lab-dest"><span>Electrodo de tierra · cobre</span><strong>${cal(f.tcu)}</strong><small>${mm(f.tcu)}</small></div><div class="lab-dest al"><span>Electrodo de tierra · aluminio</span><strong>${cal(f.tal)}</strong><small>${mm(f.tal)}</small></div>
-      ${r.puente ? fila('Puente de unión del lado de la alimentación', r.puente.c ? cal(r.puente.c.k) : '—', `12,5 % del área: ${N(r.puente.area / 1000, 1)} kcmil (250-102(c))`) : fila('Puente de unión del lado de la alimentación', `${cal(s.mat === 'al' ? f.tal : f.tcu)}`, 'Igual a la tabla 250-66 (250-102(c))')}
-      <ul class="lab-ais"><li>Si el conductor va solo a <b>varillas</b>, no se exige mayor que 6 AWG de cobre o 4 AWG de aluminio (250-66(a)).</li><li>Si va solo a un <b>electrodo embebido en concreto</b>, no se exige mayor que 4 AWG de cobre (250-66(b)).</li><li>Si va solo a un <b>anillo de tierra</b>, no se exige mayor que el conductor del anillo (250-66(c)).</li></ul>
-      <table class="pa-tabla lab-mini"><thead><tr><th>Acometida de cobre</th><th>Acometida de aluminio</th><th>Electrodo Cu</th><th>Electrodo Al</th></tr></thead><tbody>${LAB.T250_66.map((x, j) => `<tr${j === r.i ? ' class="lab-on"' : ''}><td>${x.rcu}</td><td>${x.ral}</td><td>${cal(x.tcu)}</td><td>${cal(x.tal)}</td></tr>`).join('')}</tbody></table>`;
+    const f = r.fila, ek = s.mat === 'al' ? f.tal : f.tcu, pk = r.puente ? (r.puente.c ? r.puente.c.k : null) : ek;
+    const fase = `${par > 1 ? `${par}x(` : ''}3x${k} F${par > 1 ? ')' : ''}`;
+    const diag = unifilar([{ t: 'bus', tag: 'RED', sub: 'Operador de red' }, { t: 'cable', n: 3, lineas: [['Acometida', 'lab-d-sub'], [fase, 'lab-d-v'], [`${mt} · área ${N(r.area / 1000, 1)} kcmil`, 'lab-d-sub']] },
+      { t: 'med', tag: 'MED', v: 'Medidor de energía' }, ...(prot ? [{ t: 'q', tag: 'Q1', v: `Totalizador ${prot} A` }] : []), { t: 'fin', forma: 'tablero', v: 'Tablero general', sub: `Puente de unión ${pk ? u(pk) : '—'}` },
+      { t: 'electrodo', tag: 'PUESTA A TIERRA', v: `Electrodo ${u(ek)} ${mt}`, sub: 'Tabla 250-66' }]);
+    return salida(diag, tablaR([['Acometida', fase, x ? `${A(x.final)}${par > 1 ? ' c/u' : ''}` : mt], ['Área', `${N(r.area / 1000, 1)} kcmil`, 'equivalente por fase'], ['Electrodo Cu', u(f.tcu), mm(f.tcu)], ['Electrodo Al', u(f.tal), mm(f.tal)]]),
+      calibre(`1x${ek} ${mt}`, `Conductor del electrodo de puesta a tierra · ${mm(ek)}`, [['Puente de unión', pk ? u(pk) : '—', r.puente ? `12,5 % del área: ${N(r.puente.area / 1000, 1)} kcmil (250-102(c))` : 'igual a la tabla 250-66 (250-102(c))'],
+        prot && ['Totalizador', `${prot} A`, 'siguiente estándar'], ['Solo a varillas', 'Máx. 6 AWG Cu / 4 AWG Al', '250-66(a)'], ['Solo a concreto', 'Máx. 4 AWG Cu', '250-66(b)'], ['Solo a anillo', 'No mayor que el anillo', '250-66(c)']]))
+      + `<details class="lab-det"><summary>Ver tabla 250-66</summary><table class="pa-tabla lab-mini"><thead><tr><th>Acometida de cobre</th><th>Acometida de aluminio</th><th>Electrodo Cu</th><th>Electrodo Al</th></tr></thead><tbody>${LAB.T250_66.map((z, j) => `<tr${j === r.i ? ' class="lab-on"' : ''}><td>${z.rcu}</td><td>${z.ral}</td><td>${cal(z.tcu)}</td><td>${cal(z.tal)}</td></tr>`).join('')}</tbody></table></details>`;
   }
 
   // ---------------------------------------------------------------- armado
