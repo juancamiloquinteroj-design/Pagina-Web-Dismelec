@@ -12,7 +12,8 @@
 
   const texto = (...l) => l.filter(Boolean).join(' · ');
   function grupos(q) {
-    const mods = [...document.querySelectorAll('.admin-sidebar-link')].map((b) => ({ t: b.textContent.trim(), ir: () => adminIrAModulo(b.dataset.module) })).filter((x) => PR.coincide(q, x.t));
+    const mods = [...[...document.querySelectorAll('.admin-sidebar-link:not([hidden])')].map((b) => ({ t: b.textContent.trim(), ir: () => adminIrAModulo(b.dataset.module) })),
+      ...[...document.querySelectorAll('.admin-sidebar-sublink:not([hidden])')].map((b) => ({ t: b.textContent.trim(), ir: () => adminIrAModulo(b.dataset.sub, b.dataset.subTab) }))].filter((x) => PR.coincide(q, x.t));
     const proys = PA.proyectos().filter((p) => { const d = p.datos || {}; return PR.coincide(q, p.nombre, d.cliente, d.municipio, d.contrato); })
       .map((p) => ({ t: p.nombre, s: texto((p.datos || {}).cliente, (p.datos || {}).municipio), ir: () => PA.irA(p.id) }));
     const l = PP.propuestas(), props = (l || []).filter((p) => PR.coincide(q, p.numero, p.titulo, p.cliente, (p.contacto || {}).municipio))

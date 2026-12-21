@@ -4,19 +4,20 @@
 const PLAB = (() => {
   const E = (s) => PY.esc(s), $ = (id) => document.getElementById(id);
   const TABS = [
-    ['carga', 'Conductor por carga'], ['motor', 'Motores'], ['tabla', 'Tabla 310-16'], ['ductos', 'Ductos'],
+    ['circuitos', 'Circuitos: carga y motores'], ['tabla', 'Tabla 310-16'], ['ductos', 'Ductos'],
     ['tierra', 'Tierra de equipos'], ['acometida', 'Tierra de acometida'],
   ];
   const GUARDA = 'dismelec-lab';
   const BASE = {
-    carga: { p: 10, unidad: 'kW', fases: '3', v: 220, fp: 0.9, continua: true, mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, largo: '', caidaMax: 3 },
-    motor: { hp: '10', fases: '3', v: 220, prot: 'breaker', fs: true, mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, largo: '', caidaMax: 3 },
+    cond: { mat: 'cu', aisl: '90', term: 'auto', tamb: 30, n: 3, ducto: 'pvc40', caidaMax: 3 },
+    carga: { p: 10, unidad: 'kW', fases: '3', v: 220, fp: 0.9, continua: true, neutro: true, largo: '', par: 'auto' },
+    motor: { hp: '10', fases: '3', v: 220, prot: 'breaker', fs: true, largo: '', par: 'auto' },
     tabla: { ver: 'ambos', tamb: 30, n: 3, buscar: '' },
     ductos: { tipo: 'pvc40', filas: [{ n: 3, k: '8', tipo: 'thhn' }, { n: 1, k: '10', tipo: 'desnudo' }] },
     tierra: { prot: 60 },
     acometida: { modo: 'conductor', k: '2/0', mat: 'cu', paralelo: 1, i: 150, aisl: '75', tamb: 30 },
   };
-  let tab = 'carga', S = leer();
+  let tab = 'circuitos', S = leer();
   function leer() { try { const g = JSON.parse(localStorage.getItem(GUARDA) || '{}'); return Object.fromEntries(Object.entries(BASE).map(([k, v]) => [k, { ...v, ...(g[k] || {}) }])); } catch (e) { return JSON.parse(JSON.stringify(BASE)); } }
   const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify(S)); } catch (e) { /* sin espacio: no importa */ } };
 
@@ -30,7 +31,7 @@ const PLAB = (() => {
   // ---- controles
   const sel = (k, op, v) => `<select data-k="${k}">${op.map(([a, b]) => `<option value="${E(a)}"${String(a) === String(v) ? ' selected' : ''}>${E(b)}</option>`).join('')}</select>`;
   const inp = (k, v, x = '') => `<input type="number" data-k="${k}" value="${E(v)}" step="any" ${x}>`;
-  const campo = (t, h, ayuda = '') => `<label class="lab-c"><span>${t}${ayuda ? ` <i class="lab-ay" title="${E(ayuda)}">?</i>` : ''}</span>${h}</label>`;
+  const campo = (t, h, ayuda = '') => `<label class="lab-c"${ayuda ? ` title="${E(ayuda)}"` : ''}><span>${t}</span>${h}</label>`;
   const chk = (k, v, t) => `<label class="lab-chk"><input type="checkbox" data-k="${k}"${v ? ' checked' : ''}> ${t}</label>`;
   const OP = {
     mat: [['cu', 'Cobre'], ['al', 'Aluminio']],
@@ -38,88 +39,110 @@ const PLAB = (() => {
     term: [['auto', 'Automático (110-14(c))'], ['60', '60 °C'], ['75', '75 °C']],
     fases: [['1', 'Monofásico'], ['3', 'Trifásico']],
   };
-  const condiciones = (s) => `<div class="lab-grupo"><h3>Conductor e instalación</h3><div class="lab-f">
-    ${campo('Material', sel('mat', OP.mat, s.mat))}${campo('Aislamiento', sel('aisl', OP.aisl, s.aisl), 'Columna de la tabla 310-16 desde la que se aplican los factores.')}
-    ${campo('Terminales', sel('term', OP.term, s.term), 'Automático: 60 °C si el circuito es de 100 A o menos o el calibre está entre 14 y 1 AWG; 75 °C por encima. Si el equipo está marcado para 75 °C, escoge 75 °C.')}
-    ${campo('Temperatura ambiente (°C)', inp('tamb', s.tamb, 'min="0" max="85"'))}${campo('Conductores portadores en el ducto', inp('n', s.n, 'min="1" step="1"'), 'Fases y neutros que llevan corriente en la misma canalización (310-15(b)(2)). El conductor de tierra no cuenta.')}
-    ${campo('Longitud del circuito (m)', inp('largo', s.largo, 'min="0" placeholder="Opcional"'), 'Para la caída de tensión.')}${campo('Caída máxima (%)', inp('caidaMax', s.caidaMax, 'min="0.5" max="10"'), 'Recomendación de la NTC 2050: 3 % en circuitos ramales y 5 % en total.')}</div></div>`;
-
-  // ---- piezas de resultado
   const fila = (t, v, sub = '') => `<div class="lab-r"><span>${t}</span><strong>${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
   const nota = (t, mala) => `<p class="lab-nota${mala ? ' mala' : ''}">${t}</p>`;
-  function detalle(x, s) {
-    return `<table class="pa-tabla lab-det"><tbody>
-      <tr><td>Capacidad en tabla 310-16 (${s.aisl} °C, ${s.mat === 'al' ? 'aluminio' : 'cobre'})</td><td class="n">${A(x.base, 0)}</td></tr>
-      <tr><td>Factor por temperatura ambiente (${N(s.tamb, 0)} °C)</td><td class="n">× ${N(x.f1)}</td></tr>
-      <tr><td>Factor por ${N(s.n, 0)} conductores portadores</td><td class="n">× ${N(x.f2)}</td></tr>
-      <tr><td>Capacidad corregida</td><td class="n">${A(x.corr)}</td></tr>
-      <tr><td>Límite por los terminales (${x.tt} °C, 110-14(c))</td><td class="n">${A(x.lim, 0)}</td></tr>
-      <tr class="tot"><td>Capacidad final del conductor</td><td class="n">${A(x.final)}</td></tr></tbody></table>`;
-  }
-  function bloqueCaida(s, i, fases, k) {
-    const largo = num(s.largo);
-    if (!largo) return '';
-    const d = LAB.caida({ i, v: num(s.v), fases, mat: s.mat, k, largo }), max = num(s.caidaMax) || 3;
-    if (!d) return nota('No hay resistencia en la tabla 8 para ese calibre.');
-    const ok = d.pct <= max + 1e-9, otro = ok ? null : LAB.porCaida({ i, v: num(s.v), fases, mat: s.mat, k, largo }, max);
-    return `<div class="lab-grupo"><h3>Caída de tensión</h3>${fila('Caída con ' + cal(k), `${N(d.pct)} %`, `${N(d.dv)} V en ${N(largo, 0)} m · R = ${N(d.r, 4)} Ω/km`)}
-      ${ok ? nota(`Cumple con el ${N(max, 1)} %.`) : nota(`Pasa del ${N(max, 1)} %. ${otro ? `Por caída de tensión usa <b>${cal(otro.c.k)}</b> (${N(otro.pct)} %).` : 'Ningún calibre de la tabla 8 lo cumple: revisa la longitud o divide el circuito.'}`, true)}
-      <p class="lab-pie">Aproximada con la resistencia en c.c. a 75 °C (capítulo 9, tabla 8); no incluye la reactancia.</p></div>`;
-  }
 
-  // ---------------------------------------------------------------- conductor por carga
-  function vistaCarga() {
-    const s = S.carga;
-    return `<div class="lab-col"><div class="admin-card lab-form"><h2>Conductor por carga</h2><p class="pa-sub">Escribe la potencia y la tensión: calcula la corriente, aplica los factores de la NTC 2050 y te dice qué conductor, protección y tierra usar.</p>
-      <div class="lab-grupo"><h3>Carga</h3><div class="lab-f">
-        ${campo('Potencia', `<div class="lab-par">${inp('p', s.p, 'min="0"')}${sel('unidad', [['W', 'W'], ['kW', 'kW'], ['VA', 'VA'], ['kVA', 'kVA'], ['HP', 'HP']], s.unidad)}</div>`)}
-        ${campo('Sistema', sel('fases', OP.fases, s.fases))}${campo('Tensión (V)', inp('v', s.v, 'min="1"'), 'Trifásico: tensión entre fases. Monofásico: la tensión a la que se conecta la carga.')}
-        ${campo('Factor de potencia', inp('fp', s.fp, 'min="0.1" max="1" step="0.01"'), 'Solo para W, kW y HP.')}
-        ${chk('continua', s.continua, 'Carga continua (3 horas o más): × 125 % (210-19, 215-2)')}</div></div>
-      ${condiciones(s)}</div><div class="admin-card lab-res" id="lab-res"></div></div>`;
+  // ---------------------------------------------------------------- circuitos: carga general y motor lado a lado
+  const condiciones = () => { const c = S.cond; return `<div class="admin-card lab-cond-bar"><div class="lab-f lab-f-c">
+    ${campo('Material', sel('cond.mat', OP.mat, c.mat))}${campo('Aislamiento', sel('cond.aisl', OP.aisl, c.aisl), 'Columna de la tabla 310-16.')}
+    ${campo('Terminales', sel('cond.term', OP.term, c.term), 'Automático: 60 °C hasta 100 A o calibres 14 a 1 AWG; 75 °C por encima (110-14(c)). Si el equipo está marcado 75 °C, escoge 75 °C.')}
+    ${campo('T. ambiente °C', inp('cond.tamb', c.tamb, 'min="0" max="85"'))}${campo('Portadores en el ducto', inp('cond.n', c.n, 'min="1" step="1"'), 'Conductores que llevan corriente en la misma canalización. La tierra no cuenta.')}
+    ${campo('Ducto', sel('cond.ducto', Object.entries(LAB.DUCTOS).map(([k, [t]]) => [k, t.replace(/ \\(.*\\)/, '')]), c.ducto))}${campo('Caída máx. %', inp('cond.caidaMax', c.caidaMax, 'min="0.5" max="10"'), 'NTC 2050: 3 % en ramales, 5 % en total.')}</div></div>`; };
+
+  // Conductor final: por capacidad y, si se da la longitud, por caída de tensión; tierra y ducto
+  // par: 'auto' o número de conductores por fase. En paralelo: 1/0 o mayor (310-4), cada juego en su ducto.
+  const MAX_UNO = LAB.T.findIndex((z) => z.k === '500');
+  function uno({ id, ic, prot, fases, v, largo, excluir240, n, motor }) {
+    if (motor) prot = undefined; // 430-52: la protección del motor puede ser mayor que la capacidad del conductor
+    const c = S.cond, mat = c.mat, x = LAB.conductor({ i: id / n, prot: prot && n > 1 ? prot / n : prot, mat, aisl: c.aisl, term: c.term, tamb: num(c.tamb), n: Math.max(1, Math.round(num(c.n))), excluir240: excluir240 || n > 1, minimo: n > 1 ? '1/0' : '14' });
+    if (!x) return null;
+    let k = x.c.k, d = largo ? LAB.caida({ i: ic / n, v, fases, mat, k, largo }) : null, porCaida = false;
+    if (d && d.pct > num(c.caidaMax) + 1e-9) { const o = LAB.porCaida({ i: ic / n, v, fases, mat, k, largo }, num(c.caidaMax) || 3); if (o) { k = o.c.k; d = o; porCaida = true; } else return null; }
+    return { x, k, d, porCaida };
   }
-  function calcCarga() {
+  function resolver(p) {
+    let par = p.par === 'auto' ? 0 : Math.max(1, Math.round(num(p.par))), u = null;
+    if (par) u = uno({ ...p, n: par });
+    else for (par = 1; par <= 12; par++) { u = uno({ ...p, n: par }); if (u && LAB.T.findIndex((z) => z.k === u.k) <= MAX_UNO) break; }
+    if (!u) return null;
+    const { prot, hilos } = p, c = S.cond, mat = c.mat;
+    let { x, k, d, porCaida } = u;
+    const ix = (q) => LAB.T.findIndex((z) => z.k === q), te = prot && LAB.tierraEquipos(prot);
+    let tk = te && (mat === 'al' ? te.al : te.cu);
+    if (tk && porCaida) { const need = LAB.T[ix(tk)].cmil * (LAB.T[ix(k)].cmil / x.c.cmil), t2 = LAB.T.find((z) => z.cmil >= need - 1); if (t2) tk = t2.k; } // 250-122(b)
+    if (tk && ix(tk) > ix(k)) tk = k; // 250-122(a)
+    const filas = [{ n: hilos, k, tipo: 'thhn' }, ...(tk ? [{ n: 1, k: tk, tipo: 'thhn' }] : [])].filter((f) => LAB.CALIB_D.includes(f.k));
+    const du = LAB.ducto({ tipo: c.ducto, filas });
+    return { x, k, d, porCaida, tk, du: du.elegido, par };
+  }
+  const caja = (t, v, sub = '', cls = '') => `<div class="lab-k ${cls}"><span>${t}</span><strong>${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const mat = () => (S.cond.mat === 'al' ? 'Al' : 'Cu');
+  // Diagrama unifilar: protección → (contactor + relé) → cable → carga
+  function diagrama({ prot, polos, cable, ducto, carga, sub, motor, rele }) {
+    const W = 640, y = 58, txt = (x, yy, t, a = 'middle', c = '') => `<text x="${x}" y="${yy}" text-anchor="${a}" class="${c}">${E(t)}</text>`;
+    let s = `<line x1="14" y1="16" x2="14" y2="100" class="lab-bus"/>${txt(9, 112, 'Tablero', 'start', 'lab-s')}<line x1="14" y1="${y}" x2="70" y2="${y}"/>`;
+    // interruptor
+    s += `<circle cx="74" cy="${y}" r="3"/><line x1="76" y1="${y - 1}" x2="104" y2="${y - 14}"/><circle cx="108" cy="${y}" r="3"/><path d="M84 ${y - 20} q10 -8 20 0" class="lab-arc"/>`;
+    s += txt(91, y + 22, `${polos}P · ${prot} A`, 'middle', 'lab-b') + txt(91, y + 35, motor ? 'Breaker' : 'Breaker', 'middle', 'lab-s');
+    let x = 111;
+    if (motor) {
+      s += `<line x1="${x}" y1="${y}" x2="150" y2="${y}"/><line x1="150" y1="${y - 10}" x2="150" y2="${y + 10}"/><line x1="158" y1="${y - 10}" x2="158" y2="${y + 10}"/><line x1="158" y1="${y}" x2="186" y2="${y}"/>${txt(154, y - 16, 'Contactor', 'middle', 'lab-s')}`;
+      s += `<rect x="186" y="${y - 11}" width="30" height="22" rx="3"/><path d="M190 ${y} l4 -5 l4 10 l4 -10 l4 10 l4 -5" class="lab-arc"/>${txt(201, y + 26, `Relé ${rele}`, 'middle', 'lab-b')}`;
+      x = 216;
+    }
+    const x2 = W - 92;
+    s += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" class="lab-cable"/>`;
+    const mid = (x + x2) / 2;
+    s += txt(mid, y - 10, cable, 'middle', 'lab-b') + (ducto ? txt(mid, y + 18, ducto, 'middle', 'lab-s') : '');
+    if (motor) s += `<circle cx="${x2 + 30}" cy="${y}" r="26"/>${txt(x2 + 30, y + 6, 'M', 'middle', 'lab-m')}`;
+    else s += `<rect x="${x2}" y="${y - 24}" width="62" height="48" rx="6"/>${txt(x2 + 31, y + 5, 'Carga', 'middle', 'lab-b')}`;
+    s += txt(x2 + 31, y + 44, carga, 'middle', 'lab-b') + txt(x2 + 31, y + 57, sub, 'middle', 'lab-s');
+    return `<svg class="lab-diag" viewBox="0 0 ${W} 122" role="img" aria-label="Diagrama unifilar">${s}</svg>`;
+  }
+    function cableTexto(f, k, tk, neutro, par = 1) { const kc = (q) => (LAB.T.find((z) => z.k === q) || {}).kcmil; const u = (q) => `${q}${kc(q) ? ' kcmil' : ' AWG'}`; const j = `${f}×${u(k)}${neutro ? ` + N ${u(k)}` : ''}${tk ? ` + T ${u(tk)}` : ''}`; return `${par > 1 ? `${par} juegos de (${j})` : j} ${mat()} ${S.cond.aisl} °C`; }
+  const parOp = [['auto', 'Automático'], ...[1, 2, 3, 4, 5, 6, 8].map((n) => [String(n), String(n)])];
+  const ductoTxt = (r, largo) => (r.du ? `${r.par > 1 ? `${r.par} ductos` : 'Ducto'} ${r.du.t}" ${LAB.DUCTOS[S.cond.ducto][0].replace(/ \(.*\)/, '')}${largo ? ` · ${N(largo, 0)} m` : ''}` : '');
+  const condTxt = (r) => (r.par > 1 ? `${r.par} por fase · ${mm(r.k)}` : mm(r.k));
+
+  function vistaCircuitos() {
+    const a = S.carga, m = S.motor, hp = LAB.HP.filter(([k]) => (m.fases === '1' ? LAB.MONO[k] : LAB.TRI[k]));
+    return `${condiciones()}<div class="lab-dos">
+      <div class="admin-card lab-circ"><h2>Carga general</h2><div class="lab-f lab-f-c">
+        ${campo('Potencia', `<div class="lab-par">${inp('carga.p', a.p, 'min="0"')}${sel('carga.unidad', [['W', 'W'], ['kW', 'kW'], ['VA', 'VA'], ['kVA', 'kVA'], ['HP', 'HP']], a.unidad)}</div>`)}
+        ${campo('Sistema', sel('carga.fases', OP.fases, a.fases))}${campo('Tensión V', inp('carga.v', a.v, 'min="1"'))}${campo('FP', inp('carga.fp', a.fp, 'min="0.1" max="1" step="0.01"'))}${campo('Longitud m', inp('carga.largo', a.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('carga.par', parOp, a.par), 'Automático: un conductor por fase hasta 500 kcmil; si se necesita más, conductores en paralelo de 1/0 o mayor, cada juego en su ducto.')}</div>
+        <div class="lab-chks">${chk('carga.continua', a.continua, 'Carga continua (× 125 %)')}${chk('carga.neutro', a.neutro, 'Con neutro')}</div>
+        <div id="lab-res-carga"></div></div>
+      <div class="admin-card lab-circ"><h2>Motor</h2><div class="lab-f lab-f-c">
+        ${campo('Potencia', sel('motor.hp', hp.map(([k, , kw]) => [k, `${k} HP · ${N(kw, 2)} kW`]), m.hp))}${campo('Sistema', sel('motor.fases', OP.fases, m.fases))}${campo('Tensión V', inp('motor.v', m.v, 'min="1"'))}
+        ${campo('Protección', sel('motor.prot', Object.entries(LAB.PROT).map(([k, [t, p]]) => [k, `${t.replace('Interruptor automático de tiempo inverso', 'Breaker').replace('Interruptor de disparo instantáneo', 'Disparo instantáneo')} ${p} %`]), m.prot))}${campo('Longitud m', inp('motor.largo', m.largo, 'min="0" placeholder="—"'))}${campo('Conductores por fase', sel('motor.par', parOp, m.par), 'Automático: un conductor por fase hasta 500 kcmil; si se necesita más, conductores en paralelo de 1/0 o mayor.')}</div>
+        <div class="lab-chks">${chk('motor.fs', m.fs, 'Factor de servicio ≥ 1,15')}</div>
+        <div id="lab-res-motor"></div></div></div>`;
+  }
+  const caidaTxt = (r) => (r.d ? `Caída ${N(r.d.pct, 1)} %` : 'Sin longitud: no se revisa la caída');
+  function calcCargaC() {
     const s = S.carga, fases = +s.fases, v = num(s.v), i = LAB.corriente({ p: num(s.p), unidad: s.unidad, v, fases, fp: num(s.fp) || 1 });
     if (!(i > 0)) return nota('Escribe la potencia y la tensión.');
-    const di = s.continua ? i * 1.25 : i, prot = LAB.estandarArriba(di);
-    const x = LAB.conductor({ i: di, prot, mat: s.mat, aisl: s.aisl, term: s.term, tamb: num(s.tamb), n: Math.max(1, Math.round(num(s.n))) });
-    const t = prot && LAB.tierraEquipos(prot);
-    return `${fila('Corriente de la carga', A(i, 2), fases === 3 ? `I = P / (√3 · V${s.unidad === 'kVA' || s.unidad === 'VA' ? '' : ' · FP'})` : `I = P / (V${s.unidad === 'kVA' || s.unidad === 'VA' ? '' : ' · FP'})`)}
-      ${s.continua ? fila('Corriente de diseño (× 125 %)', A(di, 2)) : ''}
-      ${fila('Protección', prot ? `${prot} A` : '—', 'Capacidad normalizada inmediatamente superior (240-6)')}
-      ${x ? `<div class="lab-dest"><span>Conductor</span><strong>${cal(x.c.k)}</strong><small>${mm(x.c.k)} · ${s.mat === 'al' ? 'aluminio' : 'cobre'} ${s.aisl} °C</small></div>${detalle(x, s)}` : nota('Ningún calibre de la tabla lleva esa corriente con estas condiciones: usa conductores en paralelo o cambia las condiciones.', true)}
-      ${t ? fila('Conductor de tierra de equipos', `${cal(s.mat === 'al' ? t.al : t.cu)}`, `Tabla 250-122 para ${prot} A`) : ''}
-      ${x ? bloqueCaida(s, i, fases, x.c.k) : ''}`;
+    const id = s.continua ? i * 1.25 : i, prot = LAB.estandarArriba(id), hilos = fases === 3 ? 3 : 2, neutro = !!s.neutro && fases === 3;
+    const r = resolver({ id, ic: i, prot, fases, v, largo: num(s.largo), hilos: hilos + (neutro ? 1 : 0), par: s.par || 'auto' });
+    if (!r) return nota((s.par && s.par !== 'auto' ? 'Con esos conductores por fase no alcanza: sube la cantidad o déjalo en Automático.' : 'Ningún calibre ni juego en paralelo lleva esa corriente con estas condiciones.'), true);
+    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1;
+    return `<div class="lab-ks">${caja('Corriente', A(i), s.continua ? `Diseño ${A(id)}` : '')}${caja('Protección', `${polos}P · ${prot} A`)}${caja('Conductor', cal(r.k), r.porCaida ? `Subido por caída de tensión${r.par > 1 ? ` · ${r.par} por fase` : ''}` : condTxt(r), 'lab-k-dest')}${caja('Tierra', r.tk ? cal(r.tk) : '—')}</div>
+      <p class="lab-lin">${caidaTxt(r)}${r.du ? ` · ${r.par > 1 ? `${r.par} ductos de` : 'Ducto'} ${r.du.t}" (${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''})` : ''}</p>
+      ${diagrama({ prot, polos, cable: cableTexto(hilos, r.k, r.tk, neutro, r.par), ducto: ductoTxt(r, num(s.largo)), carga: `${N(num(s.p), 2)} ${s.unidad}`, sub: `${N(v, 0)} V ${fases === 3 ? '3F' : '1F'}` })}`;
   }
-
-  // ---------------------------------------------------------------- motores
-  function vistaMotor() {
-    const s = S.motor, hp = LAB.HP.filter(([k]) => (s.fases === '1' ? LAB.MONO[k] : LAB.TRI[k]));
-    return `<div class="lab-col"><div class="admin-card lab-form"><h2>Motores</h2><p class="pa-sub">Corriente de plena carga de las tablas 430-148 y 430-150, conductor al 125 % (430-22), protección (430-52), relé térmico (430-32) y tierra (250-122).</p>
-      <div class="lab-grupo"><h3>Motor</h3><div class="lab-f">
-        ${campo('Sistema', sel('fases', OP.fases, s.fases))}${campo('Potencia', sel('hp', hp.map(([k, , kw]) => [k, `${k} HP (${N(kw, 2)} kW)`]), s.hp))}
-        ${campo('Tensión (V)', inp('v', s.v, 'min="1"'), 'Las tablas traen 115, 200, 208, 230, 460 y 575 V; 220–240 V usan la de 230 V y 440–480 V la de 460 V.')}
-        ${campo('Protección contra cortocircuito', sel('prot', Object.entries(LAB.PROT).map(([k, [t, p]]) => [k, `${t} (${p} %)`]), s.prot))}
-        ${chk('fs', s.fs, 'Factor de servicio ≥ 1,15 o elevación de temperatura ≤ 40 °C (relé al 125 %)')}</div></div>
-      ${condiciones(s)}</div><div class="admin-card lab-res" id="lab-res"></div></div>`;
-  }
-  function calcMotor() {
+  function calcMotorC() {
     const s = S.motor, fases = +s.fases, v = num(s.v), m = LAB.corrienteMotor({ hp: s.hp, fases, v });
     if (!m) return nota('Esa potencia no está en la tabla para este sistema.');
-    const ic = m.i * 1.25, [tp, pct] = LAB.PROT[s.prot], max = (m.i * pct) / 100, std = LAB.estandarArriba(max), rel = m.i * (s.fs ? 1.25 : 1.15);
-    const x = LAB.conductor({ i: ic, mat: s.mat, aisl: s.aisl, term: s.term, tamb: num(s.tamb), n: Math.max(1, Math.round(num(s.n))), excluir240: true });
-    let t = std && LAB.tierraEquipos(std), tk = t && (s.mat === 'al' ? t.al : t.cu);
-    if (x && tk && LAB.T.findIndex((c) => c.k === tk) > LAB.T.indexOf(x.c)) tk = x.c.k; // 250-122(a): no mayor que los de fase
-    return `${fila('Corriente de plena carga', A(m.i, 2), m.estimada ? `Estimada desde la columna de ${m.vt} V (la tabla no trae ${N(v, 0)} V)` : `Tabla ${fases === 3 ? '430-150' : '430-148'}, columna de ${m.vt} V`)}
-      ${m.estimada ? nota('La tabla no trae esta tensión: el valor se escaló desde la columna más cercana. Confírmalo con la placa del motor.', true) : ''}
-      ${fila('Corriente para el conductor (× 125 %)', A(ic, 2), '430-22')}
-      ${x ? `<div class="lab-dest"><span>Conductor</span><strong>${cal(x.c.k)}</strong><small>${mm(x.c.k)} · ${s.mat === 'al' ? 'aluminio' : 'cobre'} ${s.aisl} °C</small></div>${detalle(x, s)}` : nota('Ningún calibre lleva esa corriente con estas condiciones.', true)}
-      <div class="lab-grupo"><h3>Protección (430-52)</h3>${fila(tp, `máx. ${A(max)}`, `${pct} % de ${A(m.i, 2)}`)}${fila('Capacidad normalizada', std ? `${std} A` : '—', std && std !== max ? 'Si el máximo no es normalizado se permite el inmediatamente superior (430-52(c)(1) excepción 1)' : '')}</div>
-      <div class="lab-grupo"><h3>Sobrecarga (430-32)</h3>${fila('Relé térmico', `máx. ${A(rel)}`, `${s.fs ? 125 : 115} % de la corriente de placa (aquí, la de tabla)`)}</div>
-      ${tk ? fila('Conductor de tierra de equipos', cal(tk), `Tabla 250-122 para ${std} A`) : ''}
-      ${x ? bloqueCaida({ ...s, v }, m.i, fases, x.c.k) : ''}
-      <p class="lab-pie">Para el relé térmico usa la corriente de la placa del motor; para el conductor y la protección se usa la de tabla (430-6).</p>`;
+    const [, pct] = LAB.PROT[s.prot], prot = LAB.estandarArriba((m.i * pct) / 100), rele = m.i * (s.fs ? 1.25 : 1.15), hilos = fases === 3 ? 3 : 2;
+    const r = resolver({ id: m.i * 1.25, ic: m.i, prot, fases, v, largo: num(s.largo), excluir240: true, hilos, par: s.par || 'auto', motor: true });
+    if (!r) return nota(s.par && s.par !== 'auto' ? 'Con esos conductores por fase no alcanza: sube la cantidad o déjalo en Automático.' : 'Ningún calibre lleva esa corriente.', true);
+    const polos = fases === 3 ? 3 : v > 150 ? 2 : 1, tipo = s.prot === 'breaker' || s.prot === 'instantaneo' ? '' : ' (fusible)';
+    return `<div class="lab-ks">${caja('Corriente', A(m.i), m.estimada ? 'Estimada: confirma con la placa' : `Tabla, ${m.vt} V`, m.estimada ? 'lab-k-av' : '')}${caja('Protección', `${polos}P · ${prot} A`, `máx. ${pct} %${tipo}`)}${caja('Conductor', cal(r.k), r.porCaida ? `Subido por caída de tensión${r.par > 1 ? ` · ${r.par} por fase` : ''}` : condTxt(r), 'lab-k-dest')}${caja('Tierra', r.tk ? cal(r.tk) : '—')}${caja('Relé térmico', A(rele), `${s.fs ? 125 : 115} % de la placa`)}</div>
+      <p class="lab-lin">${caidaTxt(r)}${r.du ? ` · ${r.par > 1 ? `${r.par} ductos de` : 'Ducto'} ${r.du.t}" (${N(r.du.pct, 0)} %${r.par > 1 ? ' c/u' : ''})` : ''}</p>
+      ${diagrama({ prot, polos, motor: true, rele: A(rele), cable: cableTexto(hilos, r.k, r.tk, false, r.par), ducto: ductoTxt(r, num(s.largo)), carga: `${s.hp} HP`, sub: `${N(v, 0)} V ${fases === 3 ? '3F' : '1F'}` })}`;
   }
+  const calcCircuitos = () => { const a = $('lab-res-carga'), b = $('lab-res-motor'); if (a) a.innerHTML = calcCargaC(); if (b) b.innerHTML = calcMotorC(); return null; };
+
 
   // ---------------------------------------------------------------- tabla 310-16 interactiva
   function vistaTabla() {
@@ -211,15 +234,18 @@ const PLAB = (() => {
   }
 
   // ---------------------------------------------------------------- armado
-  const VISTA = { carga: [vistaCarga, calcCarga], motor: [vistaMotor, calcMotor], tabla: [vistaTabla, calcTabla], ductos: [vistaDuctos, calcDuctos], tierra: [vistaTierra, calcTierra], acometida: [vistaAcometida, calcAcometida] };
+  const VISTA = { circuitos: [vistaCircuitos, calcCircuitos], tabla: [vistaTabla, calcTabla], ductos: [vistaDuctos, calcDuctos], tierra: [vistaTierra, calcTierra], acometida: [vistaAcometida, calcAcometida] };
   function pintar() {
     const m = $('modulo-laboratorio'); if (!m) return;
     m.innerHTML = `<div class="lab"><div class="admin-tabs">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-lab-tab="${k}">${t}</button>`).join('')}</div>
       <div class="lab-cuerpo">${VISTA[tab][0]()}</div><p class="lab-pie lab-aviso">Herramienta de apoyo basada en la NTC 2050. Verifica siempre con la norma vigente, el RETIE y los datos del fabricante.</p></div>`;
     calcular();
   }
-  function calcular() { const r = $('lab-res'); if (r) { try { r.innerHTML = VISTA[tab][1](); } catch (e) { r.innerHTML = nota(`No se pudo calcular: ${E(e.message)}`, true); } } }
-  function poner(ruta, v) { const p = ruta.split('.'); let o = S[tab]; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; }
+  function calcular() {
+    const r = $('lab-res');
+    try { const h = VISTA[tab][1](); if (r && h != null) r.innerHTML = h; } catch (e) { (r || $('lab-res-carga') || {}).innerHTML = nota(`No se pudo calcular: ${E(e.message)}`, true); }
+  }
+  function poner(ruta, v) { const p = ruta.split('.'); let o = tab === 'circuitos' ? S : S[tab]; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; }
   let listo = false;
   function enganchar() {
     const m = $('modulo-laboratorio'); if (!m || listo) return; listo = true;
@@ -227,8 +253,8 @@ const PLAB = (() => {
       const el = ev.target, k = el.dataset.k; if (!k) return;
       poner(k, el.type === 'checkbox' ? el.checked : el.value); guardar();
       // Cambios que cambian el formulario mismo
-      if ((tab === 'motor' && k === 'fases') || (tab === 'acometida' && k === 'modo')) {
-        if (tab === 'motor' && !(S.motor.fases === '1' ? LAB.MONO : LAB.TRI)[S.motor.hp]) S.motor.hp = S.motor.fases === '1' ? '1' : '1/2';
+      if (k === 'motor.fases' || (tab === 'acometida' && k === 'modo')) {
+        if (k === 'motor.fases' && !(S.motor.fases === '1' ? LAB.MONO : LAB.TRI)[S.motor.hp]) S.motor.hp = S.motor.fases === '1' ? '1' : '1/2';
         pintar(); return;
       }
       calcular();
@@ -243,7 +269,7 @@ const PLAB = (() => {
     });
   }
   function marcarMenu() { document.querySelectorAll('.admin-sidebar-sublink[data-sub="laboratorio"]').forEach((l) => l.classList.toggle('active', l.dataset.subTab === tab)); }
-  function irA(t) { if (VISTA[t]) { tab = t; if (!$('modulo-laboratorio').hidden) pintar(); } }
+  function irA(t) { if (t === 'carga' || t === 'motor') t = 'circuitos'; if (VISTA[t]) { tab = t; if (!$('modulo-laboratorio').hidden) pintar(); } }
   function mostrar() { enganchar(); pintar(); }
   return { mostrar, irA, tabActual: () => tab };
 })();

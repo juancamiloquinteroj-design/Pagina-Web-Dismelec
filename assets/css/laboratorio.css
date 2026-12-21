@@ -43,3 +43,34 @@
 .lab-t td.lab-hit small{color:#dbeafe}
 .lab-facs{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px}
 @media (max-width:900px){.lab-facs{grid-template-columns:1fr}}
+/* Circuitos compactos: condiciones arriba, carga y motor lado a lado */
+.lab-cond-bar{padding:10px 14px !important;margin-bottom:12px}
+.lab-f-c{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px 10px}
+.lab-f-c .lab-c{font-size:11px;gap:2px}
+.lab-f-c .lab-c select,.lab-f-c .lab-c input{font-size:13px;padding:4px 6px;height:30px}
+.lab-c[title]{cursor:help}
+.lab-dos{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+@media (max-width:1150px){.lab-dos{grid-template-columns:1fr}}
+.lab-circ{padding:12px 14px !important}
+.lab-circ h2{font-size:15px;margin:0 0 8px}
+.lab-chks{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 2px}
+.lab-chks .lab-chk{grid-column:auto;font-size:12.5px}
+.lab-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:10px}
+.lab-k{border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}
+.lab-k span{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b7280);font-weight:600}
+.lab-k strong{font-size:17px;line-height:1.25;white-space:nowrap}
+.lab-k small{font-size:10.5px;color:var(--muted,#6b7280);line-height:1.25}
+.lab-k-dest{background:#eff6ff;border-color:#93c5fd}.lab-k-dest strong{color:#1d4ed8}
+.lab-k-av{background:#fff7ed;border-color:#fdba74}
+:root[data-theme="dark"] .lab-k-dest{background:#172554;border-color:#1e3a8a}:root[data-theme="dark"] .lab-k-dest strong{color:#93c5fd}
+:root[data-theme="dark"] .lab-k-av{background:#3b2a12;border-color:#9a3412}
+.lab-lin{font-size:12px;color:var(--muted,#6b7280);margin:6px 0 0}
+.lab-diag{width:100%;height:auto;margin-top:8px;border-top:1px dashed var(--border,#e5e7eb);padding-top:6px;color:var(--ink,#0f172a)}
+.lab-diag line,.lab-diag circle,.lab-diag rect,.lab-diag path{stroke:currentColor;stroke-width:1.6;fill:none}
+.lab-diag .lab-bus{stroke-width:4}
+.lab-diag .lab-cable{stroke:#1d4ed8;stroke-width:2.4}
+.lab-diag .lab-arc{stroke-width:1.2}
+.lab-diag text{fill:currentColor;font-family:inherit;stroke:none}
+.lab-diag .lab-b{font-size:11px;font-weight:700}
+.lab-diag .lab-s{font-size:9.5px;fill:#6b7280}
+.lab-diag .lab-m{font-size:20px;font-weight:700}

@@ -268,11 +268,13 @@ function adminGrupoMenu(link, abrir) {
 // subTab: submódulo dentro del módulo (p. ej. compras > ordenes)
 function adminIrAModulo(nombre, subTab) {
   if (typeof PERM !== 'undefined' && PERM.yo() && !PERM.puedeModulo(nombre)) nombre = 'panel-principal';
-  document.querySelectorAll('.admin-sidebar-link').forEach(l => l.classList.toggle('active', l.dataset.module === nombre));
-  const grupo = document.querySelector(`.admin-sidebar-grupo[data-module="${nombre}"]`);
+  // Módulos que viven dentro del grupo de otro (Dimensionamiento solar está en Laboratorio Eléctrico)
+  const padre = { solar: 'laboratorio' }[nombre] || nombre;
+  document.querySelectorAll('.admin-sidebar-link').forEach(l => l.classList.toggle('active', l.dataset.module === padre));
+  const grupo = document.querySelector(`.admin-sidebar-grupo[data-module="${padre}"]`);
   if (grupo && grupo.getAttribute('aria-expanded') !== 'true') adminGrupoMenu(grupo, true);
   const sub = subTab || (nombre === 'compras' && typeof PCO !== 'undefined' ? PCO.tabActual() : nombre === 'laboratorio' && typeof PLAB !== 'undefined' ? PLAB.tabActual() : '');
-  document.querySelectorAll('.admin-sidebar-sublink').forEach(l => l.classList.toggle('active', l.dataset.sub === nombre && l.dataset.subTab === sub));
+  document.querySelectorAll('.admin-sidebar-sublink').forEach(l => l.classList.toggle('active', l.dataset.sub === nombre && (l.dataset.subTab || '') === (sub || '')));
   document.querySelectorAll('.admin-module').forEach(m => m.hidden = m.id !== `modulo-${nombre}`);
   // "Publicar cambios" solo tiene sentido en Parametrización -- en el
   // resto de los módulos no hay nada de content.json para publicar.
