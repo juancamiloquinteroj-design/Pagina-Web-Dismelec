@@ -1,0 +1,58 @@
+/* DISMELEC -- Usuarios, roles y permisos (admin-usuarios.js) */
+.pu-tabs{margin:4px 0 12px}
+.pu-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pu-cab h2{margin:0}.pu-cab .der{margin-left:auto;display:flex;gap:8px;align-items:center}
+.pu-tabla td{vertical-align:middle}
+.pu-tabla td small{display:block;color:var(--muted);font-size:11px}
+.pu-tabla .admin-user-avatar{float:left;margin-right:10px;width:32px;height:32px}
+.pu-rol{background:var(--bg-soft-2)}
+.pu-rol-admin{background:rgba(25,118,216,.14);color:#0f5fc2}
+.pu-rol-gerencia{background:rgba(124,77,255,.13);color:#5b34c9}
+.pu-rol-compras{background:rgba(230,126,34,.15);color:#a35410}
+.pu-rol-ingeniero{background:rgba(28,154,91,.14);color:#14764a}
+.pu-rol-contabilidad{background:rgba(0,150,170,.14);color:#0b6f7e}
+:root[data-theme="dark"] .pu-rol-admin{color:#7db8f7}:root[data-theme="dark"] .pu-rol-gerencia{color:#b9a3ff}
+:root[data-theme="dark"] .pu-rol-compras{color:#f3b06a}:root[data-theme="dark"] .pu-rol-ingeniero{color:#5fd39a}:root[data-theme="dark"] .pu-rol-contabilidad{color:#6fd3e0}
+.pu-ex-chip{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:#b26a00}
+:root[data-theme="dark"] .pu-ex-chip{color:#f5bd5c}
+
+/* matriz de permisos */
+.pu-matriz th,.pu-matriz td{padding:7px 10px}
+.pu-matriz .c{text-align:center}
+.pu-matriz tbody th{font-weight:600;text-align:left;white-space:nowrap}
+.pu-na{color:var(--muted);opacity:.5}
+.pu-matriz td.pu-ex{background:rgba(245,166,35,.14);box-shadow:inset 0 0 0 1.5px rgba(214,137,16,.65);border-radius:6px;position:relative}
+.pu-matriz td.pu-ex::after{content:"●";position:absolute;top:1px;right:4px;font-size:9px;color:#d68910}
+.pu-sw{display:inline-block;position:relative;width:34px;height:19px;cursor:pointer;vertical-align:middle}
+.pu-sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pu-sw i{position:absolute;inset:0;border-radius:99px;background:var(--border);transition:background .15s}
+.pu-sw i::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.pu-sw input:checked+i{background:var(--blue-600,#1976d8)}
+.pu-sw input:checked+i::after{transform:translateX(15px)}
+.pu-sw input:focus-visible+i{outline:2px solid var(--blue-600,#1976d8);outline-offset:2px}
+.pu-sw input:disabled{cursor:default}.pu-sw input:disabled+i{opacity:.55}
+
+/* roles: lista a la izquierda, matriz a la derecha */
+.pu-roles{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:900px){.pu-roles{grid-template-columns:1fr}}
+.pu-lista-roles h2{margin-bottom:8px}
+.pu-rol-btn{display:grid;grid-template-columns:1fr auto;gap:0 8px;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:9px;padding:9px 10px;cursor:pointer;font:inherit;color:var(--ink);margin-bottom:4px}
+.pu-rol-btn small{grid-column:1;color:var(--muted);font-size:11px;line-height:1.35}
+.pu-rol-btn span{grid-row:1/3;grid-column:2;align-self:center;font-size:11px;font-weight:700;color:var(--muted);background:var(--bg-soft-2);border-radius:99px;padding:1px 8px}
+.pu-rol-btn:hover{background:var(--bg-soft)}
+.pu-rol-btn.active{background:var(--blue-100);border-color:rgba(25,118,216,.35)}
+
+/* diálogo de una persona */
+.pu-dlg{width:min(860px,calc(100vw - 24px))}
+.pu-dlg form{max-height:calc(100vh - 60px);overflow:auto}
+.pu-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:6px 0 2px}
+.pu-campos label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--body)}
+.pu-campos select,.pu-campos input{font:inherit;font-size:13px;font-weight:400;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.pu-campos :disabled{opacity:.65}
+@media (max-width:600px){.pu-campos{grid-template-columns:1fr}}
+.pu-nota{font-size:12px!important;color:var(--muted)}
+.pu-ley{font-size:11.5px;color:var(--muted);margin-left:auto}
+.pu-proy{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px}
+.pu-proy b{width:100%}
+.pu-aud ul{margin:0;padding-left:16px}.pu-aud li{font-size:12px}
+.pu-aud td{vertical-align:top}

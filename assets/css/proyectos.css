@@ -426,3 +426,13 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 @media (prefers-reduced-motion:reduce){.av-toast,.av-toast.sale{animation:none}.av-barra{display:none}}
 .av-t em.grande{font-size:24px;line-height:1.2}
 .av-stk .stk-img{width:64px;height:64px;margin-top:2px}
+/* Lista de proyectos: filtro por estado y eliminar desde la fila */
+.pa-estados{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px;padding:0 14px}
+.pa-estado{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.pa-estado b{font-weight:700;color:var(--muted);margin-left:3px}
+.pa-estado:hover{background:var(--bg-soft)}
+.pa-estado.active{background:var(--blue-100);border-color:rgba(25,118,216,.4);color:var(--blue-600)}
+.pa-estado.active b{color:var(--blue-600)}
+.pa-borrar-proy{border:0;background:none;color:var(--muted);padding:6px;border-radius:8px;cursor:pointer;line-height:0}
+.pa-borrar-proy svg{width:17px;height:17px}
+.pa-borrar-proy:hover{background:rgba(192,57,43,.1);color:#c0392b}

@@ -28,23 +28,39 @@ const PCO = (() => {
     const docs = (s) => s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
     const malo = (e) => { raiz().innerHTML = `<div class="pa oc"><div class="admin-card"><h2>No se pudo abrir Compras</h2><p class="pa-sub">${E(error(e))}</p></div></div>`; };
     soltar.push(cfgRef().onSnapshot((d) => { cfg = { ...OC.AJUSTES, ...(d.data() || {}) }; listo1('cfg'); }, malo));
-    soltar.push(ordRef().onSnapshot((s) => { ords = docs(s).sort((a, b) => String(b.numero || '').localeCompare(String(a.numero || ''), 'es', { numeric: true })); listo1('ords'); }, malo));
-    soltar.push(provRef().onSnapshot((s) => { provs = docs(s).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')); listo1('provs'); }, malo));
+    // Alcance de datos: todo, solo proyectos asignados (una consulta por proyecto) o solo lo propio
+    const ordenar = (l) => l.sort((a, b) => String(b.numero || '').localeCompare(String(a.numero || ''), 'es', { numeric: true }));
+    const al = PERM.alcance();
+    if (al === 'todos') soltar.push(ordRef().onSnapshot((s) => { ords = ordenar(docs(s)); listo1('ords'); }, malo));
+    else if (al === 'propios') soltar.push(ordRef().where('creado_uid', '==', yo.uid).onSnapshot((s) => { ords = ordenar(docs(s)); listo1('ords'); }, malo));
+    else {
+      const partes = {}, mios = PERM.misProyectos();
+      if (!mios.length) { ords = []; listo1('ords'); }
+      mios.forEach((pid) => soltar.push(ordRef().where('proyecto', '==', pid).onSnapshot((s) => { partes[pid] = docs(s); ords = ordenar([].concat(...Object.values(partes))); if (Object.keys(partes).length === mios.length) listo1('ords'); }, malo)));
+    }
+    soltar.push(provRef().onSnapshot((s) => { provs = docs(s).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')); listo1('provs'); }, (e) => { provs = []; listo1('provs'); console.warn(e); }));
     // materiales de la biblioteca de APUs, para llenar las líneas
     com().doc('insumos_mat').get().then((d) => { try { mats = JSON.parse((d.data() || {}).datos || '[]').map((v) => ({ cod: v[1] || '', nombre: v[2] || '', und: v[3] || '', precio: N(v[4]) })).filter((x) => x.nombre); } catch { mats = []; } if (O) pintarMats(); }).catch(() => { mats = []; });
     dismelecDb.collection('usuarios').where('rol', '==', 'admin').get().then((s) => { equipo = s.docs.map((d) => ({ uid: d.id, nombre: d.data().nombre || d.data().email || '' })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); }).catch(() => {});
   }
   const proyectos = () => (typeof PA !== 'undefined' ? PA.proyectos() : []);
   const nomProy = (id) => (proyectos().find((p) => p.id === id) || {}).nombre || '';
-  const puedeAprobar = () => !(cfg.aprobadores || []).length || cfg.aprobadores.includes(yo.uid);
-  const editable = () => O && OC.EDITABLE.includes(O.estado || 'borrador');
+  // Permisos (permisos.js). Aprobar: permiso + tope personal (en pesos; las órdenes en dólares necesitan a alguien sin tope).
+  const puede = (k) => PERM.puede(k);
+  const puedeAprobar = (o = O) => { if (!puede('oc.aprobar')) return false; const t = PERM.tope(); return !t || (o.moneda !== 'USD' && OC.totales(o).total <= t); };
+  const propia = (o) => !!o && (o.nuevo || o.creado_uid === yo.uid);
+  const puedeEditar = (o = O) => puede('oc.editar') || (puede('oc.crear') && propia(o));
+  const editable = () => O && OC.EDITABLE.includes(O.estado || 'borrador') && puedeEditar();
 
   // ------------------------------------------------------------ pantalla
+  // pestañas según permisos: Ajustes solo administrador; destinos quien hace órdenes
+  const tabsVisibles = () => TABS.filter(([k]) => (k === 'ordenes' ? puede('oc.ver') : k === 'proveedores' ? puede('proveedores.ver') || puede('oc.ver') : k === 'destinos' ? puede('oc.crear') || puede('oc.editar') : PERM.esAdmin()));
   function pintar() {
     if (!yo || (faltan && faltan.size)) return;
+    const vis = tabsVisibles(); if (!vis.some((x) => x[0] === tab) && vis.length) tab = vis[0][0];
     if (O) { pintarOrden(); return; }
     raiz().innerHTML = `<div class="pa oc"><h1 class="solo-lector">Compras</h1>
-      <div class="admin-tabs con-acc">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}<div class="der"><span id="oc-estado"></span></div></div>
+      <div class="admin-tabs con-acc">${tabsVisibles().map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}<div class="der"><span id="oc-estado"></span></div></div>
       <div id="oc-cuerpo"></div></div>`;
     ({ ordenes: pintarOrdenes, proveedores: pintarProveedores, destinos: pintarDestinos, ajustes: pintarAjustes })[tab]();
   }
@@ -69,7 +85,7 @@ const PCO = (() => {
     const l = filtradas();
     const fila = (o) => {
       const r = o.resumen || {}, v = OC.vencida(o), p = o.proveedor || {}, d = o.destino || {};
-      return `<tr data-abrir="${E(o.id)}" class="${v ? 'oc-venc' : ''}"><td><strong>${E(o.numero || 'Sin número')}</strong>${N(o.version) > 1 ? `<small>Versión ${N(o.version)}</small>` : ''}</td><td>${fecha(o.fecha)}</td><td>${E(p.nombre || '—')}${p.nit ? `<small>NIT ${E(p.nit)}</small>` : ''}</td><td>${E(nomProy(o.proyecto) || o.centro || '')}</td><td>${E(d.nombre || '')}${d.municipio ? `<small>${E(d.municipio)}</small>` : ''}</td><td>${fecha(o.entrega)}${v ? '<small class="oc-rojo">Atrasada</small>' : ''}</td><td>${chip(o.estado)}</td><td class="n">${OC.dinero(r.total, o)}</td><td class="n">${r.lineas ? `<span class="oc-barra" title="${OC.cant(r.pct, 0)} % recibido"><i style="width:${Math.min(100, N(r.pct))}%"></i></span><small>${OC.cant(r.pct, 0)} %</small>` : ''}</td><td class="n"><button type="button" class="pc-mini" data-pdf="${E(o.id)}">PDF</button></td></tr>`;
+      return `<tr data-abrir="${E(o.id)}" class="${v ? 'oc-venc' : ''}"><td><strong>${E(o.numero || 'Sin número')}</strong>${N(o.version) > 1 ? `<small>Versión ${N(o.version)}</small>` : ''}</td><td>${fecha(o.fecha)}</td><td>${E(p.nombre || '—')}${p.nit ? `<small>NIT ${E(p.nit)}</small>` : ''}</td><td>${E(nomProy(o.proyecto) || o.centro || '')}</td><td>${E(d.nombre || '')}${d.municipio ? `<small>${E(d.municipio)}</small>` : ''}</td><td>${fecha(o.entrega)}${v ? '<small class="oc-rojo">Atrasada</small>' : ''}</td><td>${chip(o.estado)}</td><td class="n">${OC.dinero(r.total, o)}</td><td class="n">${r.lineas ? `<span class="oc-barra" title="${OC.cant(r.pct, 0)} % recibido"><i style="width:${Math.min(100, N(r.pct))}%"></i></span><small>${OC.cant(r.pct, 0)} %</small>` : ''}</td><td class="n">${puede('oc.exportar') ? `<button type="button" class="pc-mini" data-pdf="${E(o.id)}">PDF</button>` : ''}</td></tr>`;
     };
     $('oc-cuerpo').innerHTML = `<div class="oc-kpis">${kpi('Órdenes abiertas', abiertas.length, 'aprobadas, enviadas o en recepción', 'abiertas')}${kpi('Pendientes de aprobación', pend.length, pend.length ? OC.dinero(pend.reduce((s, o) => s + enCop(o), 0)) : 'nada por aprobar', 'pendiente', pend.length ? 'aviso' : '')}${kpi('Entregas atrasadas', venc.length, venc.length ? 'pasó la fecha y falta material' : 'todo a tiempo', 'vencidas', venc.length ? 'malo' : '')}${kpi('Comprometido este mes', OC.dinero(mes), new Date().toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }), '')}</div>
       ${venc.length ? `<div class="oc-alerta"><b>⚠ ${PY.plural(venc.length, 'entrega atrasada', 'entregas atrasadas')}:</b> ${venc.slice(0, 4).map((o) => `<button type="button" class="oc-link" data-abrir="${E(o.id)}">${E(o.numero)} · ${E((o.proveedor || {}).nombre || '')} (${fecha(o.entrega)})</button>`).join(' ')}${venc.length > 4 ? ` y ${venc.length - 4} más` : ''}</div>` : ''}
@@ -79,7 +95,7 @@ const PCO = (() => {
         <select data-f="proyecto">${opciones(proyectos().map((p) => [p.id, p.nombre]), f.proyecto, 'Todos los proyectos')}</select>
         <select data-f="prov">${opciones(provs.map((p) => [p.id, p.nombre]), f.prov, 'Todos los proveedores')}</select>
         <label class="oc-fecha">Desde<input type="date" data-f="desde" value="${E(f.desde)}"></label><label class="oc-fecha">Hasta<input type="date" data-f="hasta" value="${E(f.hasta)}"></label>
-        <span class="der"><button type="button" class="pc-mini" data-a="excel-lista">Excel</button><button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva orden</button></span></div>
+        <span class="der">${puede('oc.exportar') ? '<button type="button" class="pc-mini" data-a="excel-lista">Excel</button>' : ''}${puede('oc.crear') ? '<button type="button" class="btn btn-primary btn-sm" data-a="nueva">Nueva orden</button>' : ''}</span></div>
         ${l.length ? `<div class="pa-scroll"><table class="pa-tabla pa-lista oc-tabla"><thead><tr><th>Orden</th><th>Fecha</th><th>Proveedor</th><th>Proyecto</th><th>Destino</th><th>Entrega</th><th>Estado</th><th class="n">Total</th><th class="n">Recibido</th><th></th></tr></thead><tbody>${l.map(fila).join('')}</tbody></table></div>`
         : `<div class="py-vacio">${ords.length ? 'Ninguna orden coincide con los filtros.' : 'Crea la primera orden de compra: elige el proveedor, el destino donde debe llegar el material y agrega las líneas.'}</div>`}</div>`;
   }
@@ -113,7 +129,7 @@ const PCO = (() => {
           const ref = ordRef().doc(o.id), [x, c] = await Promise.all([tx.get(ref), o.numero ? null : tx.get(cfgRef())]);
           if (x.exists && (x.data().rev || 0) !== (o.rev || 0)) throw new Error('Otra persona cambió esta orden. Ciérrala y vuelve a abrirla.');
           if (!o.numero) { const n = (N((c.data() || {}).consecutivo) || 0) + 1; o.numero = OC.numero(cfg.prefijo, n); tx.set(cfgRef(), { consecutivo: n }, { merge: true }); }
-          tx.set(ref, { ...cuerpo(o), rev: (o.rev || 0) + 1, resumen: OC.resumen(o), modificado_en: ahora(), modificado_por: yo.nombre, ...(o.nuevo ? { creado_en: ahora(), creado_por: yo.nombre } : {}) });
+          tx.set(ref, { ...cuerpo(o), rev: (o.rev || 0) + 1, resumen: OC.resumen(o), modificado_en: ahora(), modificado_por: yo.nombre, ...(o.nuevo ? { creado_en: ahora(), creado_por: yo.nombre, creado_uid: yo.uid } : {}) });
         });
       } catch (e) { o.estado = prev.estado; o.bitacora = prev.bitacora; if (o.nuevo && !x0(o)) o.numero = ''; throw e; }
       o.rev = (o.rev || 0) + 1; o.nuevo = false; o.sucio = false;
@@ -137,13 +153,19 @@ const PCO = (() => {
     const o = O, ed = editable(), t = OC.totales(o), aprobando = o.estado === 'pendiente';
     const acc = [];
     if (ed) acc.push('<button type="button" class="btn btn-primary btn-sm" data-a="guardar" id="oc-guardar">Guardar</button>', `<button type="button" class="pc-mini" data-a="solicitar">${cfg.tope && t.total <= N(cfg.tope) ? 'Aprobar (monto bajo el tope)' : 'Enviar a aprobación'}</button>`);
-    if (aprobando && puedeAprobar()) acc.push('<button type="button" class="btn btn-primary btn-sm" data-a="aprobar">Aprobar</button>', '<button type="button" class="pc-mini" data-a="rechazar">Rechazar</button>');
-    if (o.estado === 'aprobada') acc.push('<button type="button" class="btn btn-primary btn-sm" data-a="enviar">Marcar enviada al proveedor</button>');
-    if (['aprobada', 'enviada', 'parcial', 'recibida'].includes(o.estado)) acc.push(`<button type="button" class="${['enviada', 'parcial'].includes(o.estado) ? 'btn btn-primary btn-sm' : 'pc-mini'}" data-a="recibir">Registrar recepción</button>`, '<button type="button" class="pc-mini" data-a="factura">Registrar factura</button>');
-    if (['parcial', 'recibida'].includes(o.estado)) acc.push('<button type="button" class="pc-mini" data-a="cerrar">Cerrar orden</button>');
-    if (['pendiente', 'aprobada', 'enviada'].includes(o.estado)) acc.push('<button type="button" class="pc-mini" data-a="version">Modificar (nueva versión)</button>');
-    if (!['cerrada', 'cancelada'].includes(o.estado) && !o.nuevo) acc.push('<button type="button" class="pc-mini py-borrar" data-a="cancelar">Cancelar orden</button>');
-    const mas = `${o.nuevo ? '' : '<button type="button" class="pc-mini" data-a="pdf">PDF</button><button type="button" class="pc-mini" data-a="excel">Excel</button><button type="button" class="pc-mini" data-a="duplicar">Duplicar</button>'}${o.estado === 'borrador' && !o.nuevo && N(o.version) === 1 ? '<button type="button" class="pc-mini py-borrar" data-a="eliminar">Eliminar</button>' : ''}`;
+    if (aprobando && puedeAprobar(o)) acc.push('<button type="button" class="btn btn-primary btn-sm" data-a="aprobar">Aprobar</button>', '<button type="button" class="pc-mini" data-a="rechazar">Rechazar</button>');
+    const ed2 = puede('oc.editar');
+    if (o.estado === 'aprobada' && ed2) acc.push('<button type="button" class="btn btn-primary btn-sm" data-a="enviar">Marcar enviada al proveedor</button>');
+    if (['aprobada', 'enviada', 'parcial', 'recibida'].includes(o.estado)) {
+      if (puede('recepciones.crear')) acc.push(`<button type="button" class="${['enviada', 'parcial'].includes(o.estado) ? 'btn btn-primary btn-sm' : 'pc-mini'}" data-a="recibir">Registrar recepción</button>`);
+      if (puede('facturas.crear')) acc.push('<button type="button" class="pc-mini" data-a="factura">Registrar factura</button>');
+    }
+    if (['parcial', 'recibida'].includes(o.estado) && ed2) acc.push('<button type="button" class="pc-mini" data-a="cerrar">Cerrar orden</button>');
+    if (['pendiente', 'aprobada', 'enviada'].includes(o.estado) && ed2) acc.push('<button type="button" class="pc-mini" data-a="version">Modificar (nueva versión)</button>');
+    if (!['cerrada', 'cancelada'].includes(o.estado) && !o.nuevo && (ed2 || (OC.EDITABLE.includes(o.estado) && puedeEditar(o)))) acc.push('<button type="button" class="pc-mini py-borrar" data-a="cancelar">Cancelar orden</button>');
+    if (!acc.length && !o.nuevo) acc.push('<span class="pa-sub">Solo consulta: no tienes permisos para cambiar esta orden.</span>');
+    const exp = puede('oc.exportar') ? '<button type="button" class="pc-mini" data-a="pdf">PDF</button><button type="button" class="pc-mini" data-a="excel">Excel</button>' : '';
+    const mas = `${o.nuevo ? '' : `${exp}${puede('oc.crear') ? '<button type="button" class="pc-mini" data-a="duplicar">Duplicar</button>' : ''}`}${o.estado === 'borrador' && !o.nuevo && N(o.version) === 1 && (puede('oc.eliminar') || propia(o)) ? '<button type="button" class="pc-mini py-borrar" data-a="eliminar">Eliminar</button>' : ''}`;
     const provOps = provs.map((p) => [p.id, `${p.nombre}${p.nit ? ` · NIT ${p.nit}` : ''}`]);
     const proyOps = proyectos().map((p) => [p.id, p.nombre]);
     const destOps = [...(o.proyecto && datosProy(o.proyecto).direccion ? [['__obra', `Obra del proyecto: ${nomProy(o.proyecto)}`]] : []), ...(cfg.destinos || []).map((d) => [d.id, d.nombre])];
@@ -152,7 +174,7 @@ const PCO = (() => {
       return `<tr>${`<td class="oc-i">${i + 1}</td>`}${cel('cod', l.cod, 'oc-cod')}${cel('desc', l.desc, 'oc-desc', 'list="oc-mats" placeholder="Material o servicio"')}${cel('und', l.und, 'oc-und')}${cel('cant', l.cant, 'n', 'inputmode="decimal"')}${cel('precio', l.precio, 'n', 'inputmode="decimal"')}${cel('dcto', l.dcto, 'n oc-pct', 'inputmode="decimal"')}${cel('iva', l.iva, 'n oc-pct', 'inputmode="decimal"')}<td class="n" data-sub="${i}">${OC.dinero(c.total, o)}</td>${o.estado !== 'borrador' ? `<td class="n">${OC.cant(c.recibido)}</td><td class="n${c.pendiente > 0 ? ' oc-rojo' : ''}">${OC.cant(c.pendiente)}</td>` : ''}<td>${ed && o.lineas.length > 1 ? `<button type="button" class="pc-mini py-borrar" data-quitar="${i}" aria-label="Quitar línea ${i + 1}">×</button>` : ''}</td></tr>`;
     }).join('');
     raiz().innerHTML = `<div class="pa oc"><div class="pa-cab oc-cab"><button type="button" class="pc-mini" data-a="volver">← Órdenes</button><h2>${E(o.numero || 'Orden nueva')}${N(o.version) > 1 ? ` <small>versión ${N(o.version)}</small>` : ''}</h2>${chip(o.estado)}<div class="der"><span id="oc-estado"></span>${mas}</div></div>
-      ${o.estado === 'pendiente' && !puedeAprobar() ? '<div class="oc-alerta suave">Esta orden espera aprobación de una persona autorizada (Compras › Ajustes).</div>' : ''}
+      ${o.estado === 'pendiente' && !puedeAprobar(o) ? `<div class="oc-alerta suave">${puede('oc.aprobar') ? 'El total de esta orden supera tu tope de aprobación: debe aprobarla alguien con un tope mayor.' : 'Esta orden espera aprobación de una persona autorizada (Usuarios y permisos › Aprobar órdenes).'}</div>` : ''}
       ${o.estado === 'rechazada' ? `<div class="oc-alerta">Rechazada: ${E((o.bitacora.slice().reverse().find((b) => b.motivo) || {}).motivo || '')}. Corrígela y envíala de nuevo a aprobación.</div>` : ''}
       <div class="oc-acciones">${acc.join('')}</div>
       <div class="oc-grid">
@@ -172,7 +194,7 @@ const PCO = (() => {
           <label>Razón social${campo('proveedor.nombre', o.proveedor.nombre)}</label><label>NIT${campo('proveedor.nit', o.proveedor.nit, 'placeholder="900123456-7"')}</label>
           <label>Contacto${campo('proveedor.contacto', o.proveedor.contacto)}</label><label>Teléfono${campo('proveedor.telefono', o.proveedor.telefono)}</label>
           <label>Correo${campo('proveedor.correo', o.proveedor.correo)}</label><label>Dirección${campo('proveedor.direccion', o.proveedor.direccion)}</label>
-        </div>${ed && !o.proveedor.id && o.proveedor.nombre ? '<button type="button" class="pc-mini" data-a="guardar-prov">Guardar en la lista de proveedores</button>' : ''}</div>
+        </div>${ed && !o.proveedor.id && o.proveedor.nombre && puede('proveedores.crear') ? '<button type="button" class="pc-mini" data-a="guardar-prov">Guardar en la lista de proveedores</button>' : ''}</div>
         <div class="admin-card oc-destino"><h3>📍 Destino: ¿a dónde llega el material?</h3>${ed ? `<label class="oc-sel">Destino frecuente<select data-sel="dest">${opciones(destOps, '', destOps.length ? '— Elegir para llenar —' : 'Guarda destinos en la pestaña Destinos de entrega')}</select></label>` : ''}<div class="pa-campos">
           <label>Lugar (obra, bodega, subestación)${campo('destino.nombre', o.destino.nombre, 'placeholder="Ej.: Obra Ladrillera Andina"')}</label><label>Dirección${campo('destino.direccion', o.destino.direccion, 'placeholder="Vereda, km, dirección"')}</label>
           <label>Municipio${campo('destino.municipio', o.destino.municipio)}</label><label>Recibe en sitio${campo('destino.contacto', o.destino.contacto, 'placeholder="Residente / almacenista"')}</label>
@@ -232,7 +254,7 @@ const PCO = (() => {
       await guardar(auto ? { estado: 'aprobada', acc: `Aprobada automáticamente (total ${OC.dinero(t.total)} no supera el tope de ${OC.dinero(cfg.tope)})` } : { estado: 'pendiente', acc: 'Envió a aprobación' });
       return;
     }
-    if (a === 'aprobar') { if (!puedeAprobar()) return; await guardar({ estado: 'aprobada', acc: 'Aprobó la orden', validar: false }); return; }
+    if (a === 'aprobar') { if (!puedeAprobar(o)) return; await guardar({ estado: 'aprobada', acc: 'Aprobó la orden', validar: false }); return; }
     if (a === 'rechazar') { const m = await motivo('¿Por qué se rechaza? (lo verá quien hizo la orden)'); if (m != null) await guardar({ estado: 'rechazada', acc: 'Rechazó la orden', motivo: m, validar: false }); return; }
     if (a === 'enviar') { const m = await motivo('¿Cómo se envió? (correo, WhatsApp, entregada en mano…)', false); if (m != null) await guardar({ estado: 'enviada', acc: 'Envió la orden al proveedor', motivo: m, validar: false }); return; }
     if (a === 'cerrar') { const t = OC.totales(o); const m = await motivo(t.completa ? 'Nota de cierre (opcional)' : 'Falta material por recibir. ¿Por qué se cierra así?', !t.completa); if (m != null) await guardar({ estado: 'cerrada', acc: 'Cerró la orden', motivo: m, validar: false }); return; }
@@ -304,8 +326,8 @@ const PCO = (() => {
 
   // ---- proveedores
   function pintarProveedores() {
-    $('oc-cuerpo').innerHTML = `<div class="admin-card"><div class="oc-filtros"><input type="search" class="pa-buscar" data-f="q" placeholder="Buscar proveedor o NIT" value="${E(f.q)}"><span class="der"><button type="button" class="btn btn-primary btn-sm" data-a="prov-nuevo">Nuevo proveedor</button></span></div>
-      ${provs.length ? `<div class="pa-scroll"><table class="pa-tabla pa-lista"><thead><tr><th>Proveedor</th><th>NIT</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th>Ciudad</th><th class="n">Órdenes</th><th></th></tr></thead><tbody>${provs.filter((p) => PR.coincide(f.q, p.nombre, p.nit, p.contacto, p.ciudad)).map((p) => `<tr data-prov="${E(p.id)}"><td><strong>${E(p.nombre)}</strong></td><td>${E(p.nit)}</td><td>${E(p.contacto)}</td><td>${E(p.telefono)}</td><td>${E(p.correo)}</td><td>${E(p.ciudad)}</td><td class="n">${ords.filter((o) => (o.proveedor || {}).id === p.id).length}</td><td class="n"><button type="button" class="pc-mini py-borrar" data-prov-borrar="${E(p.id)}">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="py-vacio">Guarda aquí a tus proveedores para llenarlos en las órdenes con un clic.</div>'}</div>`;
+    $('oc-cuerpo').innerHTML = `<div class="admin-card"><div class="oc-filtros"><input type="search" class="pa-buscar" data-f="q" placeholder="Buscar proveedor o NIT" value="${E(f.q)}"><span class="der">${puede('proveedores.crear') ? '<button type="button" class="btn btn-primary btn-sm" data-a="prov-nuevo">Nuevo proveedor</button>' : ''}</span></div>
+      ${provs.length ? `<div class="pa-scroll"><table class="pa-tabla pa-lista"><thead><tr><th>Proveedor</th><th>NIT</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th>Ciudad</th><th class="n">Órdenes</th><th></th></tr></thead><tbody>${provs.filter((p) => PR.coincide(f.q, p.nombre, p.nit, p.contacto, p.ciudad)).map((p) => `<tr data-prov="${E(p.id)}"><td><strong>${E(p.nombre)}</strong></td><td>${E(p.nit)}</td><td>${E(p.contacto)}</td><td>${E(p.telefono)}</td><td>${E(p.correo)}</td><td>${E(p.ciudad)}</td><td class="n">${ords.filter((o) => (o.proveedor || {}).id === p.id).length}</td><td class="n">${puede('proveedores.eliminar') ? `<button type="button" class="pc-mini py-borrar" data-prov-borrar="${E(p.id)}">Eliminar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="py-vacio">Guarda aquí a tus proveedores para llenarlos en las órdenes con un clic.</div>'}</div>`;
   }
   async function editarProv(id) {
     const p = provs.find((x) => x.id === id) || {}, c = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${E(p[n] || '')}" ${extra}></label>`;
@@ -335,8 +357,7 @@ const PCO = (() => {
       <label>IVA por defecto de las líneas (%)<input data-g="iva" value="${E(a.iva)}" inputmode="decimal"></label>
       <label class="ancho">Condiciones de pago por defecto<input data-g="pago" value="${E(a.pago)}"></label>
       <label class="ancho">Observaciones que salen en cada orden<textarea data-g="notas" rows="3">${E(a.notas)}</textarea></label></div>
-      <h3 style="margin-top:14px">Quién puede aprobar órdenes</h3><p class="pa-sub">Si no marcas a nadie, cualquier persona del equipo puede aprobar. Las órdenes cuyo total no supere el tope se aprueban solas al enviarlas.</p>
-      <div class="oc-aprob">${equipo.map((p) => `<label><input type="checkbox" data-aprob="${E(p.uid)}"${(a.aprobadores || []).includes(p.uid) ? ' checked' : ''}> ${E(p.nombre)}</label>`).join('') || '<span class="pa-sub">Cargando equipo…</span>'}</div>
+      <p class="pa-sub" style="margin-top:12px">Quién aprueba y hasta qué monto se define en <b>Usuarios y permisos</b> (permiso "Aprobar" de Órdenes de compra y tope por persona). Las órdenes cuyo total no supere el tope sin aprobación se aprueban solas al enviarlas.</p>
       <div class="oc-acciones"><button type="button" class="btn btn-primary btn-sm" data-a="ajustes-guardar">Guardar ajustes</button></div></div>`;
   }
 
@@ -447,7 +468,7 @@ const PCO = (() => {
       if (x.pdfv) { const el = $('oc-versiones'), v = (el._l || []).find((y) => String(y.version) === x.pdfv); if (v) pdf({ ...JSON.parse(v.datos) }, `versión anterior ${v.version}`).catch((e) => estado(error(e), true)); return; }
       if (x.abrir) { if (O && !salir()) return; abrir(x.abrir); return; }
       if (x.provBorrar) { const p = provs.find((y) => y.id === x.provBorrar); if (p && confirm(`¿Eliminar a ${p.nombre} de la lista? Las órdenes ya hechas conservan sus datos.`)) provRef().doc(p.id).delete().catch((e) => estado(error(e), true)); return; }
-      if (x.prov) { editarProv(x.prov); return; }
+      if (x.prov) { if (puede('proveedores.editar')) editarProv(x.prov); return; }
       if (x.quitar != null) { O.lineas.splice(+x.quitar, 1); O.sucio = true; pintarOrden(); return; }
       if (x.destQuitar != null) { G.destinos.splice(+x.destQuitar, 1); pintarDestinos(); return; }
       const a = x.a; if (!a) return;
@@ -459,7 +480,7 @@ const PCO = (() => {
       if (a === 'dest-guardar') { try { await cfgRef().set({ destinos: G.destinos.filter((d) => d.nombre || d.direccion) }, { merge: true }); G = null; estado('Destinos guardados'); } catch (e) { estado(error(e), true); } return; }
       if (a === 'ajustes-guardar') {
         const g = (k) => r.querySelector(`[data-g=${k}]`).value;
-        try { await cfgRef().set({ prefijo: g('prefijo').trim() || 'OC', tope: N(g('tope')), iva: N(g('iva')), pago: g('pago').trim(), notas: g('notas'), aprobadores: [...r.querySelectorAll('[data-aprob]:checked')].map((y) => y.dataset.aprob) }, { merge: true }); estado('Ajustes guardados'); } catch (e) { estado(error(e), true); }
+        try { await cfgRef().set({ prefijo: g('prefijo').trim() || 'OC', tope: N(g('tope')), iva: N(g('iva')), pago: g('pago').trim(), notas: g('notas') }, { merge: true }); estado('Ajustes guardados'); } catch (e) { estado(error(e), true); }
         return;
       }
       if (O) accion(a, b);

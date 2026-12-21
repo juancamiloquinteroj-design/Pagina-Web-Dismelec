@@ -9,7 +9,33 @@ service cloud.firestore {
     function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function tieneCuenta() { return request.auth != null && exists(rutaPerfil()); }
     function perfil() { return get(rutaPerfil()).data; }
-    function esAdmin() { return tieneCuenta() && perfil().rol == 'admin'; }
+    // esAdmin() = cuenta del EQUIPO DISMELEC activa (el nombre viene de cuando
+    // todo el equipo era administrador). Qué puede hacer cada quien lo dice puede().
+    function esAdmin() { return tieneCuenta() && perfil().rol == 'admin' && perfil().get('activo', true) != false; }
+
+    // ---- Roles y permisos (RBAC + excepciones por usuario). Ver assets/js/permisos.js
+    // Rol del equipo; si falta, la cuenta es de antes de los roles y es Administrador.
+    function rolEq() { return perfil().get('rolEquipo', 'admin'); }
+    function esJefe() { return esAdmin() && rolEq() == 'admin'; }
+    function rutaRoles() { return /databases/$(database)/documents/config/roles; }
+    function delRol(m, a) {
+      return exists(rutaRoles()) && get(rutaRoles()).data.get('matriz', {}).get(rolEq(), {}).get(m, {}).get(a, false) == true;
+    }
+    // Excepción del usuario (true/false) si la tiene; si no, lo que diga su rol.
+    function puede(m, a) {
+      return esAdmin() && (rolEq() == 'admin'
+        || (perfil().get('permisos', {}).get(m, {}).get(a, null) is bool
+          ? perfil().get('permisos', {}).get(m, {}).get(a, false) == true
+          : delRol(m, a)));
+    }
+    // Alcance de datos: todos | asignados (proyectos de su lista) | propios
+    function alcance() { return esJefe() ? 'todos' : perfil().get('alcance', 'todos'); }
+    function asignado(pid) { return pid in perfil().get('proyectos', []); }
+    function veProyecto(pid) { return puede('proyectos', 'ver') && (alcance() == 'todos' || asignado(pid)); }
+    function cambian() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Campos de permisos de una cuenta: nadie se los cambia a sí mismo (salvo
+    // un administrador sus propias excepciones), así siempre queda un administrador.
+    function camposPermiso() { return ['rol', 'rolEquipo', 'activo', 'permisos', 'alcance', 'proyectos', 'topeAprobacion']; }
     function proyecto(pid) { return get(/databases/$(database)/documents/proyectos/$(pid)).data; }
     // El cliente solo ve un proyecto publicado en el que esté asignado.
     function esDelProyecto(pid) {
@@ -23,45 +49,77 @@ service cloud.firestore {
 
     match /usuarios/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || esAdmin();
-      allow write: if esAdmin();
+      // Clientes: quien maneja el portal. Equipo: quien maneja usuarios; crear
+      // o tocar a un administrador solo lo hace otro administrador.
+      allow create: if (request.resource.data.rol == 'cliente' && puede('portal', 'crear'))
+        || (request.resource.data.rol == 'admin' && puede('usuarios', 'crear')
+          && (esJefe() || request.resource.data.get('rolEquipo', 'admin') != 'admin'))
+        || (request.resource.data.rol == 'revocado' && (puede('usuarios', 'eliminar') || puede('portal', 'eliminar')));
+      allow update: if
+        // su propio perfil (nombre, foto, cargo...), sin tocar rol ni estado
+        (request.auth.uid == uid && esAdmin() && !cambian().hasAny(['rol', 'rolEquipo', 'activo'])
+          && (esJefe() || !cambian().hasAny(camposPermiso())))
+        || (request.auth.uid != uid && (
+          (resource.data.rol == 'cliente' && request.resource.data.rol == 'cliente' && puede('portal', 'editar'))
+          || (resource.data.rol == 'admin' && request.resource.data.rol == 'admin' && puede('usuarios', 'editar')
+            && (esJefe() || (resource.data.get('rolEquipo', 'admin') != 'admin'
+              && request.resource.data.get('rolEquipo', 'admin') != 'admin')))));
+      allow delete: if request.auth.uid != uid && (
+        (resource.data.rol == 'cliente' && puede('portal', 'eliminar'))
+        || (resource.data.rol == 'admin' && puede('usuarios', 'eliminar') && (esJefe() || resource.data.get('rolEquipo', 'admin') != 'admin'))
+        || (resource.data.rol == 'revocado' && (puede('usuarios', 'crear') || puede('portal', 'crear'))));
     }
 
     match /config/{doc} {
       allow read: if tieneCuenta();
-      allow write: if esAdmin();
+      // La matriz de roles solo la cambia un administrador.
+      allow write: if doc == 'roles' ? esJefe() : puede('portal', 'editar');
+    }
+
+    // Auditoría de cambios de usuarios, roles y permisos: no se edita ni se borra.
+    match /auditoria/{id} {
+      allow read: if puede('usuarios', 'ver');
+      allow create: if esAdmin() && request.resource.data.por == request.auth.uid && request.resource.data.fecha == request.time;
     }
 
     match /proyectos/{pid} {
-      allow read: if esAdmin()
+      allow read: if veProyecto(pid)
         || (tieneCuenta() && resource.data.publicado == true && request.auth.uid in resource.data.clientes);
-      allow write: if esAdmin();
+      allow create: if puede('proyectos', 'crear');
+      allow update: if veProyecto(pid) && (puede('proyectos', 'editar')
+        // asignar clientes al proyecto (Portal de clientes)
+        || (cambian().hasOnly(['clientes', 'mostrar']) && puede('portal', 'editar'))
+        // publicar o quitar un estudio solar del proyecto
+        || (cambian().hasOnly(['solar']) && puede('solar', 'editar')));
+      allow delete: if veProyecto(pid) && puede('proyectos', 'eliminar');
 
       // presupuesto (visible según el interruptor) e interno (nunca visible)
       match /secciones/{sid} {
-        allow read: if esAdmin() || (sid == 'presupuesto' && ve(pid, 'presupuesto'));
-        allow write: if esAdmin();
+        allow read: if veProyecto(pid) || (sid == 'presupuesto' && ve(pid, 'presupuesto'));
+        allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
       }
       match /avances/{id} {
-        allow read: if esAdmin() || ve(pid, 'avances');
-        allow write: if esAdmin();
+        allow read: if veProyecto(pid) || ve(pid, 'avances');
+        allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
       }
       match /fotos/{id} {
-        allow read: if esAdmin() || ve(pid, 'avances');
-        allow write: if esAdmin();
+        allow read: if veProyecto(pid) || ve(pid, 'avances');
+        allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
       }
       match /documentos/{id} {
-        allow read: if esAdmin() || ve(pid, 'documentos');
-        allow write: if esAdmin();
+        allow read: if veProyecto(pid) || ve(pid, 'documentos');
+        allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
         match /partes/{n} {
-          allow read: if esAdmin() || ve(pid, 'documentos');
-          allow write: if esAdmin();
+          allow read: if veProyecto(pid) || ve(pid, 'documentos');
+          allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
         }
       }
       // Mensajes: el cliente escribe, pero no puede editar ni
-      // hacerse pasar por otra persona.
+      // hacerse pasar por otra persona. Del equipo responde quien tenga
+      // permiso de Portal de clientes > Crear.
       match /mensajes/{id} {
-        allow read: if esAdmin() || ve(pid, 'mensajes');
-        allow create: if (esAdmin() || ve(pid, 'mensajes'))
+        allow read: if veProyecto(pid) || ve(pid, 'mensajes');
+        allow create: if ((veProyecto(pid) && puede('portal', 'crear')) || ve(pid, 'mensajes'))
           && request.resource.data.keys().hasOnly(['texto', 'autor', 'nombre', 'rol', 'fecha'])
           && request.resource.data.autor == request.auth.uid
           && request.resource.data.nombre == perfil().nombre
@@ -71,14 +129,99 @@ service cloud.firestore {
           && request.resource.data.texto.size() > 0
           && request.resource.data.texto.size() <= 2000;
         // Borra solo los suyos, si el panel se lo permite en ese proyecto.
-        allow delete: if esAdmin() || (ve(pid, 'mensajes') && ve(pid, 'borrarMensajes')
-          && resource.data.autor == request.auth.uid);
+        allow delete: if (veProyecto(pid) && (puede('portal', 'eliminar') || puede('proyectos', 'eliminar')))
+          || (ve(pid, 'mensajes') && ve(pid, 'borrarMensajes') && resource.data.autor == request.auth.uid);
       }
     }
 
-    // Propuestas, presupuestos, APUs y precios: solo el equipo DISMELEC.
+    // Propuestas, presupuestos, APUs, precios, solar y compras: solo el equipo
+    // DISMELEC, cada parte según su permiso. Un administrador lo puede todo.
     match /comercial/{resto=**} {
-      allow read, write: if esAdmin();
+      allow read, write: if esJefe();
+    }
+    function verPresupuestos() { return puede('presupuestos', 'ver'); }
+    function escribePresupuestos() { return puede('presupuestos', 'crear') || puede('presupuestos', 'editar'); }
+    // Documentos sueltos: config (consecutivos, ajustes, parámetros solares),
+    // insumos_* (listas de precios), base, compras (ajustes de compras)
+    match /comercial/{doc} {
+      allow read: if doc == 'compras'
+        ? (puede('oc', 'ver') || puede('proveedores', 'ver') || puede('recepciones', 'ver') || puede('facturas', 'ver'))
+        : (verPresupuestos() || puede('solar', 'ver')
+          || (doc.matches('insumos_.*') && (puede('oc', 'crear') || puede('oc', 'editar'))));
+      allow write: if doc == 'compras' ? ajustesCompras()
+        : (doc == 'config' && resource != null && cambian().hasOnly(['solar']))
+          ? puede('solar', 'editar') : escribePresupuestos();
+    }
+    // Consecutivo y destinos frecuentes: quien hace órdenes. El resto
+    // (tope, IVA, prefijo...) solo un administrador.
+    function ajustesCompras() {
+      return (puede('oc', 'crear') || puede('oc', 'editar'))
+        && (resource == null ? request.resource.data.keys().hasOnly(['consecutivo', 'destinos'])
+          : cambian().hasOnly(['consecutivo', 'destinos']));
+    }
+    match /comercial/base/{col}/{id} {
+      allow read: if col == 'solar' ? puede('solar', 'ver') : verPresupuestos();
+      allow create: if col == 'solar' ? puede('solar', 'crear') : escribePresupuestos();
+      allow update: if col == 'solar' ? (puede('solar', 'editar') || puede('solar', 'crear')) : escribePresupuestos();
+      allow delete: if col == 'solar' ? puede('solar', 'eliminar') : puede('presupuestos', 'eliminar');
+      match /{sub=**} {
+        allow read: if col == 'solar' ? puede('solar', 'ver') : verPresupuestos();
+        allow write: if col == 'solar' ? (puede('solar', 'editar') || puede('solar', 'crear') || puede('solar', 'eliminar'))
+          : (escribePresupuestos() || puede('presupuestos', 'eliminar'));
+      }
+    }
+
+    // ---- Compras: órdenes de compra
+    function cfgCompras() { return get(/databases/$(database)/documents/comercial/compras).data; }
+    function veOC(d) {
+      return puede('oc', 'ver') && (alcance() == 'todos'
+        || (alcance() == 'asignados' && asignado(d.get('proyecto', '')))
+        || (alcance() == 'propios' && d.get('creado_uid', '') == request.auth.uid));
+    }
+    // Aprobar: quien tenga el permiso, hasta su tope (en pesos); o la
+    // aprobación automática si el total no supera el tope general.
+    function topeAprobacion() { return esJefe() ? 0 : perfil().get('topeAprobacion', 0); }
+    function apruebaOK(d) {
+      return (puede('oc', 'aprobar') && (topeAprobacion() == 0
+          || (d.get('moneda', 'COP') != 'USD' && d.resumen.total <= topeAprobacion())))
+        || (d.get('moneda', 'COP') != 'USD' && cfgCompras().get('tope', 0) > 0 && d.resumen.total <= cfgCompras().get('tope', 0));
+    }
+    // Una orden propia en borrador o rechazada la corrige quien la hizo, aunque solo pueda crear.
+    function propiaEditable(a) {
+      return puede('oc', 'crear') && a.get('creado_uid', '') == request.auth.uid && a.estado in ['borrador', 'rechazada'];
+    }
+    function estadoOK(a, d) {
+      return a.estado == d.estado
+        || (d.estado == 'aprobada' ? apruebaOK(d)
+          : d.estado == 'rechazada' ? puede('oc', 'aprobar')
+          : d.estado in ['parcial', 'recibida'] ? (puede('recepciones', 'crear') || puede('oc', 'editar'))
+          : (puede('oc', 'editar') || (propiaEditable(a) && d.estado in ['pendiente', 'cancelada'])));
+    }
+    function ordenCambioOK(a, d) {
+      let k = d.diff(a).affectedKeys();
+      return (!k.hasAny(['recepciones']) || puede('recepciones', 'crear'))
+        && (!k.hasAny(['facturas']) || puede('facturas', 'crear'))
+        && (k.difference(['rev', 'resumen', 'modificado_en', 'modificado_por', 'bitacora', 'estado', 'recepciones', 'facturas'].toSet()).size() == 0
+          || puede('oc', 'editar') || propiaEditable(a))
+        && estadoOK(a, d);
+    }
+    match /comercial/compras/ordenes/{id} {
+      allow read: if veOC(resource.data);
+      allow create: if puede('oc', 'crear') && request.resource.data.get('creado_uid', '') == request.auth.uid
+        && (request.resource.data.estado in ['borrador', 'pendiente']
+          || (request.resource.data.estado == 'aprobada' && apruebaOK(request.resource.data)));
+      allow update: if veOC(resource.data) && ordenCambioOK(resource.data, request.resource.data);
+      allow delete: if veOC(resource.data) && (puede('oc', 'eliminar') || (propiaEditable(resource.data) && resource.data.estado == 'borrador'));
+      match /versiones/{v} {
+        allow read: if veOC(get(/databases/$(database)/documents/comercial/compras/ordenes/$(id)).data);
+        allow create: if puede('oc', 'editar');
+      }
+    }
+    match /comercial/compras/proveedores/{id} {
+      allow read: if puede('proveedores', 'ver') || puede('oc', 'ver');
+      allow create: if puede('proveedores', 'crear');
+      allow update: if puede('proveedores', 'editar');
+      allow delete: if puede('proveedores', 'eliminar');
     }
 
     // Chat interno del equipo: la conversación general la ven todos los del
@@ -122,11 +265,11 @@ service cloud.firestore {
     // Avisos de mensajes sin leer. Campos del cliente: cu = último mensaje
     // del cliente, ct = extracto, cl = hasta dónde leyó el cliente.
     match /buzon/{pid} {
-      allow read: if esAdmin() || ve(pid, 'mensajes');
-      allow create: if esAdmin() || (ve(pid, 'mensajes') && buzonCliente(request.resource.data, request.resource.data.keys()));
-      allow update: if esAdmin() || (ve(pid, 'mensajes')
+      allow read: if puede('proyectos', 'ver') || ve(pid, 'mensajes');
+      allow create: if puede('proyectos', 'ver') || (ve(pid, 'mensajes') && buzonCliente(request.resource.data, request.resource.data.keys()));
+      allow update: if puede('proyectos', 'ver') || (ve(pid, 'mensajes')
         && buzonCliente(request.resource.data, request.resource.data.diff(resource.data).affectedKeys()));
-      allow delete: if esAdmin();
+      allow delete: if puede('proyectos', 'eliminar');
     }
     function buzonCliente(d, cambios) {
       return cambios.hasOnly(['cu', 'ct', 'cl'])

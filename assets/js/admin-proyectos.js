@@ -11,7 +11,7 @@ const PA = (() => {
   const uid = () => Math.random().toString(36).slice(2, 10);
   let yo = null, lista = [], clientes = [], buzon = {}, config = {}, soltar = [], soltarProy = [];
   let A = null; // proyecto abierto: {id, p, q, interno, sucio, avances, documentos, mensajes}
-  let vista = 'lista', tab = 'datos', filtro = '', form = null, listo = false, ocupado = false;
+  let vista = 'lista', tab = 'datos', filtro = '', fEstado = '', form = null, listo = false, ocupado = false;
   const raiz = () => $('modulo-proyectos-gestion');
   const error = (e) => (e && e.code === 'permission-denied' ? 'La base de datos no dio permiso. Falta publicar las reglas (firestore.rules) en Firebase.' : authMensajeError(e));
   const ESTADOS = { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' };
@@ -29,11 +29,18 @@ const PA = (() => {
     yo = usuario;
     if (!listo) { listo = true; enganchar(); PY.activarTips(); }
     const malo = (e) => { if (vista === 'lista') raiz().innerHTML = `<div class="pa"><div class="admin-card"><h2>No se pudieron cargar los proyectos</h2><p class="pa-sub">${E(error(e))}</p></div></div>`; };
-    soltar.push(db().collection('proyectos').onSnapshot((s) => {
-      lista = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    const alDia = (l) => {
+      lista = l.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
       avisos(); // también repinta la lista
       anotarUsuarios();
-    }, malo));
+    };
+    // Alcance (permisos.js): con "proyectos asignados" se escucha cada proyecto suyo
+    if (typeof PERM === 'undefined' || PERM.alcance() === 'todos') soltar.push(db().collection('proyectos').onSnapshot((s) => alDia(s.docs.map((d) => ({ id: d.id, ...d.data() }))), malo));
+    else {
+      const mios = PERM.misProyectos(), m = {};
+      if (!mios.length) alDia([]);
+      mios.forEach((pid) => soltar.push(db().collection('proyectos').doc(pid).onSnapshot((d) => { if (d.exists) m[pid] = { id: d.id, ...d.data() }; else delete m[pid]; alDia(Object.values(m)); }, () => { delete m[pid]; alDia(Object.values(m)); })));
+    }
     soltar.push(db().collection('usuarios').onSnapshot((s) => {
       clientes = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((u) => u.rol === 'cliente').sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
       if (vista === 'proyecto' && tab === 'acceso') pintarAcceso(); else if (vista === 'lista') pintar();
@@ -120,11 +127,15 @@ const PA = (() => {
     if (vista === 'ajustes') return pintarAjustes();
     const foco = document.activeElement && document.activeElement.id === 'pa-filtro';
     const q = filtro.trim().toLowerCase();
-    const ver = lista.filter((p) => !q || `${p.nombre} ${Object.values(p.datos || {}).join(' ')}`.toLowerCase().includes(q));
+    const est = (p) => (ESTADOS[p.estado] ? p.estado : 'ejecucion');
+    const ver = lista.filter((p) => (!fEstado || est(p) === fEstado) && (!q || `${p.nombre} ${Object.values(p.datos || {}).join(' ')}`.toLowerCase().includes(q)));
+    const pp = (k) => (typeof PERM === 'undefined' || PERM.puede(k));
+    const chips = [['', 'Todos', lista.length], ...Object.entries(ESTADOS).map(([k, t]) => [k, t, lista.filter((p) => est(p) === k).length])];
     raiz().innerHTML = `<div class="pa"><div class="pa-cab"><h1 class="solo-lector">Proyectos</h1><span class="pa-sub">${PY.plural(lista.length, 'proyecto')}</span>
-      <div class="der"><input type="search" class="pa-buscar" id="pa-filtro" placeholder="Buscar proyecto o cliente" value="${E(filtro)}"><button type="button" class="btn btn-outline-dark btn-sm" data-a="ajustes">Plantillas y bienvenida</button><button type="button" class="btn btn-primary btn-sm" data-a="nuevo">Nuevo proyecto</button></div></div>
-      <div class="admin-card pa-scroll">${ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Proyecto</th><th>Estado</th><th>Etapa actual</th><th style="width:150px">Avance</th><th>Entrega</th><th>Usuarios</th><th>Portal</th></tr></thead><tbody>${ver.map(fila).join('')}</tbody></table>`
-        : `<p class="py-vacio">${lista.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».'}</p>`}</div></div>`;
+      <div class="der"><input type="search" class="pa-buscar" id="pa-filtro" placeholder="Buscar proyecto o cliente" value="${E(filtro)}">${pp('proyectos.editar') ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="ajustes">Plantillas y bienvenida</button>' : ''}${pp('proyectos.crear') ? '<button type="button" class="btn btn-primary btn-sm" data-a="nuevo">Nuevo proyecto</button>' : ''}</div></div>
+      <div class="pa-estados" role="group" aria-label="Filtrar por estado">${chips.map(([k, t, n]) => `<button type="button" class="pa-estado${fEstado === k ? ' active' : ''}" data-fest="${k}" aria-pressed="${fEstado === k}">${E(t)} <b>${n}</b></button>`).join('')}</div>
+      <div class="admin-card pa-scroll">${ver.length ? `<table class="pa-tabla pa-lista"><thead><tr><th>Proyecto</th><th>Estado</th><th>Etapa actual</th><th style="width:150px">Avance</th><th>Entrega</th><th>Usuarios</th><th>Portal</th>${pp('proyectos.eliminar') ? '<th></th>' : ''}</tr></thead><tbody>${ver.map(fila).join('')}</tbody></table>`
+        : `<p class="py-vacio">${lista.length ? (fEstado ? `No hay proyectos «${E(ESTADOS[fEstado])}»${q ? ' que coincidan con la búsqueda' : ''}.` : 'Ningún proyecto coincide con la búsqueda.') : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».'}</p>`}</div></div>`;
     if (foco) { const f = $('pa-filtro'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
   }
   function fila(p) {
@@ -134,7 +145,7 @@ const PA = (() => {
       <td>${E(ESTADOS[p.estado] || ESTADOS.ejecucion)}</td><td>${r.etapa ? E(r.etapa.nombre) : r.total ? 'Terminado' : '--'}</td>
       <td data-tip="Real ${PY.pct(r.real, 1)}<br>Planeado a hoy ${PY.pct(r.plan, 1)}">${PY.pct(r.real)}<div class="pc-barra"><i style="width:${r.real}%"></i><b style="left:${r.plan}%"></b></div></td>
       <td>${PY.entrega(r)}${r.total && dif < -2 ? `<small style="color:#c0392b">${Math.abs(dif)} puntos por debajo de lo planeado</small>` : ''}</td>
-      <td>${us.length ? E(us.join(', ')) : '<span class="pa-sub">Sin asignar</span>'}</td><td><span class="py-chip ${p.publicado ? 'ok' : ''}">${p.publicado ? 'Publicado' : 'Borrador'}</span></td></tr>`;
+      <td>${us.length ? E(us.join(', ')) : '<span class="pa-sub">Sin asignar</span>'}</td><td><span class="py-chip ${p.publicado ? 'ok' : ''}">${p.publicado ? 'Publicado' : 'Borrador'}</span></td>${typeof PERM === 'undefined' || PERM.puede('proyectos.eliminar') ? `<td class="n"><button type="button" class="pa-borrar-proy" data-borrar-proy="${E(p.id)}" title="Eliminar proyecto" aria-label="Eliminar ${E(p.nombre)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button></td>` : ''}</tr>`;
   }
 
   // semilla: {nombre, datos, rubros} de una propuesta aprobada
@@ -573,17 +584,21 @@ const PA = (() => {
     duplicar: () => { if (salirSinGuardar()) { const b = A.p; A.sucio = false; return nuevo(b); } },
     volver: () => { if (vista === 'proyecto' && !salirSinGuardar()) return; soltarProy.forEach((f) => f()); soltarProy = []; A = null; form = null; vista = 'lista'; pintar(); },
     guardar,
-    eliminar: async () => {
-      const id = A.id;
-      if (!confirm(`¿Eliminar «${A.p.nombre}» con sus avances, fotos, documentos y mensajes? No se puede deshacer.`)) return;
-      soltarProy.forEach((f) => f()); soltarProy = [];
+    eliminar: () => borrarProyecto(A.id, A.p.nombre),
+  };
+  // Elimina el proyecto con todo lo que tiene (desde la lista o desde adentro)
+  async function borrarProyecto(id, nombre) {
+      if (!confirm(`¿Eliminar «${nombre}» con sus avances, fotos, documentos y mensajes? No se puede deshacer.`)) return;
+      if (A && A.id === id) { soltarProy.forEach((f) => f()); soltarProy = []; }
       const r = PY.ref(id);
       for (const x of (await r.collection('documentos').get()).docs) { await borrarCol(x.ref.collection('partes')); await x.ref.delete(); }
       for (const c of ['secciones', 'avances', 'fotos', 'mensajes']) await borrarCol(r.collection(c));
       await db().collection('buzon').doc(id).delete();
       await r.delete();
-      A = null; form = null; vista = 'lista'; pintar();
-    },
+      if (!A || A.id === id) { A = null; form = null; vista = 'lista'; }
+      pintar();
+  }
+  Object.assign(ACC, {
     etapa: () => { const j = A.p.jornada, i = trasAnterior(A.p[pista].length); A.p[pista].push({ id: uid(), nombre: pista === 'legal' ? 'Trámite nuevo' : 'Etapa nueva', inicio: i, fin: PY.finDesde(i, 5, j), peso: 0, avance: 0, responsable: '', nota: '' }); ensuciar(); pintarFilasCron(); },
     encadenar: () => { const v = $('pa-ini').value; if (PY.esIso(v)) { encadenar(v); ensuciar(); pintarFilasCron(); } },
     plantilla: () => { if (A.p[pista].length && !confirm('La plantilla reemplaza las etapas actuales y sus avances. ¿Aplicarla?')) return; A.p[pista] = deplantilla(plantillas(tipoPista())[+$('pa-plantilla').value], PY.esIso($('pa-ini').value) ? $('pa-ini').value : PY.hoy(), A.p.jornada); ensuciar(); pintarFilasCron(); },
@@ -607,12 +622,14 @@ const PA = (() => {
     copiar: async (b) => { await navigator.clipboard.writeText(`Portal de clientes DISMELEC\nhttps://dismelec.com.co/portal-clientes.html\nUsuario: ${cuenta.correo}\nContraseña: ${cuenta.clave}`); b.textContent = 'Copiado'; },
     'ajustes-guardar': guardarAjustes,
     'pl-mas': () => cajaPlantilla('', [], 'obra'),
-  };
+  });
   function enganchar() {
     const m = raiz();
     m.addEventListener('click', async (ev) => {
       const tr = ev.target.closest('tr[data-abrir]'), b = ev.target.closest('button'), x = b ? b.dataset : {};
       try {
+        if (b && b.dataset.borrarProy) { const p = lista.find((y) => y.id === b.dataset.borrarProy); if (p) { b.disabled = true; try { await borrarProyecto(p.id, p.nombre); } catch (e) { alert(error(e)); } finally { b.disabled = false; } } return; }
+        if (b && b.dataset.fest != null) { fEstado = b.dataset.fest; pintar(); return; }
         if (tr) { tab = 'datos'; await abrir(tr.dataset.abrir); return; }
         if (!b) return;
         if (x.a) { if (['nuevo', 'duplicar', 'eliminar'].includes(x.a)) { b.disabled = true; try { await ACC[x.a](b); } finally { b.disabled = false; } } else await ACC[x.a](b); return; }

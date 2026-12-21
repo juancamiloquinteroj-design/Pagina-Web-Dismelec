@@ -110,6 +110,8 @@ document.addEventListener('DOMContentLoaded', () => {
       PS.detener();
       PCO.detener();
       PCH.detener();
+      PU.detener();
+      PERM.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
       return;
@@ -123,7 +125,21 @@ document.addEventListener('DOMContentLoaded', () => {
       await authCerrarSesion();
       return;
     }
+    if (perfil.activo === false) {
+      err.textContent = 'Tu cuenta está desactivada. Pídele a un administrador que la active.';
+      err.classList.add('show');
+      await authCerrarSesion();
+      return;
+    }
     ADMIN_USER = { uid: user.uid, email: user.email, nombre: perfil.nombre || user.email, rol: perfil.rol, perfil };
+    // Roles y permisos (permisos.js): oculta menú y botones; si un admin
+    // desactiva la cuenta o le quita un módulo, se nota sin recargar.
+    PERM.iniciar(ADMIN_USER, () => {
+      const yo = PERM.yo();
+      if (yo && yo.activo === false) { alert('Tu cuenta fue desactivada.'); authCerrarSesion(); return; }
+      const actual = document.querySelector('.admin-sidebar-link.active');
+      if (actual && !PERM.puedeModulo(actual.dataset.module)) adminIrAModulo('panel-principal');
+    });
     adminPerfil.iniciar(); // foto, nombre y cargo arriba a la derecha (admin-perfil.js)
     document.getElementById('admin-gate').hidden = true;
     document.getElementById('admin-panel').hidden = false;
@@ -133,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PS.iniciar(ADMIN_USER); // módulo Dimensionamiento solar (admin-solar.js)
     PCO.iniciar(ADMIN_USER); // módulo Compras: órdenes de compra (admin-compras.js)
     PCH.iniciar(ADMIN_USER); // chat del equipo (admin-chat.js)
+    PU.iniciar(); // usuarios, roles y permisos (admin-usuarios.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----
@@ -250,6 +267,7 @@ function adminGrupoMenu(link, abrir) {
 
 // subTab: submódulo dentro del módulo (p. ej. compras > ordenes)
 function adminIrAModulo(nombre, subTab) {
+  if (typeof PERM !== 'undefined' && PERM.yo() && !PERM.puedeModulo(nombre)) nombre = 'panel-principal';
   document.querySelectorAll('.admin-sidebar-link').forEach(l => l.classList.toggle('active', l.dataset.module === nombre));
   const grupo = document.querySelector(`.admin-sidebar-grupo[data-module="${nombre}"]`);
   if (grupo && grupo.getAttribute('aria-expanded') !== 'true') adminGrupoMenu(grupo, true);
@@ -264,6 +282,7 @@ function adminIrAModulo(nombre, subTab) {
   if (nombre === 'propuestas') PP.mostrar();
   if (nombre === 'solar') PS.mostrar();
   if (nombre === 'compras') { if (subTab) PCO.irA(subTab); PCO.mostrar(); }
+  if (nombre === 'usuarios') PU.mostrar();
 }
 
 // ---------------------------------------------------------------- panel
@@ -273,7 +292,7 @@ async function adminIniciarPanel() {
   // Sin token todavía -- arranca directo en Configuración en vez de
   // Parametrización, para no dejar a alguien editando 10 minutos y
   // recién ahí enterarse de que no puede publicar nada.
-  if (!localStorage.getItem('dismelec_gh_token')) adminIrAModulo('configuracion');
+  if (!localStorage.getItem('dismelec_gh_token') && PERM.esAdmin()) adminIrAModulo('configuracion');
 
   try {
     const res = await fetch('assets/data/content.json', { cache: 'no-store' });
@@ -1275,7 +1294,9 @@ async function adminPublicar() {
 // Firebase admite una sola cuenta por correo. Si ya existe, en vez de
 // fallar se reutiliza: la misma persona puede estar en varios proyectos.
 // Devuelve {uid, estado: 'nueva' | 'existente' | 'reactivada', rol}.
-async function adminAltaCuenta(nombre, correo, clave, rol) {
+async function adminAltaCuenta(nombre, correo, clave, rol, extra = {}) {
+  // Cuentas del equipo: siempre con rol explícito (sin rolEquipo serían Administrador)
+  if (rol === 'admin') extra = { rolEquipo: 'lectura', activo: true, ...extra };
   let cred;
   try {
     cred = await dismelecAuthSecundaria.createUserWithEmailAndPassword(correo, clave);
@@ -1288,11 +1309,12 @@ async function adminAltaCuenta(nombre, correo, clave, rol) {
     if (docs[0]) { // se le había revocado el acceso: conserva su contraseña anterior
       const uid = docs[0].data().uid, lote = dismelecDb.batch();
       lote.set(dismelecDb.collection('usuarios').doc(uid), {
-        nombre, email: correo, rol,
+        nombre, email: correo, rol, ...extra,
         creado_en: firebase.firestore.FieldValue.serverTimestamp(),
         creado_por: ADMIN_USER ? ADMIN_USER.email : null,
       });
       lote.delete(docs[0].ref);
+      if (rol === 'admin') PERM.auditar(lote, { tipo: 'usuario', objetivo: uid, objetivoNombre: nombre, cambios: [{ campo: 'Acceso', antes: 'Revocado', despues: `Reactivado como ${PERM.nombreRol(extra.rolEquipo)}` }] });
       await lote.commit();
       return { uid, estado: 'reactivada', rol };
     }
@@ -1302,11 +1324,14 @@ async function adminAltaCuenta(nombre, correo, clave, rol) {
       throw new Error('Ese correo quedó registrado en Firebase de una cuenta anterior que ya no está en el panel. Escribe aquí la contraseña que tenía, o bórralo en Firebase > Authentication > Users y vuelve a crearlo.');
     }
   }
-  await dismelecDb.collection('usuarios').doc(cred.user.uid).set({
-    nombre, email: correo, rol,
+  const loteN = dismelecDb.batch();
+  loteN.set(dismelecDb.collection('usuarios').doc(cred.user.uid), {
+    nombre, email: correo, rol, ...extra,
     creado_en: firebase.firestore.FieldValue.serverTimestamp(),
     creado_por: ADMIN_USER ? ADMIN_USER.email : null,
   });
+  if (rol === 'admin') PERM.auditar(loteN, { tipo: 'usuario', objetivo: cred.user.uid, objetivoNombre: nombre, cambios: [{ campo: 'Cuenta', antes: '—', despues: `Creada como ${PERM.nombreRol(extra.rolEquipo)}` }] });
+  await loteN.commit();
   await dismelecAuthSecundaria.signOut(); // la app secundaria quedó logueada como el usuario nuevo -- no hace falta
   return { uid: cred.user.uid, estado: 'nueva', rol };
 }
@@ -1330,7 +1355,8 @@ async function adminCrearUsuario() {
   status.className = 'admin-status busy';
 
   try {
-    const r = await adminAltaCuenta(nombre, correo, clave, rol), tipo = r.rol === 'admin' ? 'equipo' : 'cliente';
+    const rolEq = document.getElementById('admin-nuevo-rolequipo');
+    const r = await adminAltaCuenta(nombre, correo, clave, rol, rol === 'admin' && rolEq && rolEq.value ? { rolEquipo: rolEq.value } : {}), tipo = r.rol === 'admin' ? 'equipo' : 'cliente';
     status.textContent = r.estado === 'existente' ? `${correo} ya tiene cuenta (${tipo}). No hace falta crearla otra vez: asígnale proyectos en Proyectos > Usuarios y visibilidad.`
       : r.estado === 'reactivada' ? `✓ Acceso reactivado para ${correo} (${tipo}). Entra con la contraseña que ya tenía.`
       : `✓ Cuenta creada para ${correo} (${tipo}).`;
@@ -1366,7 +1392,10 @@ async function adminCargarUsuarios() {
       wrap.innerHTML = '<p class="sub">Todavía no hay cuentas creadas.</p>';
       return;
     }
-    wrap.innerHTML = snap.docs.filter(doc => doc.data().rol !== 'revocado').map(doc => {
+    const docsCli = snap.docs.filter(doc => doc.data().rol === 'cliente');
+    if (!docsCli.length) { wrap.innerHTML = '<p class="sub">Todavía no hay cuentas de clientes.</p>'; return; }
+    const puedeRevocar = PERM.puede('portal.eliminar');
+    wrap.innerHTML = docsCli.map(doc => {
       const u = doc.data();
       const etiquetaRol = u.rol === 'admin' ? 'Equipo DISMELEC' : 'Cliente';
       return `
@@ -1377,7 +1406,7 @@ async function adminCargarUsuarios() {
             <div class="sub" style="margin:2px 0 0">${_dmEsc(u.email || '')} -- ${etiquetaRol}${u.cargo ? ` -- ${_dmEsc(u.cargo)}` : ''}${u.telefono ? ` -- ${_dmEsc(u.telefono)}` : ''}</div>
             ${u.rol === 'cliente' ? `<div class="sub" style="margin:2px 0 0" data-proyectos-de="${doc.id}"></div>` : ''}
           </div>
-          <button type="button" class="btn btn-outline-dark btn-sm" data-revocar="${doc.id}">Revocar acceso</button>
+          ${puedeRevocar ? `<button type="button" class="btn btn-outline-dark btn-sm" data-revocar="${doc.id}">Revocar acceso</button>` : ''}
         </div>`;
     }).join('');
     snap.docs.forEach((d) => { const a = wrap.querySelector(`[data-avatar="${d.id}"]`); if (a) adminPerfil.avatar(a, d.data().nombre, d.data().foto); });
