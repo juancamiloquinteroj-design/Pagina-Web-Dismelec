@@ -13,7 +13,7 @@
 .ch-izq{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:var(--bg-soft)}
 .ch-izq-cab{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 8px 16px}.ch-izq-cab strong{font-size:16px}
 .ch-buscar{margin:0 12px 8px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font:inherit;font-size:12.5px;color:var(--ink)}
-.ch-lista{flex:1;overflow-y:auto;padding:0 6px 8px;scrollbar-width:thin}
+.ch-lista{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 6px 8px;scrollbar-width:thin}
 .ch-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .ch-item:hover{background:var(--bg-soft-2)}.ch-item.act{background:var(--surface);box-shadow:0 1px 3px rgba(15,23,32,.08)}
 .ch-item-t{min-width:0}.ch-item-t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -45,7 +45,7 @@
 .ch-der{display:flex;flex-direction:column;min-height:0;min-width:0}
 .ch-cab{display:flex;align-items:center;gap:10px;padding:10px 50px 10px 16px;border-bottom:1px solid var(--border)}
 .ch-cab b{display:block;font-size:14.5px}.ch-cab small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
-.ch-msjs{flex:1;overflow-y:auto;padding:12px 18px 6px;scrollbar-width:thin}
+.ch-msjs{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px 18px 6px;scrollbar-width:thin}
 .ch-bienvenida{margin:auto;max-width:360px;text-align:center;color:var(--muted);padding:40px 10px}.ch-bienvenida b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
 .ch-mas{display:block;margin:0 auto 10px;padding:5px 12px;border:1px solid var(--border);border-radius:99px;background:var(--surface);font:inherit;font-size:12px;color:var(--blue-600);cursor:pointer}
 .ch-dia{display:flex;align-items:center;gap:10px;margin:12px 0 8px;color:var(--muted);font-size:11.5px;font-weight:600}

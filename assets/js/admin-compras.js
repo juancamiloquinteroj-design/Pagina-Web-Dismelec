@@ -140,7 +140,7 @@ const PCO = (() => {
   const x0 = (o) => ords.some((x) => x.id === o.id);
   function validar(o) {
     if (!(o.proveedor || {}).nombre) return 'Falta el proveedor.';
-    if (!(o.destino || {}).direccion) return 'Falta la dirección del destino: ¿a dónde debe llegar el material?';
+    if (!(o.destino || {}).direccion && !MAPA.hay((o.destino || {}).lat, (o.destino || {}).lng)) return 'Falta el destino: escribe la dirección o márcalo en el mapa.';
     if (!o.lineas.some((l) => l.desc && N(l.cant) > 0)) return 'Agrega al menos una línea con descripción y cantidad.';
     if (o.moneda === 'USD' && !N(o.trm)) return 'Escribe la TRM para la orden en dólares.';
     return '';
@@ -198,8 +198,10 @@ const PCO = (() => {
         <div class="admin-card oc-destino"><h3>📍 Destino: ¿a dónde llega el material?</h3>${ed ? `<label class="oc-sel">Destino frecuente<select data-sel="dest">${opciones(destOps, '', destOps.length ? '— Elegir para llenar —' : 'Guarda destinos en la pestaña Destinos de entrega')}</select></label>` : ''}<div class="pa-campos">
           <label>Lugar (obra, bodega, subestación)${campo('destino.nombre', o.destino.nombre, 'placeholder="Ej.: Obra Ladrillera Andina"')}</label><label>Dirección${campo('destino.direccion', o.destino.direccion, 'placeholder="Vereda, km, dirección"')}</label>
           <label>Municipio${campo('destino.municipio', o.destino.municipio)}</label><label>Recibe en sitio${campo('destino.contacto', o.destino.contacto, 'placeholder="Residente / almacenista"')}</label>
-          <label>Teléfono de quien recibe${campo('destino.telefono', o.destino.telefono)}</label><label class="ancho">Indicaciones de entrega${campo('destino.indicaciones', o.destino.indicaciones, 'placeholder="Horario, acceso, coordenadas, descargue…"')}</label>
-        </div>${ed && o.destino.nombre && o.destino.direccion && !(cfg.destinos || []).some((d) => d.nombre === o.destino.nombre) ? '<button type="button" class="pc-mini" data-a="guardar-dest">Guardar como destino frecuente</button>' : ''}</div>
+          <label>Teléfono de quien recibe${campo('destino.telefono', o.destino.telefono)}</label><label class="ancho">Indicaciones de entrega${campo('destino.indicaciones', o.destino.indicaciones, 'placeholder="Horario, acceso, descargue…"')}</label>
+        </div>
+        <div class="oc-ubic">${MAPA.hay(o.destino.lat, o.destino.lng) ? `<div class="oc-mapa-mini" id="oc-mapa-mini" role="img" aria-label="Ubicación del destino en el mapa"></div><div class="oc-ubic-t"><b>📌 Punto de entrega marcado</b><small>${MAPA.fmt(o.destino.lat)}, ${MAPA.fmt(o.destino.lng)}</small><a href="${MAPA.enlace(o.destino.lat, o.destino.lng)}" target="_blank" rel="noopener">Abrir en Google Maps</a>${ed ? '<button type="button" class="pc-mini" data-a="mapa">Cambiar punto</button>' : ''}</div>`
+          : ed ? '<button type="button" class="oc-ubic-btn" data-a="mapa">🗺️ <span><b>Marcar el punto en el mapa</b><small>El proveedor recibe la ubicación exacta (enlace de Google Maps en el PDF)</small></span></button>' : ''}</div>${ed && o.destino.nombre && (o.destino.direccion || MAPA.hay(o.destino.lat, o.destino.lng)) && !(cfg.destinos || []).some((d) => d.nombre === o.destino.nombre) ? '<button type="button" class="pc-mini" data-a="guardar-dest">Guardar como destino frecuente</button>' : ''}</div>
       </div>
       <div class="admin-card"><h3>Detalle de la compra</h3><div class="pa-scroll"><table class="pa-tabla oc-lineas"><thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Und</th><th class="n">Cantidad</th><th class="n">Vr. unitario</th><th class="n">Dcto %</th><th class="n">IVA %</th><th class="n">Total</th>${o.estado !== 'borrador' ? '<th class="n">Recibido</th><th class="n">Pendiente</th>' : ''}<th></th></tr></thead><tbody>${lin}</tbody></table></div>
         ${ed ? '<button type="button" class="pc-mini" data-a="linea">+ Agregar línea</button>' : ''}<datalist id="oc-mats"></datalist>
@@ -207,6 +209,7 @@ const PCO = (() => {
       ${o.estado !== 'borrador' || o.recepciones.length ? recepcionesHtml(t) : ''}
       <div class="admin-card"><h3>Bitácora</h3><ul class="oc-bit">${o.bitacora.slice().reverse().map((b) => `<li><b>${E(b.acc)}</b>${b.motivo ? ` — ${E(b.motivo)}` : ''}<small>${E(b.por)} · ${new Date(b.f).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</small></li>`).join('') || '<li class="py-vacio">Se llena sola con cada cambio de estado.</li>'}</ul>${N(o.version) > 1 ? '<button type="button" class="pc-mini" data-a="versiones">Ver versiones anteriores</button><div id="oc-versiones"></div>' : ''}</div></div>`;
     pintarMats();
+    if (MAPA.hay(o.destino.lat, o.destino.lng)) MAPA.mini($('oc-mapa-mini'), o.destino.lat, o.destino.lng).catch(() => {});
     estado(o.sucio ? 'Cambios sin guardar' : '');
   }
   function pintarMats() { const d = $('oc-mats'); if (d && mats) d.innerHTML = mats.slice(0, 2000).map((m) => `<option value="${E(m.nombre)}">${E([m.cod, m.und, m.precio ? OC.dinero(m.precio) : ''].filter(Boolean).join(' · '))}</option>`).join(''); }
@@ -272,6 +275,12 @@ const PCO = (() => {
     if (a === 'guardar-prov') { try { const r = provRef().doc(); await r.set({ ...provSin(o.proveedor), creado_en: ahora() }); o.proveedor.id = r.id; o.sucio = true; pintarOrden(); estado('Proveedor guardado en la lista'); } catch (e) { estado(error(e), true); } return; }
     if (a === 'guardar-dest') { try { await cfgRef().set({ destinos: [...(cfg.destinos || []), { id: uid(), ...o.destino }] }, { merge: true }); estado('Destino guardado'); pintarOrden(); } catch (e) { estado(error(e), true); } return; }
     if (a === 'versiones') { verVersiones(); return; }
+    if (a === 'mapa') {
+      const d = o.destino, r = await MAPA.elegir({ lat: d.lat, lng: d.lng, titulo: `¿Dónde se entrega el material${d.nombre ? ` en ${d.nombre}` : ''}?`, buscar: [d.direccion, d.municipio].filter(Boolean).join(', ') || d.municipio || '' }).catch((e) => { estado(error(e), true); return null; });
+      if (!r) return;
+      if (r.quitar) { delete d.lat; delete d.lng; } else { d.lat = r.lat; d.lng = r.lng; if (!d.direccion && r.direccion) d.direccion = r.direccion; if (!d.municipio && r.municipio) d.municipio = r.municipio; }
+      o.sucio = true; pintarOrden(); return;
+    }
     if (a === 'pdf') { pdf(o).catch((e) => estado(error(e), true)); return; }
     if (a === 'excel') { excel([o], true).catch((e) => estado(error(e), true)); return; }
   }
@@ -391,7 +400,7 @@ const PCO = (() => {
     const h1 = caja(M, 37, w2, 'PROVEEDOR', [['', p.nombre], ['NIT', p.nit], ['Contacto', p.contacto], ['Teléfono', p.telefono], ['Correo', p.correo], ['Dirección', p.direccion]]);
     const h2 = caja(M + w2 + 4, 37, w2, 'DATOS DE LA ORDEN', [['Fecha', fecha(o.fecha)], ['Entrega requerida', fecha(o.entrega) || 'A convenir'], ['Tipo de compra', OC.TIPOS[o.tipo]], ['Proyecto', nomProy(o.proyecto)], ['Centro de costos', o.centro], ['Condiciones de pago', o.pago], ['Moneda', o.moneda === 'USD' ? `Dólares (TRM ${OC.cant(o.trm)})` : 'Pesos colombianos (COP)'], ['Anticipo', N(o.anticipo) ? `${OC.cant(o.anticipo)} %` : '']]);
     let y = 37 + Math.max(h1, h2) + 3;
-    y += caja(M, y, A, 'LUGAR DE ENTREGA DEL MATERIAL', [['', [d.nombre, d.direccion, d.municipio].filter(Boolean).join(' · ')], ['Recibe', [d.contacto, d.telefono].filter(Boolean).join(' · ')], ['Indicaciones', d.indicaciones]], [235, 244, 252]) + 4;
+    y += caja(M, y, A, 'LUGAR DE ENTREGA DEL MATERIAL', [['', [d.nombre, d.direccion, d.municipio].filter(Boolean).join(' · ')], ['Recibe', [d.contacto, d.telefono].filter(Boolean).join(' · ')], ['Indicaciones', d.indicaciones], ['Ubicación', MAPA.hay(d.lat, d.lng) ? `${MAPA.fmt(d.lat)}, ${MAPA.fmt(d.lng)} · ${MAPA.enlace(d.lat, d.lng)}` : '']], [235, 244, 252]) + 4;
     doc.autoTable({
       startY: y, margin: { left: M, right: M, bottom: 18 }, theme: 'grid',
       head: [['#', 'Código', 'Descripción', 'Und', 'Cant.', 'Vr. unitario', 'Dcto', 'IVA', 'Total']],
@@ -496,7 +505,7 @@ const PCO = (() => {
       if (t.dataset.sel === 'prov') { const p = provs.find((y) => y.id === t.value); O.proveedor = p ? provDe(p) : { ...O.proveedor, id: '' }; if (p && p.pago && !O.pago) O.pago = p.pago; }
       if (t.dataset.sel === 'dest') {
         if (t.value === '__obra') { const d = datosProy(O.proyecto); O.destino = { ...O.destino, nombre: nomProy(O.proyecto), direccion: d.direccion || '', municipio: d.municipio || '', contacto: d.responsable || O.destino.contacto, telefono: d.telefono || O.destino.telefono }; }
-        else { const d = (cfg.destinos || []).find((y) => y.id === t.value); if (d) O.destino = { nombre: d.nombre || '', direccion: d.direccion || '', municipio: d.municipio || '', contacto: d.contacto || '', telefono: d.telefono || '', indicaciones: d.indicaciones || '' }; }
+        else { const d = (cfg.destinos || []).find((y) => y.id === t.value); if (d) O.destino = { nombre: d.nombre || '', direccion: d.direccion || '', municipio: d.municipio || '', contacto: d.contacto || '', telefono: d.telefono || '', indicaciones: d.indicaciones || '', ...(MAPA.hay(d.lat, d.lng) ? { lat: d.lat, lng: d.lng } : {}) }; }
       }
       O.sucio = true; pintarOrden();
     });
