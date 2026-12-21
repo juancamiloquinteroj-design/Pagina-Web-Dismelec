@@ -144,3 +144,25 @@
 @media (max-width:760px){.ch-ampliar{display:none}.ch.completo{top:56px;height:calc(100vh - 56px);grid-template-columns:58px minmax(0,1fr)}}
 .ch-av.notas{background:#fff4d6;font-size:16px}
 [data-theme=dark] .ch-av.notas{background:#3b3220}
+/* Tarjeta de perfil (clic en la foto de una persona) */
+[data-perfil]{cursor:pointer}
+.ch-av[data-perfil]:hover{box-shadow:0 0 0 2px var(--blue-600,#1976d8)}
+.ch-perfil{width:min(380px,calc(100vw - 24px))}
+.ch-perfil form{align-items:center;text-align:center;padding:22px 20px 16px;position:relative}
+.ch-perfil-x{position:absolute;top:8px;right:10px;border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:4px 8px;border-radius:8px}
+.ch-perfil-x:hover{background:var(--bg-soft)}
+.ch-perfil-foto{position:relative;width:200px;height:200px;margin:0 auto 6px}
+.ch-perfil-foto img,.ch-perfil-foto>span{width:200px;height:200px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#d6e6f5;color:#0a5a92;font-size:64px;font-weight:700;box-shadow:0 6px 22px rgba(15,23,32,.18)}
+.ch-perfil-foto .ch-est{width:26px;height:26px;right:16px;bottom:10px;border-width:3px}
+.ch-perfil h3{font-size:19px!important;margin-top:4px!important}
+.ch-perfil h3 small{font-weight:500;color:var(--muted);font-size:13px}
+.ch-perfil-sub{font-size:13px!important;color:var(--body)!important;font-weight:600}
+.ch-perfil-est{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px!important}
+.ch-perfil-est .ch-est-txt{display:inline-block}
+.ch-perfil-msj{margin:6px 0 2px;padding:9px 12px;border-radius:10px;background:var(--bg-soft);font-size:13px;color:var(--ink);font-style:italic;width:100%;box-sizing:border-box;white-space:pre-wrap}
+.ch-perfil-datos{list-style:none;margin:6px 0 0;padding:0;width:100%;text-align:left;display:flex;flex-direction:column;gap:2px}
+.ch-perfil-datos li{display:flex;gap:10px;align-items:flex-start;padding:7px 4px;border-top:1px solid var(--border);font-size:13px}
+.ch-perfil-datos li>span{width:20px;text-align:center}
+.ch-perfil-datos small{display:block;color:var(--muted);font-size:11px}
+.ch-perfil-datos a{color:var(--blue-600,#1976d8);text-decoration:none}.ch-perfil-datos a:hover{text-decoration:underline}
+.ch-perfil .ch-dlg-pie{width:100%;justify-content:center}

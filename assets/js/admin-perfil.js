@@ -4,7 +4,7 @@
 // La foto se recorta cuadrada y se achica en el navegador: pesa unos 15 KB.
 const adminPerfil = (() => {
   const $ = (id) => document.getElementById(id);
-  const CAMPOS = { nombre: 120, cargo: 80, profesion: 80, matricula: 40, telefono: 30, ciudad: 60 };
+  const CAMPOS = { nombre: 120, cargo: 80, profesion: 80, matricula: 40, telefono: 30, ciudad: 60, mensaje: 200 };
   const LADO = 240;
   let foto = '', sucio = false, listo = false;
 

@@ -44,7 +44,7 @@ const PCH = (() => {
     }, () => {}));
     soltar.push(leidoRef().onSnapshot((d) => { leido = d.data({ serverTimestamps: 'estimate' }) || {}; refrescar(); }, () => {}));
     db().collection('usuarios').where('rol', '==', 'admin').get().then((s) => {
-      equipo = s.docs.map((d) => ({ uid: d.id, nombre: d.data().nombre || d.data().email || 'Sin nombre', foto: d.data().foto || '', cargo: d.data().cargo || '' })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      equipo = s.docs.map((d) => { const x = d.data(); return { uid: d.id, nombre: x.nombre || x.email || 'Sin nombre', foto: x.foto || '', cargo: x.cargo || '', email: x.email || '', profesion: x.profesion || '', matricula: x.matricula || '', telefono: x.telefono || '', ciudad: x.ciudad || '', mensaje: x.mensaje || '', rolEquipo: x.rolEquipo || 'admin' }; }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
       refrescar();
     }).catch(() => {});
     estadoYo = ''; latir(true);
@@ -85,7 +85,7 @@ const PCH = (() => {
   const persona = (u) => equipo.find((x) => x.uid === u) || { uid: u, nombre: '', foto: '' };
   const nombreDe = (c) => (c.personal ? 'Mis notas' : c.tipo === 'directo' ? (persona(c.miembros.find((u) => u !== yo.uid) || yo.uid).nombre || c.nombres && c.nombres[c.miembros.find((u) => u !== yo.uid)] || 'Conversación') : c.nombre || 'Grupo');
   const fotoOk = (f) => typeof f === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
-  const avatar = (u, cls = '', conEstado = true) => { const p = persona(u), e = conEstado ? estadoDe(u) : '', av = `<span class="ch-av ${cls}">${fotoOk(p.foto) ? `<img src="${p.foto}" alt="">` : E(_adminIniciales(p.nombre || '?'))}</span>`; return e ? `<span class="ch-avw" title="${E(estadoTxt(u))}">${av}<i class="ch-est ${e}" aria-label="${ESTADOS[e]}"></i></span>` : av; };
+  const avatar = (u, cls = '', conEstado = true) => { const p = persona(u), e = conEstado ? estadoDe(u) : '', av = `<span class="ch-av ${cls}" data-perfil="${E(u)}">${fotoOk(p.foto) ? `<img src="${p.foto}" alt="">` : E(_adminIniciales(p.nombre || '?'))}</span>`; return e ? `<span class="ch-avw" title="${E(estadoTxt(u))}">${av}<i class="ch-est ${e}" aria-label="${ESTADOS[e]}"></i></span>` : av; };
   const avatarChat = (c) => (c.personal ? '<span class="ch-av grupo notas">📌</span>' : c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
   function refrescar() {
     if (!yo) return;
@@ -456,7 +456,31 @@ const PCH = (() => {
     await chats().doc(c.id).update(igual ? { nombre: nom } : { nombre: nom, miembros: nuevos });
     aviso('Grupo actualizado');
   }
+  // Tarjeta de perfil: foto grande y lo que cada persona llenó en "Mi perfil"
+  function verPerfil(uid) {
+    const p = persona(uid); if (!p.nombre) return;
+    const tel = String(p.telefono || '').replace(/[^\d+]/g, ''), wa = tel.replace(/^\+/, '').length === 10 ? `57${tel.replace(/^\+/, '')}` : tel.replace(/^\+/, '');
+    const fila = (ic, t, v) => (v ? `<li><span aria-hidden="true">${ic}</span><div><small>${t}</small>${v}</div></li>` : '');
+    const d = document.createElement('dialog'); d.className = 'ch-dlg ch-perfil';
+    d.innerHTML = `<form method="dialog"><button value="x" class="ch-perfil-x" aria-label="Cerrar">×</button>
+      <div class="ch-perfil-foto">${fotoOk(p.foto) ? `<img src="${p.foto}" alt="Foto de ${E(p.nombre)}">` : `<span>${E(_adminIniciales(p.nombre))}</span>`}<i class="ch-est ${estadoDe(uid)}"></i></div>
+      <h3>${E(p.nombre)}${uid === yo.uid ? ' <small>(tú)</small>' : ''}</h3>
+      <p class="ch-perfil-sub">${E([p.cargo, typeof PERM !== 'undefined' ? PERM.nombreRol(p.rolEquipo) : ''].filter(Boolean).join(' · '))}</p>
+      <p class="ch-perfil-est"><i class="ch-est-txt ${estadoDe(uid)}"></i>${E(estadoTxt(uid))}</p>
+      ${p.mensaje ? `<blockquote class="ch-perfil-msj">${E(p.mensaje)}</blockquote>` : ''}
+      <ul class="ch-perfil-datos">${fila('🎓', 'Profesión', E(p.profesion))}${fila('🪪', 'Matrícula profesional', E(p.matricula))}${fila('✉️', 'Correo', p.email ? `<a href="mailto:${E(p.email)}">${E(p.email)}</a>` : '')}${fila('📱', 'Celular', tel ? `<a href="tel:${E(tel)}">${E(p.telefono)}</a> · <a href="https://wa.me/${E(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : '')}${fila('📍', 'Ciudad', E(p.ciudad))}</ul>
+      <div class="ch-dlg-pie">${uid === yo.uid ? '<button value="editar" class="ch-btn">Editar mi perfil</button>' : '<button value="msj" class="ch-btn prim">Enviar mensaje</button>'}</div></form>`;
+    document.body.append(d); d.showModal();
+    d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });
+    d.addEventListener('close', () => {
+      const v = d.returnValue; setTimeout(() => d.remove(), 0);
+      if (v === 'msj') conversar([uid]).then((id) => setTimeout(() => { filtro = ''; $('chat-buscar').value = ''; elegir(id); }, 250)).catch((e) => { console.error(e); aviso('No se pudo abrir la conversación.', true); });
+      if (v === 'editar') { const b = document.getElementById('admin-perfil-btn') || document.querySelector('[aria-controls="admin-perfil-caja"]'); if (b) b.click(); }
+    }, { once: true });
+  }
   function clic(ev) {
+    const pf = ev.target.closest('[data-perfil]');
+    if (pf && !pf.closest('.ch-gente')) { ev.preventDefault(); ev.stopPropagation(); verPerfil(pf.dataset.perfil); return; }
     const b = ev.target.closest('button,[data-chat]'); if (!b) { const em = $('chat-emojis'); if (em && !ev.target.closest('.ch-emojis')) em.hidden = true; return; }
     const x = b.dataset, fallo = (e) => { console.error(e); aviso(e && e.code === 'permission-denied' ? 'Sin permiso para esto.' : 'No se pudo completar.', true); };
     if (!x.c || x.c !== 'emojis') { const em = $('chat-emojis'); if (em && !b.closest('.ch-emojis')) em.hidden = true; }
