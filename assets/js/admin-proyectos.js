@@ -654,7 +654,7 @@ const PA = (() => {
       if (ev.target.id === 'pa-doc' || ev.target.id === 'pa-carta') guardarDoc(ev.target);
       if (ev.target.id === 'pa-cta') crearCuenta(ev.target);
       if (ev.target.id === 'pa-msj') {
-        const t = $('pa-texto'), b = ev.target.querySelector('button'), x = t.value.trim();
+        const t = $('pa-texto'), b = ev.target.querySelector('button:not([type=button])'), x = t.value.trim();
         if (!x) return;
         b.disabled = true; $('pa-msj-error').textContent = '';
         try { await PY.enviarMensaje(A.id, x, yo); t.value = ''; } catch (e) { $('pa-msj-error').textContent = error(e); }

@@ -489,7 +489,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function enviar(ev) {
     ev.preventDefault();
-    const t = ev.target.querySelector('textarea'), texto = t.value.trim(), b = ev.target.querySelector('button'), m = ev.target.parentNode.querySelector('.py-error');
+    const t = ev.target.querySelector('textarea'), texto = t.value.trim(), b = ev.target.querySelector('button:not([type=button])'), m = ev.target.parentNode.querySelector('.py-error');
     if (!texto) return;
     b.disabled = true; m.textContent = '';
     try { await PY.enviarMensaje(pid, texto, yo); t.value = ''; } catch (e) { m.textContent = 'No se pudo enviar el mensaje. Inténtalo de nuevo.'; }

@@ -6,6 +6,8 @@ const STK = (() => {
     ['saludo', 'Hola'], ['pulgar-planos', 'Listo'], ['ok-checklist', 'Todo en orden'],
     ['pulgar-medidor', 'Medición OK'], ['celebrando', '¡Lo logramos!'], ['senalando', 'Cuento contigo'],
     ['pensando', 'Déjame pensar'], ['atento', 'Ojo con esto'], ['brazos-cruzados', 'Esperando'],
+    ['idea', '¡Tengo una idea!'], ['explicando', 'Te explico'], ['doble-pulgar', '¡Excelente!'],
+    ['confundido', 'No entiendo'], ['uy', '¡Uy, se me olvidó!'], ['paz', 'Paz y amor'],
   ];
   const NOMBRE = Object.fromEntries(LISTA);
   const EMOJIS = {
@@ -60,7 +62,10 @@ const STK = (() => {
     const panel = preparar(document.createElement('div'), () => t, async (id) => {
       const err = form.parentNode.querySelector('.py-error');
       if (err) err.textContent = '';
-      try { await enviar(codigo(id)); } catch (e) { console.error(e); if (err) err.textContent = 'No se pudo enviar el sticker. Inténtalo de nuevo.'; }
+      try { await enviar(codigo(id)); } catch (e) {
+        console.error('Sticker no enviado:', e);
+        if (err) err.textContent = `No se pudo enviar el sticker (${(e && (e.code || e.message)) || 'error'}). Inténtalo de nuevo.`;
+      }
       t.focus();
     });
     panel.className = 'stk-panel stk-flot'; panel.hidden = true;
