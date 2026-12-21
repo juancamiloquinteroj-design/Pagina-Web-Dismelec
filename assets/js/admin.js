@@ -108,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
       PA.detener();
       PP.detener();
       PS.detener();
+      PCH.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
       return;
@@ -129,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PA.iniciar(ADMIN_USER); // módulo Proyectos (admin-proyectos.js)
     PP.iniciar(ADMIN_USER); // módulo Propuestas y presupuestos (admin-propuestas.js)
     PS.iniciar(ADMIN_USER); // módulo Dimensionamiento solar (admin-solar.js)
+    PCH.iniciar(ADMIN_USER); // chat del equipo (admin-chat.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----

@@ -81,6 +81,41 @@ service cloud.firestore {
       allow read, write: if esAdmin();
     }
 
+    // Chat interno del equipo: la conversación general la ven todos los del
+    // equipo; las privadas y los grupos, solo sus miembros. Cada quien
+    // escribe a su nombre y solo edita o borra lo suyo; reaccionar es abierto.
+    function miembroChat(cid) {
+      let c = get(/databases/$(database)/documents/chat/$(cid)).data;
+      return esAdmin() && (c.tipo == 'general' || request.auth.uid in c.miembros);
+    }
+    match /chat/{cid} {
+      allow read: if esAdmin() && (resource == null || resource.data.tipo == 'general' || request.auth.uid in resource.data.miembros);
+      allow create: if esAdmin() && request.resource.data.tipo in ['general', 'directo', 'grupo']
+        && (request.resource.data.tipo == 'general' ? cid == 'general' : request.auth.uid in request.resource.data.miembros);
+      allow update: if miembroChat(cid) && request.resource.data.tipo == resource.data.tipo
+        && request.resource.data.get('miembros', []) == resource.data.get('miembros', []);
+      match /mensajes/{mid} {
+        allow read: if miembroChat(cid);
+        allow create: if miembroChat(cid) && request.resource.data.autor == request.auth.uid
+          && request.resource.data.texto is string && request.resource.data.texto.size() <= 4000;
+        allow update: if miembroChat(cid) && (
+          (resource.data.autor == request.auth.uid && request.resource.data.autor == resource.data.autor)
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reac']));
+        allow delete: if miembroChat(cid) && resource.data.autor == request.auth.uid;
+      }
+      match /archivos/{aid} {
+        allow read, create: if miembroChat(cid);
+        allow delete: if miembroChat(cid) && resource.data.autor == request.auth.uid;
+        match /partes/{n} {
+          allow read, create: if miembroChat(cid);
+          allow delete: if miembroChat(cid) && get(/databases/$(database)/documents/chat/$(cid)/archivos/$(aid)).data.autor == request.auth.uid;
+        }
+      }
+    }
+    match /chatLeido/{uid} {
+      allow read, write: if esAdmin() && request.auth.uid == uid;
+    }
+
     // Avisos de mensajes sin leer. Campos del cliente: cu = último mensaje
     // del cliente, ct = extracto, cl = hasta dónde leyó el cliente.
     match /buzon/{pid} {

@@ -1,0 +1,379 @@
+// DISMELEC -- chat interno del equipo (panel privado), estilo Teams.
+// Se abre con el ícono de mensajes de la barra superior.
+//   chat/{cid}                       conversación: general, directo o grupo
+//                                    {tipo, nombre, miembros[], ultimo{texto, autor, nombre, fecha}}
+//   chat/{cid}/mensajes/{mid}        {texto, autor, nombre, fecha, adj[], reac{emoji: [uid]}, editado}
+//   chat/{cid}/archivos/{aid}        {nombre, tipo, tam, partes, autor} + partes/{n} {b: Blob}
+//   chatLeido/{uid}                  {cid: hasta cuándo leyó}
+// No hay Storage: los archivos van en partes de 900 KB (límite de 1 MB por documento).
+const PCH = (() => {
+  const $ = (id) => document.getElementById(id);
+  const E = PY.esc, db = () => dismelecDb, ahora = () => firebase.firestore.FieldValue.serverTimestamp();
+  const chats = () => db().collection('chat'), leidoRef = () => db().collection('chatLeido').doc(yo.uid);
+  const TOPE = 25 * 1048576, PARTE = 9e5, POR_PAGINA = 60;
+  const RAPIDAS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  const EMOJIS = {
+    'Caras': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😜 🤪 🤗 🤭 🤔 🤐 😐 😑 😶 🙄 😏 😬 😌 😴 😷 🤒 🤯 🥳 😎 🤓 🧐 😕 😟 😮 😲 😳 🥺 😢 😭 😱 😩 😤 😡 🤬 👀',
+    'Gestos': '👍 👎 👌 ✌️ 🤞 🤙 👋 👏 🙌 🙏 💪 🤝 ✍️ 👉 👈 👆 👇 ☝️ ✋ 🫡',
+    'Trabajo': '⚡ 🔌 💡 🔋 🔧 🔨 🛠️ ⚙️ 🏗️ 👷 🦺 🚧 📐 📏 📊 📈 📉 📋 📌 📎 📁 📄 📝 📅 ⏰ ✅ ❌ ⚠️ ❗ ❓ 💰 🚚 🏭 🏠 ☀️ 🌧️',
+    'Otros': '❤️ 🧡 💛 💚 💙 💜 🖤 🔥 ⭐ 🌟 ✨ 🎉 🎊 🏆 🥇 ☕ 🍕 🎂 🎁 👌 💯 🆗 🆕 🔝',
+  };
+  let yo = null, listo = false, abierto = false, soltar = [], soltarMsj = null;
+  let lista = [], general = null, leido = {}, equipo = [], cid = '', msjs = [], limite = POR_PAGINA, filtro = '';
+  let pendientes = [], editando = '';
+  const archivosMem = new Map(), marcado = {};
+
+  // ------------------------------------------------------------ arranque
+  function iniciar(u) {
+    detener(); yo = u;
+    if (!listo) { listo = true; montar(); }
+    $('admin-chat-btn').hidden = false;
+    // general existe siempre; el primero que entra lo crea
+    soltar.push(chats().doc('general').onSnapshot({ includeMetadataChanges: true }, (d) => {
+      if (d.metadata.hasPendingWrites) return; // espera a que el servidor la confirme
+      if (!d.exists) { chats().doc('general').set({ tipo: 'general', nombre: 'Equipo DISMELEC', miembros: [], creado_en: ahora() }).catch(() => {}); return; }
+      general = { ...d.data({ serverTimestamps: 'estimate' }), id: d.id }; refrescar();
+    }, () => {}));
+    soltar.push(chats().where('miembros', 'array-contains', yo.uid).onSnapshot((s) => {
+      lista = s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id })); refrescar();
+    }, () => {}));
+    soltar.push(leidoRef().onSnapshot((d) => { leido = d.data({ serverTimestamps: 'estimate' }) || {}; refrescar(); }, () => {}));
+    db().collection('usuarios').where('rol', '==', 'admin').get().then((s) => {
+      equipo = s.docs.map((d) => ({ uid: d.id, nombre: d.data().nombre || d.data().email || 'Sin nombre', foto: d.data().foto || '', cargo: d.data().cargo || '' })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      refrescar();
+    }).catch(() => {});
+  }
+  function detener() {
+    soltar.forEach((f) => f()); soltar = [];
+    if (soltarMsj) soltarMsj(); soltarMsj = null;
+    yo = null; lista = []; general = null; leido = {}; equipo = []; cid = ''; msjs = []; pendientes = []; editando = '';
+    cerrar();
+    const b = $('admin-chat-btn'); if (b) b.hidden = true;
+  }
+  const todas = () => [...(general ? [general] : []), ...lista].sort((a, b) => fechaDe(b.ultimo) - fechaDe(a.ultimo));
+  const fechaDe = (u) => (u && u.fecha && u.fecha.toDate ? +u.fecha.toDate() : 0);
+  const sinLeer = (c) => !!(c.ultimo && c.ultimo.autor !== yo.uid && fechaDe(c.ultimo) > (leido[c.id] && leido[c.id].toDate ? +leido[c.id].toDate() : 0));
+  const persona = (u) => equipo.find((x) => x.uid === u) || { uid: u, nombre: '', foto: '' };
+  const nombreDe = (c) => (c.tipo === 'directo' ? (persona(c.miembros.find((u) => u !== yo.uid) || yo.uid).nombre || c.nombres && c.nombres[c.miembros.find((u) => u !== yo.uid)] || 'Conversación') : c.nombre || 'Grupo');
+  const fotoOk = (f) => typeof f === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
+  const avatar = (u, cls = '') => { const p = persona(u); return `<span class="ch-av ${cls}">${fotoOk(p.foto) ? `<img src="${p.foto}" alt="">` : E(_adminIniciales(p.nombre || '?'))}</span>`; };
+  const avatarChat = (c) => (c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
+  function refrescar() {
+    if (!yo) return;
+    const n = todas().filter(sinLeer).length, b = $('admin-chat-n');
+    b.hidden = !n; b.textContent = n > 9 ? '9+' : n;
+    $('admin-chat-btn').setAttribute('aria-label', n ? `Chat del equipo, ${n} sin leer` : 'Chat del equipo');
+    if (!abierto) return;
+    pintarLista();
+    if (!cid && todas().length) elegir((todas().find(sinLeer) || todas()[0]).id);
+    else if (cid && $('chat-msjs')) marcarLeido();
+  }
+
+  // ------------------------------------------------------------ armado
+  function montar() {
+    const caja = document.createElement('div');
+    caja.id = 'chat-panel'; caja.className = 'ch'; caja.hidden = true; caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Chat del equipo');
+    caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat" aria-label="Nuevo chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></div>
+      <input type="search" class="ch-buscar" id="chat-buscar" placeholder="Buscar persona o grupo" aria-label="Buscar conversación"><div class="ch-lista" id="chat-lista"></div></aside>
+      <section class="ch-der" id="chat-der"></section>
+      <button type="button" class="ch-cerrar" data-c="cerrar" aria-label="Cerrar chat" title="Cerrar (Esc)">×</button>
+      <div class="ch-visor" id="chat-visor" hidden></div>`;
+    document.body.append(caja);
+    $('admin-chat-btn').addEventListener('click', () => (abierto ? cerrar() : abrir()));
+    caja.addEventListener('click', clic);
+    caja.addEventListener('input', (ev) => {
+      if (ev.target.id === 'chat-buscar') { filtro = ev.target.value; pintarLista(); }
+      if (ev.target.id === 'chat-texto') crecer(ev.target);
+    });
+    caja.addEventListener('keydown', (ev) => {
+      if (ev.target.id === 'chat-texto' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); enviar(); }
+      if (ev.target.id === 'chat-texto' && ev.key === 'ArrowUp' && !ev.target.value) { const m = [...msjs].reverse().find((x) => x.autor === yo.uid && x.texto); if (m) { ev.preventDefault(); editar(m.id); } }
+    });
+    caja.addEventListener('change', (ev) => { if (ev.target.id === 'chat-adjuntar') { agregar([...ev.target.files]); ev.target.value = ''; } });
+    // Ctrl+V: imágenes y archivos copiados
+    caja.addEventListener('paste', (ev) => {
+      const f = [...(ev.clipboardData ? ev.clipboardData.files : [])];
+      if (f.length && cid) { ev.preventDefault(); agregar(f.map((x, i) => (x.name && x.name !== 'image.png' ? x : new File([x], `Imagen pegada ${new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }).replace(/\W/g, '')}${i ? `-${i}` : ''}.png`, { type: x.type || 'image/png' })))); }
+    });
+    // arrastrar y soltar
+    caja.addEventListener('dragover', (ev) => { if (cid && [...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); caja.classList.add('soltando'); } });
+    caja.addEventListener('dragleave', (ev) => { if (!caja.contains(ev.relatedTarget)) caja.classList.remove('soltando'); });
+    caja.addEventListener('drop', (ev) => { caja.classList.remove('soltando'); if (cid && ev.dataTransfer.files.length) { ev.preventDefault(); agregar([...ev.dataTransfer.files]); } });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape' || !abierto) return;
+      if (!$('chat-visor').hidden) { $('chat-visor').hidden = true; return; }
+      if (document.querySelector('.ch-emojis:not([hidden])')) { document.querySelector('.ch-emojis').hidden = true; return; }
+      if (editando) { editando = ''; pintarMensajes(); return; }
+      cerrar();
+    });
+    document.addEventListener('mousedown', (ev) => { if (abierto && !caja.contains(ev.target) && !ev.target.closest('#admin-chat-btn') && !ev.target.closest('dialog')) cerrar(); });
+  }
+  function abrir() {
+    abierto = true; $('chat-panel').hidden = false; $('admin-chat-btn').setAttribute('aria-expanded', 'true');
+    if (!cid) { const l = todas(); cid = (l.find(sinLeer) || l[0] || { id: '' }).id; }
+    pintarLista(); if (cid) elegir(cid); else pintarVacio();
+  }
+  function cerrar() {
+    abierto = false; const p = $('chat-panel'); if (p) p.hidden = true;
+    const b = $('admin-chat-btn'); if (b) b.setAttribute('aria-expanded', 'false');
+    if (soltarMsj) { soltarMsj(); soltarMsj = null; }
+  }
+  const corto = (f) => { const d = f && f.toDate ? f.toDate() : null; if (!d) return ''; const h = new Date(); return d.toDateString() === h.toDateString() ? d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }); };
+  function pintarLista() {
+    const q = PR_norma(filtro), l = todas().filter((c) => !q || PR_norma(nombreDe(c)).includes(q));
+    const sinChat = q ? equipo.filter((p) => p.uid !== yo.uid && PR_norma(p.nombre).includes(q) && !lista.some((c) => c.tipo === 'directo' && c.miembros.includes(p.uid))) : [];
+    $('chat-lista').innerHTML = l.map((c) => {
+      const u = c.ultimo || {}, nl = sinLeer(c);
+      return `<button type="button" class="ch-item${c.id === cid ? ' act' : ''}${nl ? ' nuevo' : ''}" data-chat="${E(c.id)}">${avatarChat(c)}<span class="ch-item-t"><b>${E(nombreDe(c))}</b><small>${u.texto ? `${u.autor === yo.uid ? 'Tú: ' : c.tipo !== 'directo' && u.nombre ? `${E(u.nombre.split(' ')[0])}: ` : ''}${E(u.texto)}` : 'Sin mensajes'}</small></span><span class="ch-item-h">${corto(u.fecha)}${nl ? '<i></i>' : ''}</span></button>`;
+    }).join('') + sinChat.map((p) => `<button type="button" class="ch-item" data-con="${E(p.uid)}">${avatar(p.uid)}<span class="ch-item-t"><b>${E(p.nombre)}</b><small>Iniciar conversación</small></span></button>`).join('') || '<p class="ch-vacio">Nada coincide.</p>';
+  }
+  const PR_norma = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function pintarVacio() { $('chat-der').innerHTML = '<div class="ch-bienvenida"><b>Chat del equipo</b><p>Escribe al equipo completo o inicia una conversación privada con el botón del lápiz.</p></div>'; }
+
+  // ------------------------------------------------------------ conversación
+  function elegir(id) {
+    if (soltarMsj) soltarMsj();
+    if (id !== cid) { pendientes = []; editando = ''; limite = POR_PAGINA; }
+    cid = id; msjs = [];
+    const c = todas().find((x) => x.id === id);
+    if (!c) { pintarVacio(); return; }
+    const miembros = c.tipo === 'general' ? `${equipo.length || ''} personas` : c.tipo === 'grupo' ? c.miembros.map((u) => persona(u).nombre.split(' ')[0]).filter(Boolean).join(', ') : persona(c.miembros.find((u) => u !== yo.uid)).cargo || 'Conversación privada';
+    $('chat-der').innerHTML = `<header class="ch-cab">${avatarChat(c)}<div><b>${E(nombreDe(c))}</b><small>${E(miembros)}</small></div></header>
+      <div class="ch-msjs" id="chat-msjs"><p class="ch-vacio">Cargando…</p></div>
+      <div class="ch-escribe"><div class="ch-pend" id="chat-pend"></div>
+        <div class="ch-caja"><textarea id="chat-texto" rows="1" maxlength="4000" placeholder="Escribe un mensaje (Enter envía, Mayús+Enter salta de línea). Puedes pegar imágenes con Ctrl+V" aria-label="Mensaje"></textarea>
+        <div class="ch-herr"><button type="button" class="ch-ic" data-c="emojis" title="Emojis" aria-label="Emojis">😊</button><label class="ch-ic" title="Adjuntar fotos o documentos" aria-label="Adjuntar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5"/></svg><input type="file" id="chat-adjuntar" multiple hidden></label><span class="ch-estado" id="chat-estado"></span><button type="button" class="ch-enviar" data-c="enviar" title="Enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.2L4.5 12l-2.5 7.2a1 1 0 001.4 1.2z"/></svg></button></div></div>
+        <div class="ch-emojis" id="chat-emojis" hidden>${Object.entries(EMOJIS).map(([t, l]) => `<h4>${t}</h4><div>${l.split(' ').map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>`).join('')}</div></div>`;
+    pintarPend();
+    pintarLista();
+    escuchar();
+    setTimeout(() => { const t = $('chat-texto'); if (t) t.focus(); }, 30);
+  }
+  function escuchar(otra = true) {
+    const id = cid;
+    soltarMsj = chats().doc(id).collection('mensajes').orderBy('fecha', 'desc').limit(limite).onSnapshot((s) => {
+      if (id !== cid) return;
+      msjs = s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id })).reverse();
+      pintarMensajes(s.size >= limite);
+      marcarLeido();
+    }, (e) => {
+      // recién creada, el servidor puede tardar un instante en tenerla
+      if (otra && e && e.code === 'permission-denied') { setTimeout(() => { if (id === cid && abierto) escuchar(false); }, 1500); return; }
+      const m = $('chat-msjs'); if (m) m.innerHTML = `<p class="ch-vacio">${e && e.code === 'permission-denied' ? 'Falta publicar las reglas del chat en Firebase.' : 'No se pudieron cargar los mensajes.'}</p>`; });
+  }
+  function marcarLeido() {
+    const c = todas().find((x) => x.id === cid);
+    // una sola escritura por mensaje nuevo, aunque la confirmación tarde
+    if (!c || !sinLeer(c) || !abierto || document.visibilityState !== 'visible' || marcado[cid] === fechaDe(c.ultimo)) return;
+    marcado[cid] = fechaDe(c.ultimo);
+    leidoRef().set({ [cid]: ahora() }, { merge: true }).catch(() => { delete marcado[cid]; });
+  }
+  document.addEventListener('visibilitychange', () => { if (yo && abierto && cid) marcarLeido(); });
+
+  // Texto con enlaces y saltos de línea
+  const texto = (s) => E(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`).replace(/\n/g, '<br>');
+  const soloEmojis = (s) => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s){1,12}$/u.test(s) && /\p{Extended_Pictographic}/u.test(s);
+  const dia = (d) => { const h = new Date(), ay = new Date(Date.now() - 864e5); return d.toDateString() === h.toDateString() ? 'Hoy' : d.toDateString() === ay.toDateString() ? 'Ayer' : d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const ICONOS = { pdf: ['PDF', '#c0392b'], doc: ['W', '#2b579a'], docx: ['W', '#2b579a'], xls: ['X', '#217346'], xlsx: ['X', '#217346'], xlsm: ['X', '#217346'], csv: ['X', '#217346'], ppt: ['P', '#d24726'], pptx: ['P', '#d24726'], zip: ['ZIP', '#6b7280'], rar: ['ZIP', '#6b7280'], dwg: ['DWG', '#0a74bb'], txt: ['TXT', '#6b7280'] };
+  function adjHtml(a, mid) {
+    if (a.mini) return `<button type="button" class="ch-img" data-ver="${E(a.id)}" data-mid="${E(mid)}" title="${E(a.nombre)}"><img src="${a.mini}" alt="${E(a.nombre)}"></button>`;
+    const ext = (a.nombre.split('.').pop() || '').toLowerCase(), [t, col] = ICONOS[ext] || [ext.slice(0, 4).toUpperCase() || 'DOC', '#4b5563'];
+    return `<button type="button" class="ch-doc" data-bajar="${E(a.id)}" title="Descargar"><span class="ch-doc-ic" style="background:${col}">${E(t)}</span><span><b>${E(a.nombre)}</b><small>${PY.tam(a.tam)}</small></span></button>`;
+  }
+  function pintarMensajes(hayMas) {
+    const caja = $('chat-msjs'); if (!caja) return;
+    const abajo = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80, alto0 = caja.scrollHeight, arriba0 = caja.scrollTop;
+    let h = hayMas ? '<button type="button" class="ch-mas" data-c="mas">Ver mensajes anteriores</button>' : '', ant = null, diaAnt = '';
+    if (!msjs.length) h = '<div class="ch-bienvenida"><b>Todavía no hay mensajes</b><p>Escribe el primero. Puedes adjuntar fotos y documentos o pegarlos con Ctrl+V.</p></div>';
+    msjs.forEach((m) => {
+      const d = m.fecha && m.fecha.toDate ? m.fecha.toDate() : new Date(), dd = d.toDateString();
+      if (dd !== diaAnt) { h += `<div class="ch-dia"><span>${E(dia(d))}</span></div>`; diaAnt = dd; ant = null; }
+      const mio = m.autor === yo.uid, seguido = ant && ant.autor === m.autor && d - ant.d < 5 * 6e4, reac = Object.entries(m.reac || {}).filter(([, l]) => l && l.length);
+      const hh = d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+      const cuerpo = editando === m.id
+        ? `<div class="ch-edit"><textarea id="chat-edit" rows="2" maxlength="4000">${E(m.texto)}</textarea><div><button type="button" class="ch-btn" data-c="edit-no">Cancelar</button><button type="button" class="ch-btn prim" data-c="edit-si">Guardar</button></div></div>`
+        : `${m.texto ? `<div class="ch-texto${soloEmojis(m.texto) ? ' grande' : ''}">${texto(m.texto)}${m.editado ? ' <small class="ch-ed">(editado)</small>' : ''}</div>` : ''}${(m.adj || []).length ? `<div class="ch-adjs">${m.adj.map((a) => adjHtml(a, m.id)).join('')}</div>` : ''}`;
+      h += `<div class="ch-m${mio ? ' mio' : ''}${seguido ? ' seg' : ''}" data-m="${E(m.id)}">${mio || seguido ? '<span class="ch-av-esp"></span>' : avatar(m.autor)}
+        <div class="ch-burbuja">${seguido ? '' : `<div class="ch-quien">${mio ? '' : `<b>${E(persona(m.autor).nombre || m.nombre)}</b>`}<small>${hh}</small></div>`}${cuerpo}
+        ${reac.length ? `<div class="ch-reacs">${reac.map(([e, l]) => `<button type="button" class="${l.includes(yo.uid) ? 'yo' : ''}" data-reac="${E(m.id)}|${e}" title="${E(l.map((u) => persona(u).nombre || '').filter(Boolean).join(', '))}">${e} ${l.length}</button>`).join('')}</div>` : ''}
+        <div class="ch-acc">${RAPIDAS.map((e) => `<button type="button" data-reac="${E(m.id)}|${e}" aria-label="Reaccionar ${e}">${e}</button>`).join('')}${mio && m.texto ? `<button type="button" data-editar="${E(m.id)}" title="Editar" aria-label="Editar">✏️</button>` : ''}${mio ? `<button type="button" data-borrar="${E(m.id)}" title="Eliminar" aria-label="Eliminar">🗑️</button>` : ''}</div>
+        ${seguido ? `<small class="ch-hora-seg">${hh}</small>` : ''}</div></div>`;
+      ant = { autor: m.autor, d };
+    });
+    caja.innerHTML = h;
+    if (editando) { const t = $('chat-edit'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+    if (abajo || !alto0) caja.scrollTop = caja.scrollHeight; else if (arriba0 < 5) caja.scrollTop = caja.scrollHeight - alto0; else caja.scrollTop = arriba0;
+    caja.querySelectorAll('.ch-img img').forEach((i) => { if (!i.complete) i.addEventListener('load', () => { if (abajo) caja.scrollTop = caja.scrollHeight; }, { once: true }); });
+  }
+  function crecer(t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; }
+
+  // ------------------------------------------------------------ adjuntos
+  function agregar(files) {
+    const malos = files.filter((f) => f.size > TOPE);
+    if (malos.length) aviso(`${malos.map((f) => f.name).join(', ')} pesa más de 25 MB.`, true);
+    files.filter((f) => f.size <= TOPE && f.size > 0).forEach((f) => pendientes.push({ f, id: Math.random().toString(36).slice(2), url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }));
+    if (pendientes.length > 10) { aviso('Máximo 10 archivos por mensaje.', true); pendientes.splice(10).forEach((p) => p.url && URL.revokeObjectURL(p.url)); }
+    pintarPend();
+    const t = $('chat-texto'); if (t) t.focus();
+  }
+  function pintarPend() {
+    const c = $('chat-pend'); if (!c) return;
+    c.innerHTML = pendientes.map((p) => `<span class="ch-p">${p.url ? `<img src="${p.url}" alt="">` : '<span class="ch-p-ic">📄</span>'}<small>${E(p.f.name)}</small><button type="button" data-quitar="${p.id}" aria-label="Quitar ${E(p.f.name)}">×</button></span>`).join('');
+  }
+  const aviso = (t, mal) => { const s = $('chat-estado'); if (!s) return; s.textContent = t; s.classList.toggle('mal', !!mal); if (t && !/…$/.test(t)) setTimeout(() => { if (s.textContent === t) s.textContent = ''; }, 5000); };
+  const cargarImg = (blob) => new Promise((ok, mal) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => ok({ i, u }); i.onerror = () => { URL.revokeObjectURL(u); mal(new Error('imagen')); }; i.src = u; });
+  const lienzo = (i, lado, tipo, cal) => {
+    const e = Math.min(1, lado / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(i.naturalWidth * e)); c.height = Math.max(1, Math.round(i.naturalHeight * e));
+    const g = c.getContext('2d'); if (tipo === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(i, 0, 0, c.width, c.height);
+    return c;
+  };
+  // Las fotos grandes se achican (2000 px); la miniatura va en el mismo mensaje
+  async function preparar(f) {
+    if (!/^image\/(jpeg|png|webp|bmp)$/.test(f.type)) return { blob: f, nombre: f.name, tipo: f.type || 'application/octet-stream' };
+    try {
+      const { i, u } = await cargarImg(f);
+      try {
+        const png = f.type === 'image/png' && f.size < 1.5e6, grande = Math.max(i.naturalWidth, i.naturalHeight) > 2000 || f.size > 1.5e6;
+        let blob = f, tipo = f.type, nombre = f.name;
+        if (grande || f.type === 'image/bmp' || f.type === 'image/webp') {
+          const c = lienzo(i, 2000, 'image/jpeg');
+          blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85)); tipo = 'image/jpeg'; nombre = nombre.replace(/\.\w+$/, '') + '.jpg';
+        } else if (!png && f.type !== 'image/jpeg') tipo = f.type;
+        const mini = lienzo(i, 480, 'image/jpeg').toDataURL('image/jpeg', 0.72);
+        return { blob, nombre, tipo, mini };
+      } finally { URL.revokeObjectURL(u); }
+    } catch { return { blob: f, nombre: f.name, tipo: f.type }; }
+  }
+  async function subir(c, p, avisar) {
+    const x = await preparar(p.f), ref = chats().doc(c).collection('archivos').doc(), bytes = new Uint8Array(await x.blob.arrayBuffer()), n = Math.max(1, Math.ceil(bytes.length / PARTE));
+    for (let i = 0; i < n; i++) { avisar(i, n); await ref.collection('partes').doc(String(i)).set({ b: firebase.firestore.Blob.fromUint8Array(bytes.slice(i * PARTE, (i + 1) * PARTE)) }); }
+    await ref.set({ nombre: x.nombre, tipo: x.tipo, tam: bytes.length, partes: n, autor: yo.uid, fecha: ahora() });
+    return { id: ref.id, nombre: x.nombre, tipo: x.tipo, tam: bytes.length, ...(x.mini ? { mini: x.mini } : {}) };
+  }
+  async function traerArchivo(c, id) {
+    const k = `${c}/${id}`;
+    if (!archivosMem.has(k)) {
+      archivosMem.set(k, (async () => {
+        const ref = chats().doc(c).collection('archivos').doc(id), [a, s] = await Promise.all([ref.get(), ref.collection('partes').get()]);
+        if (!a.exists) throw new Error('El archivo ya no existe.');
+        const d = a.data(), partes = s.docs.sort((x, y) => +x.id - +y.id).map((x) => x.data().b.toUint8Array());
+        return { ...d, blob: new Blob(partes, { type: d.tipo || 'application/octet-stream' }) };
+      })());
+      archivosMem.get(k).catch(() => archivosMem.delete(k));
+    }
+    return archivosMem.get(k);
+  }
+
+  // ------------------------------------------------------------ acciones
+  // Los envíos van en fila: se puede seguir escribiendo mientras sube el anterior
+  let cola = Promise.resolve();
+  function enviar() {
+    const t = $('chat-texto'); if (!t) return;
+    const txt = t.value.replace(/\s+$/, '').replace(/^\s*\n/, ''), lote = pendientes.slice(), c = cid;
+    if (!txt.trim() && !lote.length) return;
+    t.value = ''; crecer(t); pendientes = []; pintarPend();
+    cola = cola.then(() => mandar(c, txt, lote));
+  }
+  async function mandar(c, txt, lote) {
+    try {
+      const adj = [];
+      for (const [k, p] of lote.entries()) { adj.push(await subir(c, p, (i, n) => aviso(`Subiendo ${k + 1} de ${lote.length}${n > 1 ? ` (${Math.round(100 * i / n)} %)` : ''}…`))); if (p.url) URL.revokeObjectURL(p.url); }
+      const ref = chats().doc(c).collection('mensajes').doc(), resumen = txt.trim() ? txt.trim().slice(0, 120) : adj.length === 1 ? (adj[0].mini ? '📷 Foto' : `📎 ${adj[0].nombre}`) : `📎 ${adj.length} archivos`;
+      const lote2 = db().batch();
+      lote2.set(ref, { texto: txt.trim() ? txt : '', autor: yo.uid, nombre: yo.nombre, fecha: ahora(), adj, reac: {} });
+      lote2.set(chats().doc(c), { ultimo: { texto: resumen, autor: yo.uid, nombre: yo.nombre, fecha: ahora() } }, { merge: true });
+      lote2.set(leidoRef(), { [c]: ahora() }, { merge: true });
+      await lote2.commit();
+      aviso('');
+    } catch (e) {
+      console.error(e);
+      const t = $('chat-texto');
+      if (cid === c && t && !t.value) { t.value = txt; crecer(t); pendientes = lote.concat(pendientes); pintarPend(); }
+      aviso(e && e.code === 'permission-denied' ? 'Sin permiso: falta publicar las reglas del chat.' : 'No se pudo enviar. Intenta de nuevo.', true);
+    }
+  }
+  function editar(id) { editando = id; pintarMensajes(); }
+  async function guardarEdicion() {
+    const t = $('chat-edit'), m = msjs.find((x) => x.id === editando); if (!t || !m) return;
+    const v = t.value.trim(); editando = '';
+    if (v && v !== m.texto) await chats().doc(cid).collection('mensajes').doc(m.id).update({ texto: v, editado: true });
+    else pintarMensajes();
+    const x = $('chat-texto'); if (x) x.focus();
+  }
+  async function borrar(id) {
+    const m = msjs.find((x) => x.id === id); if (!m || !confirm('¿Eliminar este mensaje para todos?')) return;
+    const r = chats().doc(cid);
+    await r.collection('mensajes').doc(id).delete();
+    for (const a of m.adj || []) { const ar = r.collection('archivos').doc(a.id); const s = await ar.collection('partes').get(); for (const d of s.docs) await d.ref.delete(); await ar.delete().catch(() => {}); }
+  }
+  async function reaccionar(id, e) {
+    const m = msjs.find((x) => x.id === id); if (!m) return;
+    const l = (m.reac || {})[e] || [], ya = l.includes(yo.uid);
+    await chats().doc(cid).collection('mensajes').doc(id).update(new firebase.firestore.FieldPath('reac', e), ya ? firebase.firestore.FieldValue.arrayRemove(yo.uid) : firebase.firestore.FieldValue.arrayUnion(yo.uid));
+  }
+  async function verImagen(id, mid) {
+    const v = $('chat-visor'), m = msjs.find((x) => x.id === mid), a = ((m && m.adj) || []).find((x) => x.id === id) || {};
+    v.hidden = false;
+    v.innerHTML = `<div class="ch-visor-cab"><b>${E(a.nombre || '')}</b><button type="button" class="ch-btn" data-bajar="${E(id)}">Descargar</button><button type="button" class="ch-btn" data-c="visor-cerrar">Cerrar</button></div><div class="ch-visor-img"><img src="${a.mini || ''}" alt=""></div>`;
+    try { const f = await traerArchivo(cid, id), u = URL.createObjectURL(f.blob), i = v.querySelector('.ch-visor-img img'); if (i) { i.onload = () => setTimeout(() => URL.revokeObjectURL(u), 1000); i.src = u; } } catch (e) { aviso(e.message, true); }
+  }
+  async function bajar(id) {
+    aviso('Descargando…');
+    try { const f = await traerArchivo(cid, id); PY.bajar(f.blob, f.nombre); aviso(''); } catch (e) { aviso(e.message || 'No se pudo descargar.', true); }
+  }
+  async function conversar(uids, nombre = '') {
+    uids = [...new Set([yo.uid, ...uids])];
+    if (uids.length === 2) {
+      const id = `d_${[...uids].sort().join('_')}`, r = chats().doc(id);
+      if (!lista.some((c) => c.id === id)) await r.set({ tipo: 'directo', miembros: [...uids].sort(), nombres: Object.fromEntries(uids.map((u) => [u, persona(u).nombre || (u === yo.uid ? yo.nombre : '')])), creado_en: ahora(), creado_por: yo.uid }, { merge: true });
+      return id;
+    }
+    const r = chats().doc();
+    await r.set({ tipo: 'grupo', nombre: nombre || uids.filter((u) => u !== yo.uid).map((u) => persona(u).nombre.split(' ')[0]).join(', '), miembros: uids, creado_en: ahora(), creado_por: yo.uid });
+    return r.id;
+  }
+  async function nuevo() {
+    const otros = equipo.filter((p) => p.uid !== yo.uid);
+    if (!otros.length) { alert('Todavía no hay más personas del equipo. Créalas en Usuarios con el rol Equipo DISMELEC.'); return; }
+    const d = document.createElement('dialog');
+    d.className = 'ch-dlg';
+    d.innerHTML = `<form method="dialog"><h3>Nuevo chat</h3><p>Elige una persona para hablar en privado, o varias para un grupo.</p><input type="search" class="ch-buscar" placeholder="Buscar" aria-label="Buscar persona">
+      <div class="ch-gente">${otros.map((p) => `<label data-n="${E(PR_norma(p.nombre))}"><input type="checkbox" value="${E(p.uid)}">${avatar(p.uid)}<span><b>${E(p.nombre)}</b><small>${E(p.cargo)}</small></span></label>`).join('')}</div>
+      <label class="ch-gnom" hidden>Nombre del grupo<input type="text" name="nombre" maxlength="60" placeholder="Obra Planta Norte"></label>
+      <div class="ch-dlg-pie"><button value="no" class="ch-btn">Cancelar</button><button value="si" class="ch-btn prim" disabled>Iniciar chat</button></div></form>`;
+    document.body.append(d);
+    const marcados = () => [...d.querySelectorAll('.ch-gente input:checked')].map((x) => x.value);
+    d.addEventListener('change', () => { const n = marcados().length; d.querySelector('[value=si]').disabled = !n; d.querySelector('.ch-gnom').hidden = n < 2; });
+    d.querySelector('.ch-buscar').addEventListener('input', (ev) => { const q = PR_norma(ev.target.value); d.querySelectorAll('.ch-gente label').forEach((l) => { l.hidden = q && !l.dataset.n.includes(q); }); });
+    d.showModal();
+    const r = await new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true }));
+    const sel = marcados(), nom = d.querySelector('[name=nombre]').value.trim();
+    d.remove();
+    if (r !== 'si' || !sel.length) return;
+    try { const id = await conversar(sel, nom); await new Promise((ok) => setTimeout(ok, 250)); elegir(id); } catch (e) { alert('No se pudo crear el chat. ¿Ya se publicaron las reglas del chat en Firebase?'); }
+  }
+  function clic(ev) {
+    const b = ev.target.closest('button,[data-chat]'); if (!b) { const em = $('chat-emojis'); if (em && !ev.target.closest('.ch-emojis')) em.hidden = true; return; }
+    const x = b.dataset, fallo = (e) => { console.error(e); aviso(e && e.code === 'permission-denied' ? 'Sin permiso para esto.' : 'No se pudo completar.', true); };
+    if (!x.c || x.c !== 'emojis') { const em = $('chat-emojis'); if (em && !b.closest('.ch-emojis')) em.hidden = true; }
+    if (x.chat) { elegir(x.chat); return; }
+    if (x.con) { conversar([x.con]).then((id) => setTimeout(() => { filtro = ''; $('chat-buscar').value = ''; elegir(id); }, 250)).catch(fallo); return; }
+    if (x.emoji) { const t = $('chat-texto'), a = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, a) + x.emoji + t.value.slice(t.selectionEnd ?? a); t.focus(); t.selectionStart = t.selectionEnd = a + x.emoji.length; crecer(t); return; }
+    if (x.quitar) { const k = pendientes.findIndex((p) => p.id === x.quitar); if (k >= 0) { const [p] = pendientes.splice(k, 1); if (p.url) URL.revokeObjectURL(p.url); } pintarPend(); return; }
+    if (x.reac) { const [id, e] = x.reac.split('|'); reaccionar(id, e).catch(fallo); return; }
+    if (x.editar) { editar(x.editar); return; }
+    if (x.borrar) { borrar(x.borrar).catch(fallo); return; }
+    if (x.ver) { verImagen(x.ver, x.mid); return; }
+    if (x.bajar) { bajar(x.bajar); return; }
+    ({
+      cerrar, nuevo: () => nuevo().catch(fallo), enviar,
+      emojis: () => { const em = $('chat-emojis'); em.hidden = !em.hidden; },
+      mas: () => { limite += POR_PAGINA; if (soltarMsj) soltarMsj(); escuchar(); },
+      'edit-si': () => guardarEdicion().catch(fallo), 'edit-no': () => { editando = ''; pintarMensajes(); },
+      'visor-cerrar': () => { $('chat-visor').hidden = true; },
+    }[x.c] || (() => {}))();
+  }
+
+  return { iniciar, detener, abrir, cerrar };
+})();
