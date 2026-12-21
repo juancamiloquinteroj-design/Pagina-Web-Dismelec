@@ -8,6 +8,8 @@ const STK = (() => {
     ['pensando', 'Déjame pensar'], ['atento', 'Ojo con esto'], ['brazos-cruzados', 'Esperando'],
     ['idea', '¡Tengo una idea!'], ['explicando', 'Te explico'], ['doble-pulgar', '¡Excelente!'],
     ['confundido', 'No entiendo'], ['uy', '¡Uy, se me olvidó!'], ['paz', 'Paz y amor'],
+    ['pinza', 'Midiendo corriente'], ['revisando-planos', 'Revisando planos'], ['peligro', '¡Cuidado, peligro eléctrico!'],
+    ['caja-herramientas', 'Listo para la obra'], ['midiendo', 'Tomando medidas'], ['radio', 'En comunicación'],
   ];
   const NOMBRE = Object.fromEntries(LISTA);
   const EMOJIS = {
