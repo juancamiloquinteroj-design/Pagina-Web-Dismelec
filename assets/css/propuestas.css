@@ -209,3 +209,5 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-cz-rep td{opacity:.5}
 .pp-cz-aviso{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:8px;padding:6px 10px;font-size:12.5px;margin:8px 0 0}
 :root[data-theme="dark"] .pp-cz-aviso{background:#3b2a12;border-color:#9a3412;color:#fdba74}
+.pp-cz-banda{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.pp-cz-op{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:6px 0;cursor:pointer}.pp-cz-op input{margin-top:3px}
