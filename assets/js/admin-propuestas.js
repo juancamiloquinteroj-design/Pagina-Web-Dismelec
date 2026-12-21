@@ -477,30 +477,35 @@ const PP = (() => {
       : mat ? k(x, 'unidad', 20) + num(x, 'precio') + k(x, 'prov', 120) + `<td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>` : k(x, 'unidad', 20) + (des ? num(x, 'compra') + num(x, 'vida') : '') + ['mes', 'precio'].map((q) => num(x, q, des && porVida(x) != null ? 'readonly' : '')).join(''));
     const cp = mat ? L.filter(codProv).length : 0;
     verIns = ver.map((x) => x.id);
-    C(`<div class="admin-card" id="pp-ins">${cp ? `<div class="pp-cz-aviso pp-cz-banda"><span><b>${cp}</b> ${cp === 1 ? 'material tiene' : 'materiales tienen'} el código del proveedor en vez de M-XXX (vienen de una cotización cargada antes).</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="cz-corregir">Corregir</button></div>` : ''}<div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="${mat ? 'Buscar código, descripción o proveedor' : 'Buscar código o descripción'}" value="${E(f.ins)}"><button type="button" class="btn btn-outline-dark btn-sm" data-a="repetidos" title="Encuentra insumos con el mismo nombre y deja el de precio más reciente">Buscar repetidos</button></div>
+    C(`<div class="admin-card" id="pp-ins">${cp ? `<div class="pp-cz-aviso pp-cz-banda"><span><b>${cp}</b> ${cp === 1 ? 'material tiene' : 'materiales tienen'} el código del proveedor en vez de M-XXX (vienen de una cotización cargada antes).</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="cz-corregir">Corregir</button></div>` : ''}<div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="${mat ? 'Buscar código, descripción o proveedor' : 'Buscar código o descripción'}" value="${E(f.ins)}"></div>
       <div id="pp-sel" class="pp-sel" hidden></div>${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins${mo ? ' mo' : ''}"><thead><tr><th class="pp-sel-c"><input type="checkbox" data-sel-todos aria-label="Seleccionar todos los que se ven"></th>${th('Código', 92, '')}${th(ROT.nombre, 0, '')}${cab}${th('Cambio', 74)}${th('APUs', 48, 'n', 'APUs de la biblioteca que lo usan')}<th style="width:26px"></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => `<tr${marcados.has(x.id) ? ' class="pp-sel-on"' : ''}><td class="pp-sel-c"><input type="checkbox" data-sel="${E(x.id)}"${marcados.has(x.id) ? ' checked' : ''} aria-label="Seleccionar ${E(x.nombre)}"></td>${k(x, 'cod', 40)}${k(x, 'nombre', 300)}${fila(x)}
           <td class="n" data-d="${E(x.id)}" title="${x.ant > 0 ? `Antes: ${PY.plata(x.ant)}` : ''}">${cambio(x)}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
         : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}${mo ? parametros() : des && L.length ? `<p class="pa-sub" style="margin-top:8px">Escribe el precio de compra y cada cuántos meses se cambia: valor mes = precio de compra ÷ meses. Si ya tienes el valor mes, déjalos vacíos y escríbelo directo.</p>` : ''}</div>`);
     if (mo) refrescarIns();
     barraSel();
+    setTimeout(unificarAuto, 0);
   }
-  // Repetidos: mismo nombre (sin tildes ni mayúsculas) y misma unidad. Queda el de
-  // fecha de precio más reciente; los APU que usaban los otros pasan a usar ese.
-  async function buscarRepetidos() {
-    const g = new Map();
-    ins[tipo].forEach((x) => { const k = `${PR.norma(x.nombre)}|${PR.norma(x.unidad)}`; if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
-    const grupos = [...g.values()].filter((l) => l.length > 1).map((l) => l.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || String(b.cod).localeCompare(String(a.cod), 'es', { numeric: true })));
-    if (!grupos.length) { estado(`No hay repetidos en ${PR.TIPOS[tipo].corto}.`); return; }
-    const fch = (d) => (d ? String(d).split('-').reverse().join('/') : 'sin fecha');
-    const r = await dialogo({ titulo: `Repetidos en ${E(PR.TIPOS[tipo].corto)}`, sub: `${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'} con el mismo nombre y unidad`, ancho: 820, ok: 'Unificar',
-      cuerpo: `<p class="pa-sub">En cada grupo queda el marcado (por defecto, el de precio más reciente) y los demás se eliminan. Si algún APU usaba uno que se elimina, pasa a usar el que queda.</p>
-        <div class="pa-scroll" style="max-height:min(60vh,520px)">${grupos.map((l, i) => `<div class="pp-rep"><label class="pp-rep-g"><input type="checkbox" name="g${i}" checked> <b>${E(l[0].nombre)}</b> · ${E(l[0].unidad)}</label>
-          <table class="pa-tabla"><thead><tr><th style="width:60px">Queda</th><th>Código</th><th class="n">Precio</th><th>Fecha del precio</th><th>Proveedor</th><th class="n">APUs</th></tr></thead><tbody>${l.map((x, j) => `<tr><td><input type="radio" name="q${i}" value="${E(x.id)}"${j ? '' : ' checked'} aria-label="Dejar ${E(x.cod)}"></td><td>${E(x.cod)}</td><td class="n">${PY.plata(x.precio)}</td><td>${fch(x.fecha)}${j ? '' : ' <span class="pp-baja">más reciente</span>'}</td><td>${E(x.prov || '')}</td><td class="n">${usos(x.id).length || ''}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>` });
-    if (!r) return;
-    const cambia = new Map(); // id que se va -> id que queda
-    grupos.forEach((l, i) => { if (!r[`g${i}`]) return; const q = r[`q${i}`] || l[0].id; l.forEach((x) => { if (x.id !== q) cambia.set(x.id, q); }); });
+  // Repetidos: mismo nombre (sin tildes ni mayúsculas) y misma unidad. Se unen
+  // solos cada vez que se pinta la lista: queda el de fecha de precio más reciente
+  // (empate: el que más APUs usan) y los APU que usaban los otros pasan a ese.
+  let unificando = false;
+  function repetidos(t) {
+    const g = new Map(), nUso = (x) => usos(x.id).length;
+    ins[t].forEach((x) => { const k = `${PR.norma(x.nombre)}|${PR.norma(x.unidad)}`; if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
+    const cambia = new Map();
+    g.forEach((l) => {
+      if (l.length < 2) return;
+      const q = l.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || nUso(b) - nUso(a) || String(a.cod).localeCompare(String(b.cod), 'es', { numeric: true }))[0];
+      l.forEach((x) => { if (x.id !== q.id) cambia.set(x.id, q.id); });
+    });
+    return cambia;
+  }
+  async function unificarAuto() {
+    const t = tipo;
+    if (unificando || tab !== 'ins' || (typeof PERM !== 'undefined' && !PERM.puede('presupuestos.editar'))) return;
+    const cambia = repetidos(t);
     if (!cambia.size) return;
-    estado('Unificando...');
+    unificando = true;
     try {
       const afect = apus.filter((a) => (a.lineas || []).some((l) => cambia.has(l.id)));
       for (let i = 0; i < afect.length; i += 400) {
@@ -508,10 +513,12 @@ const PP = (() => {
         afect.slice(i, i + 400).forEach((a) => lote.update(apusRef().doc(a.id), { lineas: a.lineas.map((l) => (cambia.has(l.id) ? { ...l, id: cambia.get(l.id) } : l)), modificado_en: ahora(), modificado_por: yo.nombre }));
         await lote.commit();
       }
-      await cambiarLista(tipo, (lista) => lista.filter((x) => !cambia.has(x.id)));
+      await cambiarLista(t, (lista) => lista.filter((x) => !cambia.has(x.id)));
+      ins[t] = ins[t].filter((x) => !cambia.has(x.id)); // sin esperar al listener, para no repetir
       cambia.forEach((_, id) => marcados.delete(id));
-      pintarIns(); estado(`Listo: ${cambia.size} ${cambia.size === 1 ? 'repetido eliminado' : 'repetidos eliminados'}${afect.length ? `; ${afect.length} ${afect.length === 1 ? 'APU actualizado' : 'APUs actualizados'}` : ''}.`);
-    } catch (e) { estado(error(e), true); }
+      estado(`Se unieron ${cambia.size} ${cambia.size === 1 ? 'insumo repetido' : 'insumos repetidos'}; quedó el precio más reciente${afect.length ? ` (${afect.length} ${afect.length === 1 ? 'APU actualizado' : 'APUs actualizados'})` : ''}.`);
+    } catch (e) { estado(error(e), true); } finally { unificando = false; }
+    if (tab === 'ins' && tipo === t) pintarIns();
   }
 
   // Selección de varios insumos para borrarlos juntos
@@ -1010,7 +1017,7 @@ const PP = (() => {
     nueva,
     renglon: () => { const l = P.caps[0].items; l.push(renglon()); ensuciar(); pintarArbol(); foco(`P.caps.0.items.${l.length - 1}.nombre`); },
     completa: () => { if (!confirm('Los renglones pasan a un presupuesto con capítulos y APUs. Los valores no cambian. ¿Continuar?')) return; P.simple = false; P.caps[0].nombre = P.caps[0].nombre || 'Obras eléctricas'; sel = ''; ensuciar(); pintar(); },
-    guardar, 'cz-corregir': corregirCodigos, 'sel-borrar': borrarVarios, repetidos: buscarRepetidos, 'sel-limpiar': () => { marcados.clear(); barraSel(); }, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
+    guardar, 'cz-corregir': corregirCodigos, 'sel-borrar': borrarVarios, 'sel-limpiar': () => { marcados.clear(); barraSel(); }, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
     'ver-proyecto': () => PA.irA(P.proyecto),
     volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
     descargar: () => bajarPropuesta(P),
