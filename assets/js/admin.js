@@ -211,7 +211,26 @@ function adminSetupNav() {
   });
   ['mouseenter', 'mouseleave', 'focusin'].forEach((e) => menu.addEventListener(e, () => menu.classList.remove('cerrado')));
   document.querySelectorAll('.admin-sidebar-link').forEach(link => {
-    link.addEventListener('click', () => adminIrAModulo(link.dataset.module));
+    link.addEventListener('click', () => {
+      // Grupo desplegable (Compras): abre/cierra la lista y va al primer submódulo
+      if (link.classList.contains('admin-sidebar-grupo')) {
+        const abierto = link.getAttribute('aria-expanded') === 'true', activo = link.classList.contains('active');
+        if (activo && abierto) { adminGrupoMenu(link, false); return; }
+        adminGrupoMenu(link, true);
+        if (!activo) { const p = document.querySelector(`#${link.getAttribute('aria-controls')} .admin-sidebar-sublink:not([hidden])`); if (p) { p.click(); return; } }
+      }
+      adminIrAModulo(link.dataset.module);
+    });
+  });
+  document.querySelectorAll('.admin-sidebar-sublink').forEach(sub => {
+    sub.addEventListener('click', () => {
+      adminIrAModulo(sub.dataset.sub, sub.dataset.subTab);
+    });
+  });
+  document.querySelectorAll('.admin-sidebar-grupo').forEach((g) => {
+    let abierto = false;
+    try { abierto = localStorage.getItem(`dismelec-menu-${g.dataset.module}`) === '1'; } catch (e) { /* sin almacenamiento */ }
+    adminGrupoMenu(g, abierto);
   });
   document.querySelectorAll('.admin-tab-btn').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -222,8 +241,20 @@ function adminSetupNav() {
   });
 }
 
-function adminIrAModulo(nombre) {
+function adminGrupoMenu(link, abrir) {
+  link.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  const sub = document.getElementById(link.getAttribute('aria-controls'));
+  if (sub) sub.hidden = !abrir;
+  try { localStorage.setItem(`dismelec-menu-${link.dataset.module}`, abrir ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+}
+
+// subTab: submódulo dentro del módulo (p. ej. compras > ordenes)
+function adminIrAModulo(nombre, subTab) {
   document.querySelectorAll('.admin-sidebar-link').forEach(l => l.classList.toggle('active', l.dataset.module === nombre));
+  const grupo = document.querySelector(`.admin-sidebar-grupo[data-module="${nombre}"]`);
+  if (grupo && grupo.getAttribute('aria-expanded') !== 'true') adminGrupoMenu(grupo, true);
+  const sub = subTab || (nombre === 'compras' && typeof PCO !== 'undefined' ? PCO.tabActual() : '');
+  document.querySelectorAll('.admin-sidebar-sublink').forEach(l => l.classList.toggle('active', l.dataset.sub === nombre && l.dataset.subTab === sub));
   document.querySelectorAll('.admin-module').forEach(m => m.hidden = m.id !== `modulo-${nombre}`);
   // "Publicar cambios" solo tiene sentido en Parametrización -- en el
   // resto de los módulos no hay nada de content.json para publicar.
@@ -232,7 +263,7 @@ function adminIrAModulo(nombre) {
   if (nombre === 'proyectos-gestion') PA.mostrar();
   if (nombre === 'propuestas') PP.mostrar();
   if (nombre === 'solar') PS.mostrar();
-  if (nombre === 'compras') PCO.mostrar();
+  if (nombre === 'compras') { if (subTab) PCO.irA(subTab); PCO.mostrar(); }
 }
 
 // ---------------------------------------------------------------- panel

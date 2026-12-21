@@ -441,7 +441,7 @@ const PCO = (() => {
     r.addEventListener('click', async (ev) => {
       const b = ev.target.closest('button,[data-abrir],[data-prov]'); if (!b) return;
       const x = b.dataset;
-      if (x.tab) { tab = x.tab; G = null; f.q = ''; pintar(); return; }
+      if (x.tab) { tab = x.tab; G = null; f.q = ''; pintar(); document.querySelectorAll('.admin-sidebar-sublink[data-sub=compras]').forEach((l) => l.classList.toggle('active', l.dataset.subTab === tab)); return; }
       if (x.kpi != null) { f.estado = f.estado === x.kpi ? '' : x.kpi; pintar(); return; }
       if (x.pdf) { const o = ords.find((y) => y.id === x.pdf); if (o) pdf(o).catch((e) => estado(error(e), true)); return; }
       if (x.pdfv) { const el = $('oc-versiones'), v = (el._l || []).find((y) => String(y.version) === x.pdfv); if (v) pdf({ ...JSON.parse(v.datos) }, `versión anterior ${v.version}`).catch((e) => estado(error(e), true)); return; }
@@ -481,5 +481,11 @@ const PCO = (() => {
     });
   }
   // para el buscador del panel
-  return { iniciar, detener, mostrar, ordenes: () => ords, abrirOrden: (id) => { adminIrAModulo('compras'); const ir = () => { if (faltan && !faltan.size) abrir(id); else setTimeout(ir, 200); }; ir(); } };
+  // desde el menú lateral (Compras › Órdenes de compra…)
+  function irA(t) {
+    if (!TABS.some((x) => x[0] === t)) return;
+    if (O) { if (!salir()) return; O = null; }
+    tab = t; G = null; if (yo && faltan && !faltan.size) pintar();
+  }
+  return { iniciar, detener, mostrar, irA, tabActual: () => tab, ordenes: () => ords, abrirOrden: (id) => { adminIrAModulo('compras'); const ir = () => { if (faltan && !faltan.size) abrir(id); else setTimeout(ir, 200); }; ir(); } };
 })();

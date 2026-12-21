@@ -12,15 +12,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/auth.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/proyectos.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/propuestas.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/chat.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/compras.css?v=20261221g">
-<link rel="stylesheet" href="assets/css/solar.css?v=20261221g">
-<script src="assets/js/theme.js?v=20261221g"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/auth.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/proyectos.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/propuestas.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/chat.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/compras.css?v=20261221h">
+<link rel="stylesheet" href="assets/css/solar.css?v=20261221h">
+<script src="assets/js/theme.js?v=20261221h"></script>
 </head>
 <body data-page="admin">
 
@@ -156,10 +156,14 @@
           <span>Dimensionamiento solar</span>
         </button>
 
-        <button type="button" class="admin-sidebar-link" data-module="compras">
+        <button type="button" class="admin-sidebar-link admin-sidebar-grupo" data-module="compras" aria-expanded="false" aria-controls="admin-sub-compras">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 002 1.6h9.7a2 2 0 002-1.6L23 6H6"/></svg>
           <span>Compras</span>
+          <svg class="admin-sidebar-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
+        <div class="admin-sidebar-sub" id="admin-sub-compras" hidden>
+          <button type="button" class="admin-sidebar-sublink" data-sub="compras" data-sub-tab="ordenes" data-perm="oc.ver"><span>Órdenes de compra</span></button>
+        </div>
 
         <div class="admin-sidebar-title" style="margin-top:16px">Gestión <span class="admin-sidebar-soon">próximamente</span></div>
         <button type="button" class="admin-sidebar-link" data-module="clientes">
@@ -387,24 +391,24 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/js/firebase-init.js?v=20261221g"></script>
-<script src="assets/js/auth.js?v=20261221g"></script>
-<script src="assets/js/icons.js?v=20261221g"></script>
-<script src="assets/js/site-content.js?v=20261221g"></script>
-<script src="assets/js/sonido.js?v=20261221g"></script>
-<script src="assets/js/stickers.js?v=20261221g"></script>
-<script src="assets/js/proyectos-core.js?v=20261221g"></script>
-<script src="assets/js/admin-proyectos.js?v=20261221g"></script>
-<script src="assets/js/propuestas-core.js?v=20261221g"></script>
-<script src="assets/js/admin-propuestas.js?v=20261221g"></script>
-<script src="assets/js/solar-core.js?v=20261221g"></script>
-<script src="assets/js/solar-vista.js?v=20261221g"></script>
-<script src="assets/js/admin-solar.js?v=20261221g"></script>
-<script src="assets/js/compras-core.js?v=20261221g"></script>
-<script src="assets/js/admin-compras.js?v=20261221g"></script>
-<script src="assets/js/admin-perfil.js?v=20261221g"></script>
-<script src="assets/js/admin-chat.js?v=20261221g"></script>
-<script src="assets/js/admin-buscador.js?v=20261221g"></script>
-<script src="assets/js/admin.js?v=20261221g"></script>
+<script src="assets/js/firebase-init.js?v=20261221h"></script>
+<script src="assets/js/auth.js?v=20261221h"></script>
+<script src="assets/js/icons.js?v=20261221h"></script>
+<script src="assets/js/site-content.js?v=20261221h"></script>
+<script src="assets/js/sonido.js?v=20261221h"></script>
+<script src="assets/js/stickers.js?v=20261221h"></script>
+<script src="assets/js/proyectos-core.js?v=20261221h"></script>
+<script src="assets/js/admin-proyectos.js?v=20261221h"></script>
+<script src="assets/js/propuestas-core.js?v=20261221h"></script>
+<script src="assets/js/admin-propuestas.js?v=20261221h"></script>
+<script src="assets/js/solar-core.js?v=20261221h"></script>
+<script src="assets/js/solar-vista.js?v=20261221h"></script>
+<script src="assets/js/admin-solar.js?v=20261221h"></script>
+<script src="assets/js/compras-core.js?v=20261221h"></script>
+<script src="assets/js/admin-compras.js?v=20261221h"></script>
+<script src="assets/js/admin-perfil.js?v=20261221h"></script>
+<script src="assets/js/admin-chat.js?v=20261221h"></script>
+<script src="assets/js/admin-buscador.js?v=20261221h"></script>
+<script src="assets/js/admin.js?v=20261221h"></script>
 </body>
 </html>
