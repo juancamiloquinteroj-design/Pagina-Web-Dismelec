@@ -211,3 +211,10 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 :root[data-theme="dark"] .pp-cz-aviso{background:#3b2a12;border-color:#9a3412;color:#fdba74}
 .pp-cz-banda{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
 .pp-cz-op{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:6px 0;cursor:pointer}.pp-cz-op input{margin-top:3px}
+/* Selección de varios insumos */
+.pp-sel-c{width:30px;text-align:center}.pp-sel-c input{width:16px;height:16px;cursor:pointer;accent-color:#1d4ed8}
+.pp-sel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:8px 12px;margin:0 0 10px;font-size:13px}
+.pp-sel[hidden]{display:none}
+:root[data-theme="dark"] .pp-sel{background:#172554;border-color:#1e3a8a}
+.pp-sel .pp-sel-borrar{background:#b03427;color:#fff;border:0}.pp-sel .pp-sel-borrar:hover{background:#8f2a1f;color:#fff}
+tr.pp-sel-on td{background:rgba(29,78,216,.06)}

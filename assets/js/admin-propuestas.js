@@ -20,7 +20,7 @@ const PP = (() => {
   const vacio = () => Object.fromEntries(PR.ORDEN.map((t) => [t, []]));
   let yo = null, soltar = [], listo = false, faltan = null, fallo = '';
   let cfg = {}, ins = vacio(), de = {}, apus = [], props = [];
-  let tab = 'props', ptab = 'presu', tipo = 'mat', tope = 150;
+  let tab = 'props', ptab = 'presu', tipo = 'mat', tope = 150, marcados = new Set(), verIns = [];
   const f = { props: '', apus: '', ins: '', estado: '', grupo: '', clase: '', mun: '' };
   // P: propuesta abierta; U: APU abierto de la biblioteca; G: ajustes en edición
   let P = null, U = null, G = null, sel = '', cerrados = new Set(), ocupado = false;
@@ -476,11 +476,39 @@ const PP = (() => {
     const fila = (x) => (mo ? num(x, 'sal') + num(x, 'of') + ['aux', 'sueldo', 'prest', 'total'].map((q) => `<td class="n" data-o="${E(x.id)}|${q}"></td>`).join('') + num(x, 'precio', x.sal ? 'readonly' : '')
       : mat ? k(x, 'unidad', 20) + num(x, 'precio') + k(x, 'prov', 120) + `<td><input type="date" data-i="${E(x.id)}|fecha" value="${E(x.fecha)}" aria-label="Fecha del precio"></td>` : k(x, 'unidad', 20) + (des ? num(x, 'compra') + num(x, 'vida') : '') + ['mes', 'precio'].map((q) => num(x, q, des && porVida(x) != null ? 'readonly' : '')).join(''));
     const cp = mat ? L.filter(codProv).length : 0;
+    verIns = ver.map((x) => x.id);
     C(`<div class="admin-card" id="pp-ins">${cp ? `<div class="pp-cz-aviso pp-cz-banda"><span><b>${cp}</b> ${cp === 1 ? 'material tiene' : 'materiales tienen'} el código del proveedor en vez de M-XXX (vienen de una cotización cargada antes).</span><button type="button" class="btn btn-outline-dark btn-sm" data-a="cz-corregir">Corregir</button></div>` : ''}<div class="pp-filtros"><div class="pc-seg">${PR.ORDEN.map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${PR.TIPOS[t].corto} (${ins[t].length})</button>`).join('')}</div><input type="search" class="pa-buscar" data-filtro="ins" placeholder="${mat ? 'Buscar código, descripción o proveedor' : 'Buscar código o descripción'}" value="${E(f.ins)}"></div>
-      ${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins${mo ? ' mo' : ''}"><thead><tr>${th('Código', 92, '')}${th(ROT.nombre, 0, '')}${cab}${th('Cambio', 74)}${th('APUs', 48, 'n', 'APUs de la biblioteca que lo usan')}<th style="width:26px"></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => `<tr>${k(x, 'cod', 40)}${k(x, 'nombre', 300)}${fila(x)}
+      <div id="pp-sel" class="pp-sel" hidden></div>${ver.length ? `<div class="pa-scroll"><table class="pa-tabla pp-ins${mo ? ' mo' : ''}"><thead><tr><th class="pp-sel-c"><input type="checkbox" data-sel-todos aria-label="Seleccionar todos los que se ven"></th>${th('Código', 92, '')}${th(ROT.nombre, 0, '')}${cab}${th('Cambio', 74)}${th('APUs', 48, 'n', 'APUs de la biblioteca que lo usan')}<th style="width:26px"></th></tr></thead><tbody>${ver.slice(0, tope).map((x) => `<tr${marcados.has(x.id) ? ' class="pp-sel-on"' : ''}><td class="pp-sel-c"><input type="checkbox" data-sel="${E(x.id)}"${marcados.has(x.id) ? ' checked' : ''} aria-label="Seleccionar ${E(x.nombre)}"></td>${k(x, 'cod', 40)}${k(x, 'nombre', 300)}${fila(x)}
           <td class="n" data-d="${E(x.id)}" title="${x.ant > 0 ? `Antes: ${PY.plata(x.ant)}` : ''}">${cambio(x)}</td><td class="n">${nUso[x.id] || ''}</td><td><button type="button" class="pa-x" data-ins-borrar="${E(x.id)}" title="Eliminar">×</button></td></tr>`).join('')}</tbody></table></div>${ver.length > tope ? `<div class="pp-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="mas">Ver más (${ver.length - tope})</button></div>` : ''}`
         : `<div class="py-vacio">${L.length ? 'Nada coincide con la búsqueda.' : 'Esta lista está vacía. Descarga la plantilla, llena los precios y cárgala; también puedes arrastrar el Excel aquí o agregar uno por uno.'}</div>`}${mo ? parametros() : des && L.length ? `<p class="pa-sub" style="margin-top:8px">Escribe el precio de compra y cada cuántos meses se cambia: valor mes = precio de compra ÷ meses. Si ya tienes el valor mes, déjalos vacíos y escríbelo directo.</p>` : ''}</div>`);
     if (mo) refrescarIns();
+    barraSel();
+  }
+  // Selección de varios insumos para borrarlos juntos
+  function barraSel() {
+    const b = $('pp-sel'); if (!b) return;
+    const hay = new Set(ins[tipo].map((x) => x.id));
+    [...marcados].forEach((id) => { if (!hay.has(id)) marcados.delete(id); });
+    b.hidden = !marcados.size;
+    b.innerHTML = marcados.size ? `<strong>${marcados.size} ${marcados.size === 1 ? 'seleccionado' : 'seleccionados'}</strong><button type="button" class="btn btn-sm pp-sel-borrar" data-a="sel-borrar">Eliminar seleccionados</button><button type="button" class="btn btn-outline-dark btn-sm" data-a="sel-limpiar">Quitar selección</button>` : '';
+    const t = document.querySelector('#pp-ins [data-sel-todos]');
+    if (t) { const n = verIns.filter((id) => marcados.has(id)).length; t.checked = !!n && n === verIns.length; t.indeterminate = !!n && n < verIns.length; }
+    document.querySelectorAll('#pp-ins [data-sel]').forEach((c) => { c.checked = marcados.has(c.dataset.sel); c.closest('tr').classList.toggle('pp-sel-on', c.checked); });
+  }
+  async function borrarVarios() {
+    const l = ins[tipo].filter((x) => marcados.has(x.id)); if (!l.length) return;
+    const usados = l.filter((x) => usos(x.id).length), van = l.filter((x) => !usos(x.id).length);
+    const r = await dialogo({ titulo: `Eliminar ${van.length} ${van.length === 1 ? 'insumo' : 'insumos'}`, ancho: 600, ok: van.length ? 'Eliminar' : '',
+      cuerpo: `${van.length ? `<p>Se eliminan de la lista de ${E(PR.TIPOS[tipo].corto)}. Esto no se puede deshacer.</p>` : ''}${usados.length ? `<p class="pp-cz-aviso">${usados.length} ${usados.length === 1 ? 'está en APUs y no se borra' : 'están en APUs y no se borran'}: ${usados.slice(0, 5).map((x) => E(x.cod || x.nombre)).join(', ')}${usados.length > 5 ? '…' : ''}. Quítalos primero de esos APU.</p>` : ''}
+        ${van.length ? `<div class="pa-scroll" style="max-height:300px;margin-top:8px"><table class="pa-tabla"><thead><tr><th>Código</th><th>Descripción</th></tr></thead><tbody>${van.map((x) => `<tr><td>${E(x.cod)}</td><td>${E(x.nombre)}</td></tr>`).join('')}</tbody></table></div>` : ''}` });
+    if (!r) return;
+    const fuera = new Set(van.map((x) => x.id));
+    estado('Eliminando...');
+    try {
+      await cambiarLista(tipo, (lista) => lista.filter((x) => !fuera.has(x.id)));
+      fuera.forEach((id) => marcados.delete(id));
+      pintarIns(); estado(`Listo: ${fuera.size} ${fuera.size === 1 ? 'eliminado' : 'eliminados'}.`);
+    } catch (e) { estado(error(e), true); }
   }
   // Precio nuevo: guarda el anterior y la fecha
   const conPrecio = (q, precio) => (precio === q.precio ? q : { ...q, precio, ant: q.precio, fecha: PY.hoy() });
@@ -945,7 +973,7 @@ const PP = (() => {
     nueva,
     renglon: () => { const l = P.caps[0].items; l.push(renglon()); ensuciar(); pintarArbol(); foco(`P.caps.0.items.${l.length - 1}.nombre`); },
     completa: () => { if (!confirm('Los renglones pasan a un presupuesto con capítulos y APUs. Los valores no cambian. ¿Continuar?')) return; P.simple = false; P.caps[0].nombre = P.caps[0].nombre || 'Obras eléctricas'; sel = ''; ensuciar(); pintar(); },
-    guardar, 'cz-corregir': corregirCodigos, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
+    guardar, 'cz-corregir': corregirCodigos, 'sel-borrar': borrarVarios, 'sel-limpiar': () => { marcados.clear(); barraSel(); }, precios: actualizarPrecios, 'crear-proyecto': crearProyecto,
     'ver-proyecto': () => PA.irA(P.proyecto),
     volver: () => { if (!salir()) return; P = null; tab = 'props'; pintar(); },
     descargar: () => bajarPropuesta(P),
@@ -1064,7 +1092,7 @@ const PP = (() => {
           if (x.mover) { mover(x.mover); return; }
           if (x.quitar) { quitar(x.quitar); return; }
           if (x.sinLinea) { lineas().splice(+x.sinLinea, 1); ensuciar(); if (P) pintarPanel(); else pintarPanelApu(); return; }
-          if (x.tipo) { tipo = x.tipo; tope = 150; pintarIns(); return; }
+          if (x.tipo) { if (x.tipo !== tipo) marcados.clear(); tipo = x.tipo; tope = 150; pintarIns(); return; }
           if (x.insBorrar) {
             const q = de[x.insBorrar], u = usos(q.id);
             if (u.length) { alert(`«${q.nombre}» está en ${PY.plural(u.length, 'APU')} (${u.slice(0, 4).map((a) => a.codigo).join(', ')}${u.length > 4 ? '…' : ''}). Quítalo de ahí primero.`); return; }
@@ -1105,6 +1133,8 @@ const PP = (() => {
       else if (x.filtro) { f[x.filtro] = el.value; if (x.filtro === 'props') filasLista(); else if (x.filtro === 'apus') filasApus(); else { tope = 150; pintarIns(); const n = m.querySelector('[data-filtro=ins]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
     });
     m.addEventListener('change', (ev) => {
+      if ('sel' in ev.target.dataset) { if (ev.target.checked) marcados.add(ev.target.dataset.sel); else marcados.delete(ev.target.dataset.sel); barraSel(); return; }
+      if ('selTodos' in ev.target.dataset) { verIns.forEach((id) => (ev.target.checked ? marcados.add(id) : marcados.delete(id))); barraSel(); return; }
       if ('rendfila' in ev.target.dataset) { // un solo rendimiento, o uno por fila
         const l = lineas();
         if (ev.target.checked) rendFila = l; else { rendFila = null; if (comun(l) === '' && conRend(l).length) rendTodo(PR.n0(conRend(l)[0].rend)); }
