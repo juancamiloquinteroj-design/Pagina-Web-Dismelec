@@ -142,3 +142,5 @@
 .ch.completo .ch-burbuja{max-width:min(720px,70%)}
 .ch.completo .ch-emojis{width:400px}
 @media (max-width:760px){.ch-ampliar{display:none}.ch.completo{top:56px;height:calc(100vh - 56px);grid-template-columns:58px minmax(0,1fr)}}
+.ch-av.notas{background:#fff4d6;font-size:16px}
+[data-theme=dark] .ch-av.notas{background:#3b3220}

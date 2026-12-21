@@ -37,7 +37,10 @@ const PCH = (() => {
       refrescar();
     }, () => {}));
     soltar.push(chats().where('miembros', 'array-contains', yo.uid).onSnapshot((s) => {
-      lista = s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id })); refrescar();
+      lista = s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
+      // "Mis notas": conversación solo mía para guardar mensajes y archivos
+      if (!s.metadata.fromCache && !lista.some((c) => c.id === `n_${yo.uid}`)) chats().doc(`n_${yo.uid}`).set({ tipo: 'grupo', personal: true, nombre: 'Mis notas', miembros: [yo.uid], creado_en: ahora(), creado_por: yo.uid }, { merge: true }).catch(() => {});
+      refrescar();
     }, () => {}));
     soltar.push(leidoRef().onSnapshot((d) => { leido = d.data({ serverTimestamps: 'estimate' }) || {}; refrescar(); }, () => {}));
     db().collection('usuarios').where('rol', '==', 'admin').get().then((s) => {
@@ -74,14 +77,16 @@ const PCH = (() => {
     cerrar();
     const b = $('admin-chat-btn'); if (b) b.hidden = true;
   }
-  const todas = () => [...(general ? [general] : []), ...lista].sort((a, b) => fechaDe(b.ultimo) - fechaDe(a.ultimo));
+  // General y "Mis notas" quedan fijas arriba; el resto, por el último mensaje
+  const fija = (c) => (c.tipo === 'general' ? 0 : c.personal ? 1 : 2);
+  const todas = () => [...(general ? [general] : []), ...lista].sort((a, b) => fija(a) - fija(b) || fechaDe(b.ultimo) - fechaDe(a.ultimo));
   const fechaDe = (u) => (u && u.fecha && u.fecha.toDate ? +u.fecha.toDate() : 0);
   const sinLeer = (c) => !!(c.ultimo && c.ultimo.autor !== yo.uid && fechaDe(c.ultimo) > (leido[c.id] && leido[c.id].toDate ? +leido[c.id].toDate() : 0));
   const persona = (u) => equipo.find((x) => x.uid === u) || { uid: u, nombre: '', foto: '' };
-  const nombreDe = (c) => (c.tipo === 'directo' ? (persona(c.miembros.find((u) => u !== yo.uid) || yo.uid).nombre || c.nombres && c.nombres[c.miembros.find((u) => u !== yo.uid)] || 'Conversación') : c.nombre || 'Grupo');
+  const nombreDe = (c) => (c.personal ? 'Mis notas' : c.tipo === 'directo' ? (persona(c.miembros.find((u) => u !== yo.uid) || yo.uid).nombre || c.nombres && c.nombres[c.miembros.find((u) => u !== yo.uid)] || 'Conversación') : c.nombre || 'Grupo');
   const fotoOk = (f) => typeof f === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
   const avatar = (u, cls = '', conEstado = true) => { const p = persona(u), e = conEstado ? estadoDe(u) : '', av = `<span class="ch-av ${cls}">${fotoOk(p.foto) ? `<img src="${p.foto}" alt="">` : E(_adminIniciales(p.nombre || '?'))}</span>`; return e ? `<span class="ch-avw" title="${E(estadoTxt(u))}">${av}<i class="ch-est ${e}" aria-label="${ESTADOS[e]}"></i></span>` : av; };
-  const avatarChat = (c) => (c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
+  const avatarChat = (c) => (c.personal ? '<span class="ch-av grupo notas">📌</span>' : c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
   function refrescar() {
     if (!yo) return;
     const llegan = [];
@@ -178,7 +183,7 @@ const PCH = (() => {
     const sinChat = q ? equipo.filter((p) => p.uid !== yo.uid && PR_norma(p.nombre).includes(q) && !lista.some((c) => c.tipo === 'directo' && c.miembros.includes(p.uid))) : [];
     $('chat-lista').innerHTML = l.map((c) => {
       const u = c.ultimo || {}, nl = sinLeer(c);
-      return `<button type="button" class="ch-item${c.id === cid ? ' act' : ''}${nl ? ' nuevo' : ''}" data-chat="${E(c.id)}">${avatarChat(c)}<span class="ch-item-t"><b>${E(nombreDe(c))}</b><small>${u.texto ? `${u.autor === yo.uid ? 'Tú: ' : c.tipo !== 'directo' && u.nombre ? `${E(u.nombre.split(' ')[0])}: ` : ''}${E(u.texto)}` : 'Sin mensajes'}</small></span><span class="ch-item-h">${corto(u.fecha)}${nl ? '<i></i>' : ''}</span></button>`;
+      return `<button type="button" class="ch-item${c.id === cid ? ' act' : ''}${nl ? ' nuevo' : ''}" data-chat="${E(c.id)}">${avatarChat(c)}<span class="ch-item-t"><b>${E(nombreDe(c))}</b><small>${u.texto ? `${u.autor === yo.uid ? 'Tú: ' : c.tipo !== 'directo' && u.nombre ? `${E(u.nombre.split(' ')[0])}: ` : ''}${E(u.texto)}` : c.personal ? 'Solo tú: guarda notas y archivos' : 'Sin mensajes'}</small></span><span class="ch-item-h">${corto(u.fecha)}${nl ? '<i></i>' : ''}</span></button>`;
     }).join('') + sinChat.map((p) => `<button type="button" class="ch-item" data-con="${E(p.uid)}">${avatar(p.uid)}<span class="ch-item-t"><b>${E(p.nombre)}</b><small>Iniciar conversación</small></span></button>`).join('') || '<p class="ch-vacio">Nada coincide.</p>';
   }
   const PR_norma = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -205,10 +210,11 @@ const PCH = (() => {
   }
   // Cabecera: estado de la otra persona, o quiénes están en línea en el grupo
   function cabecera(c) {
+    if (c.personal) return `<header class="ch-cab">${avatarChat(c)}<div class="ch-cab-t"><b>Mis notas</b><small>Solo tú la ves · guarda mensajes, fotos y documentos</small></div></header>`;
     const gente = c.tipo === 'general' ? equipo.map((p) => p.uid) : c.miembros, otro = c.tipo === 'directo' ? c.miembros.find((u) => u !== yo.uid) || yo.uid : '';
     const orden = { activo: 0, ausente: 1, fuera: 2 }, l = gente.slice().sort((a, b) => orden[estadoDe(a)] - orden[estadoDe(b)]), enLinea = gente.filter((u) => estadoDe(u) !== 'fuera').length;
     const sub = otro ? [estadoTxt(otro), persona(otro).cargo].filter(Boolean).join(' · ') : `${gente.length} personas · ${enLinea} en línea`;
-    return `<header class="ch-cab">${avatarChat(c)}<div class="ch-cab-t"><b>${E(nombreDe(c))}</b><small>${otro ? `<i class="ch-est-txt ${estadoDe(otro)}"></i>` : ''}${E(sub)}</small></div>${otro ? '' : `<div class="ch-gente-cab">${l.slice(0, 10).map((u) => avatar(u, 'mini')).join('')}${l.length > 10 ? `<span class="ch-mas-n">+${l.length - 10}</span>` : ''}</div>`}${c.tipo === 'grupo' ? `<button type="button" class="ch-ic" data-c="miembros" title="Miembros del grupo" aria-label="Miembros del grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button>` : ''}</header>`;
+    return `<header class="ch-cab">${avatarChat(c)}<div class="ch-cab-t"><b>${E(nombreDe(c))}</b><small>${otro ? `<i class="ch-est-txt ${estadoDe(otro)}"></i>` : ''}${E(sub)}</small></div>${otro ? '' : `<div class="ch-gente-cab">${l.slice(0, 10).map((u) => avatar(u, 'mini')).join('')}${l.length > 10 ? `<span class="ch-mas-n">+${l.length - 10}</span>` : ''}</div>`}${c.tipo === 'grupo' && !c.personal ? `<button type="button" class="ch-ic" data-c="miembros" title="Miembros del grupo" aria-label="Miembros del grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button>` : ''}</header>`;
   }
   function pintarCab() { const h = document.querySelector('#chat-der .ch-cab'), c = todas().find((x) => x.id === cid); if (h && c) h.outerHTML = cabecera(c); }
   function escuchar(otra = true) {

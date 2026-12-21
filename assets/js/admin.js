@@ -108,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
       PA.detener();
       PP.detener();
       PS.detener();
+      PCO.detener();
       PCH.detener();
       document.getElementById('admin-gate').hidden = false;
       document.getElementById('admin-panel').hidden = true;
@@ -130,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PA.iniciar(ADMIN_USER); // módulo Proyectos (admin-proyectos.js)
     PP.iniciar(ADMIN_USER); // módulo Propuestas y presupuestos (admin-propuestas.js)
     PS.iniciar(ADMIN_USER); // módulo Dimensionamiento solar (admin-solar.js)
+    PCO.iniciar(ADMIN_USER); // módulo Compras: órdenes de compra (admin-compras.js)
     PCH.iniciar(ADMIN_USER); // chat del equipo (admin-chat.js)
   });
 
@@ -230,6 +232,7 @@ function adminIrAModulo(nombre) {
   if (nombre === 'proyectos-gestion') PA.mostrar();
   if (nombre === 'propuestas') PP.mostrar();
   if (nombre === 'solar') PS.mostrar();
+  if (nombre === 'compras') PCO.mostrar();
 }
 
 // ---------------------------------------------------------------- panel
