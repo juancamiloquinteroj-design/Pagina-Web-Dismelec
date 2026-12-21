@@ -32,16 +32,19 @@ const PYInforme = (() => {
     await PY.libreria('assets/vendor/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-    const [arriba, abajo, ondas, logo] = await Promise.all(['membrete-arriba', 'membrete-abajo', 'membrete-ondas', 'logo-dismelec'].map((n) => imagen(`assets/img/${n}.png`)));
+    // Estilo limpio (como la orden de compra): logo, textos y una línea; sin el membrete de ondas ni los círculos
+    const logo = (await imagen('assets/img/logo-dismelec-pdf.jpg')) || (await imagen('assets/img/logo-dismelec.png'));
     const letra = (estilo, tam, color) => doc.setFont('helvetica', estilo).setFontSize(tam).setTextColor(...color);
     const pegar = (im, alias, x, y, w, h) => { if (im) doc.addImage(im.url, 'PNG', x, y, w, h || w * im.h / im.w, alias, 'FAST'); };
-    const pie = () => pegar(abajo, 'abajo', 0, H * 0.925, W);
+    const aj = typeof PR !== 'undefined' ? PR.AJUSTES : {}, em = aj.pres || {};
+    const empresa = ['DISMELEC INGENIEROS S.A.S.', `NIT ${aj.nit || '901983717-8'}`, aj.ciudad || 'Neiva, Huila', em.telefono, em.correo].filter(Boolean).join('  ·  ');
+    const pie = () => { doc.setDrawColor(...CELESTE).setLineWidth(0.3).line(M, H - 13, W - M, H - 13); letra('normal', 7.5, GRIS).text(empresa, M, H - 8.5); };
 
     // Portada: t1/t2 son las dos líneas del título; izq y der, las tablas de datos
     function portada({ ante, t1, t2, sub, nombre, izq, der }) {
       const A = W - 2 * M;
-      pegar(ondas, 'ondas', 0, 0, W, 34);
-      if (logo) { const h = 31, w = h * logo.w / logo.h; pegar(logo, 'logo', (W - w) / 2, 43, w, h); }
+      doc.setFillColor(...MARINO).rect(0, 0, W, 2.2, 'F');
+      if (logo) { const h = 26, w = Math.min(W - 2 * M, h * logo.w / logo.h); pegar(logo, 'logo', (W - w) / 2, 40, w, w * logo.h / logo.w); }
       doc.setDrawColor(...MARINO).setLineWidth(0.5).line(M, 82, W - M, 82);
       letra('bold', 9.5, AZUL).text(ante.toUpperCase(), M, 100, { charSpace: 1.1 });
       letra('bold', 28, MARINO).text(t1.toUpperCase(), M, 112.5);
@@ -73,10 +76,12 @@ const PYInforme = (() => {
       const n = doc.getNumberOfPages();
       for (let i = 2; i <= (hasta || n); i++) {
         doc.setPage(i);
-        pegar(arriba, 'arriba', 0, 0, W); pie();
-        letra('bold', 9.5, MARINO).text(titulo.toUpperCase(), W - M, 13, { align: 'right' });
-        letra('normal', 8, MARINO).text(doc.splitTextToSize(nombre, 92)[0], W - M, 17.3, { align: 'right' });
-        letra('normal', 7.5, GRIS).text(`Página ${i} de ${n}`, W - M, H - 4, { align: 'right' });
+        if (logo) { const h = 13, w = h * logo.w / logo.h; pegar(logo, 'logo', M, 9, w, h); }
+        letra('bold', 9.5, MARINO).text(titulo.toUpperCase(), W - M, 14, { align: 'right' });
+        letra('normal', 8, GRIS).text(doc.splitTextToSize(nombre, 100)[0], W - M, 18.5, { align: 'right' });
+        doc.setDrawColor(...MARINO).setLineWidth(0.6).line(M, 25, W - M, 25);
+        pie();
+        letra('normal', 7.5, GRIS).text(`Página ${i} de ${n}`, W - M, H - 8.5, { align: 'right' });
       }
     }
     // Título de sección con su línea; devuelve dónde sigue el contenido
@@ -301,8 +306,8 @@ const PYInforme = (() => {
     // Primera hoja: membrete, título y ficha
     const h1 = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }], ...HOJA, pageSetup: { ...HOJA.pageSetup, orientation: 'portrait' } });
     h1.columns = [{ width: 32 }, { width: 62 }];
-    const banda = await imagen('assets/img/membrete-arriba.png');
-    if (banda) h1.addImage(wb.addImage({ base64: banda.url, extension: 'png' }), { tl: { col: 0, row: 0 }, ext: { width: 668, height: 80 } });
+    const banda = (await imagen('assets/img/logo-dismelec-pdf.jpg')) || (await imagen('assets/img/logo-dismelec.png'));
+    if (banda) h1.addImage(wb.addImage({ base64: banda.url, extension: 'png' }), { tl: { col: 0, row: 0.3 }, ext: { width: Math.round(58 * banda.w / banda.h), height: 58 } });
     const fila = (n, v, font, alto) => { h1.getRow(n).values = v; h1.getRow(n).font = { name: 'Arial', ...font }; if (alto) h1.getRow(n).height = alto; };
     fila(6, ['INFORME DE AVANCE DEL PROYECTO'], { size: 16, bold: true, color: { argb: 'FF1F4E79' } }, 24);
     fila(7, [p.nombre], { size: 12, bold: true }, 18);

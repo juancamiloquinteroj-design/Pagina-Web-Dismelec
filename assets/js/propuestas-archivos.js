@@ -702,7 +702,7 @@ const PPArchivos = (() => {
   // Insumos -> APUs -> Presupuesto: al cambiar un precio en Insumos se
   // recalcula toda la propuesta. Sin el anexo de APUs, los unitarios van fijos.
   async function excel(p) {
-    const wb = await libro(), banda = await B.imagen('assets/img/membrete-arriba.png'), logo = await B.imagen('assets/img/logo-dismelec.png');
+    const wb = await libro(), banda = (await B.imagen('assets/img/logo-dismelec-pdf.jpg')) || (await B.imagen('assets/img/logo-dismelec.png')), logo = await B.imagen('assets/img/logo-dismelec.png');
     const R = wb.addWorksheet('Resumen general', { views: [{ showGridLines: false }] }); // se llena al final
     const c = PR.propuesta(p), op = p.descarga || {}, cl = p.cliente || {}, tx = p.textos || {};
     const HOJA = { views: [{ showGridLines: false }], pageSetup: { paperSize: 1, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&R&8Página &P de &N' } };
@@ -711,7 +711,7 @@ const PPArchivos = (() => {
     const pintar = (r, argb) => COLS6.forEach((k) => relleno(r.getCell(k), argb));
     const h = wb.addWorksheet('Presupuesto', HOJA);
     h.columns = [{ width: 8 }, { width: 62 }, { width: 9 }, { width: 11 }, { width: 18 }, { width: 20 }];
-    if (banda) h.addImage(wb.addImage({ base64: banda.url, extension: 'png' }), { tl: { col: 0, row: 0 }, ext: { width: 926, height: Math.min(118, 926 * banda.h / banda.w) } });
+    if (banda) h.addImage(wb.addImage({ base64: banda.url, extension: 'png' }), { tl: { col: 0, row: 0.4 }, ext: { width: Math.round(70 * banda.w / banda.h), height: 70 } });
     const poner = (n, v, font) => { const r = h.getRow(n); r.values = v; r.font = F(font); return r; };
     poner(7, [`PROPUESTA ${p.numero}`], { size: 15, bold: true, color: { argb: AZ } }).height = 22;
     poner(8, [p.titulo], { size: 12, bold: true });
