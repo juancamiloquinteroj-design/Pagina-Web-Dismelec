@@ -182,7 +182,9 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-vista-cab{display:flex;gap:8px;align-items:center}.pp-vista-cab strong{margin-right:auto}
 #pp-vista{flex:1;width:100%;min-height:520px;border:1px solid var(--border);border-radius:6px;background:#525659}
 .pp-sangria{margin-left:22px}
-.pp-emp{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:start;margin-bottom:8px}
-.pp-emp>div:first-child{display:flex;flex-wrap:wrap;gap:6px}.pp-emp-foto{width:200px;height:130px;object-fit:cover;border-radius:6px;background:var(--bg-soft-2)}
+.pp-emp{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:start;margin-bottom:8px}
+.pp-emp-f{display:flex;flex-direction:column;gap:6px}.pp-emp-f>div{display:flex;flex-wrap:wrap;gap:5px}.pp-emp-f .btn{padding:3px 8px;font-size:12px}
+.pp-emp-foto{width:150px;height:190px;object-fit:cover;border-radius:6px;background:var(--bg-soft-2)}.pp-emp-foto.sin{display:grid;place-items:center;color:var(--muted);font-size:12px;border:1px dashed var(--border)}
+.pp-pres .pp-emp{grid-template-columns:120px minmax(0,1fr)}.pp-pres .pp-emp-foto{width:120px;height:152px}
 .pp-reft input{width:100%}
 @media (max-width:1180px){.pp-dos.pp-pres{grid-template-columns:1fr}.pp-vista{height:80vh}.pp-ref-nueva{grid-template-columns:1fr 1fr}.pp-emp{grid-template-columns:1fr}}

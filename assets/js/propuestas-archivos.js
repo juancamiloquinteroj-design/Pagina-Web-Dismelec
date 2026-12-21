@@ -873,18 +873,24 @@ const PPArchivos = (() => {
   const medidas = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => ok(null); i.src = url; });
   // "Rótulo: texto" por línea -> [rótulo, texto]
   const pares = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const k = l.indexOf(':'); return k > 0 && k < 60 ? [l.slice(0, k).trim(), l.slice(k + 1).trim()] : ['', l]; });
+  // Imagen del sitio como JPEG (las fotos pesan mucho en PNG)
+  const jpg = (ruta) => new Promise((ok) => {
+    const i = new Image();
+    i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0); ok(c.toDataURL('image/jpeg', 0.85)); };
+    i.onerror = () => ok(null); i.src = ruta;
+  });
   async function tecnica(p) {
     const { doc, W, H, letra } = await B.documento();
     const AZUL = [10, 116, 187], NAVY = [17, 56, 86], TEXTO = [55, 65, 78], GRIS = [104, 116, 130], CLARO = [239, 245, 250], SUAVE = [245, 247, 250], RAYA = [214, 223, 232];
     const M = 19, AN = W - 2 * M, ARR = 40, ABA = 25, der = { align: 'right' };
     const op = p.descarga || {}, c = PR.propuesta(p), cl = p.cliente || {}, tx = p.textos || {}, em = p.empresa || {}, pr = p.pres || {}, pe = em.pres || {}, fotos = p.fotosData || {};
-    const logo = await B.imagen('assets/img/logo-dismelec.png'), conIva = p.ivaSobre !== 'no', EMP = 'DISMELEC INGENIEROS S.A.S.';
+    const logo = (await B.imagen('assets/img/logo-dismelec-pdf.jpg')) || (await B.imagen('assets/img/logo-dismelec.png')), conIva = p.ivaSobre !== 'no', EMP = 'DISMELEC INGENIEROS S.A.S.';
     const fecha = [PY.fLarga(p.fecha), em.ciudad].filter(Boolean).join('  ·  ');
     const rotulos = [];
     let y = ARR, rot = '';
     function cabecera() {
       doc.setFillColor(...AZUL).rect(0, 0, W, 2.2, 'F');
-      if (logo) { const h = 15, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 8.5, w, h, 'logo', 'FAST'); }
+      if (logo) { const h = 17, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 6.8, w, h, 'logo', 'FAST'); }
       letra('bold', 8.6, NAVY).text(rot, W - M, 14, der);
       letra('normal', 8, GRIS).text(fecha, W - M, 19, der);
       doc.setDrawColor(...AZUL).setLineWidth(0.45).line(M, 29, W - M, 29);
@@ -926,13 +932,16 @@ const PPArchivos = (() => {
     // 1. Presentación de la empresa
     if (op.portada) {
       hoja('PRESENTACIÓN CORPORATIVA');
-      const conFoto = !!(pe.foto && fotos[pe.foto]), at = conFoto ? AN * 0.62 : AN, xf = M + AN * 0.66, wf = AN * 0.34;
+      // Sin foto propia sale la de montaje en campo; 'ninguna' la quita
+      let fe = pe.foto && fotos[pe.foto] ? pe.foto : '';
+      if (!fe && pe.foto !== 'ninguna') { const u = await jpg('assets/img/presentacion-campo.jpg'); if (u) { fotos.__campo = u; fe = '__campo'; } }
+      const conFoto = !!fe, at = conFoto ? AN * 0.62 : AN, xf = M + AN * 0.66, wf = AN * 0.34;
       const y0 = y;
       letra('bold', 22, NAVY); const t = doc.splitTextToSize(pe.titulo || EMP, at); doc.text(t, M, y + 6.5, { lineHeightFactor: 1.1 }); y += 6.5 + (t.length - 1) * 8.8 + 5;
       String(pe.texto || '').split('\n').map((s) => s.trim()).filter(Boolean).forEach((s) => { parrafo(s, { tam: 9.8, ancho: at, ld: 4.6 }); y += 0.6; });
       if (conFoto) {
-        const m = await medidas(fotos[pe.foto]), hf = m ? Math.min(78, wf * m.h / m.w) : 60;
-        await foto(pe.foto, xf, y0, wf, hf);
+        const m = await medidas(fotos[fe]), hf = m ? Math.min(80, wf * m.h / m.w) : 60;
+        await foto(fe, xf, y0, wf, hf);
         if (pe.pie) letra('normal', 7.5, GRIS).text(doc.splitTextToSize(pe.pie, wf), xf, y0 + hf + 4);
         y = Math.max(y, y0 + hf + (pe.pie ? 8 : 2));
       }

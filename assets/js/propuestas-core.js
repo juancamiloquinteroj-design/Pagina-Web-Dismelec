@@ -28,7 +28,7 @@ const PR = (() => {
       texto: 'DISMELEC INGENIEROS S.A.S. es una empresa con sede en Neiva, Huila, dedicada al desarrollo de soluciones de ingeniería eléctrica para los sectores industrial, comercial y energético.\nIntegramos diseño, construcción, medición y gestión técnica para acompañar a nuestros clientes desde la evaluación inicial hasta la legalización y puesta en servicio de sus proyectos.\nTrabajamos con enfoque en seguridad eléctrica, calidad técnica y cumplimiento normativo.',
       servicios: 'Diseño e ingeniería eléctrica: Redes MT y BT, ampliaciones de carga, sistemas de protección y puesta a tierra.\nConstrucción y montaje: Suministro, montaje electromecánico y adecuación de redes y transformación.\nSistemas de medición: Medición directa, semidirecta e indirecta; equipos de medida y fronteras comerciales.\nGestión técnica y regulatoria: Trámites ante operadores de red y acompañamiento en inspección y certificación RETIE.',
       lema: 'Medimos, diseñamos y construimos energía confiable.',
-      foto: '', pie: '', telefono: '316 448 6452', correo: 'dismelecingenieros@gmail.com', web: 'www.dismelec.com.co',
+      foto: '', pie: 'Montaje eléctrico en campo', telefono: '316 448 6452', correo: 'dismelecingenieros@gmail.com', web: 'www.dismelec.com.co',
       notas: 'Modalidad: suministro, transporte, mano de obra, herramientas, construcción e ingeniería, conforme a la delimitación de la presente oferta.',
     },
   };

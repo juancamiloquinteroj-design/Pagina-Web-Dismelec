@@ -607,7 +607,7 @@ const PP = (() => {
   const firma = () => { const u = (typeof ADMIN_USER !== 'undefined' && ADMIN_USER) || yo || {}, f = u.perfil || {}; return { nombre: u.nombre || '', cargo: f.cargo || '', profesion: f.profesion || '', matricula: f.matricula || '' }; };
   // Todo lo que el PDF técnico-económico necesita, con las fotos ya leídas
   async function datosTecnica(p) {
-    const em = ajustes(), pr = presDe(p), ids = [em.pres.foto, ...pr.fotos.map((f) => f.id)].filter(Boolean), fotosData = {};
+    const a = ajustes(), pr = presDe(p), em = { ...a, pres: { ...a.pres, ...(pr.emp || {}) } }, ids = [em.pres.foto, ...pr.fotos.map((f) => f.id)].filter((id) => id && id !== 'ninguna'), fotosData = {};
     await Promise.all(ids.map(async (id) => { const f = await fotoDe(id); if (f && f.data) fotosData[id] = f.data; }));
     return { ...p, empresa: em, pres: pr, refs: pr.refs.map((id) => catalogo().find((r) => r.id === id)).filter(Boolean), fotosData, firma: firma() };
   }
@@ -616,14 +616,26 @@ const PP = (() => {
     for (const el of raiz().querySelectorAll('img[data-mini]:not([src])')) { const f = await fotoDe(el.dataset.mini); if (f && f.mini && /^data:image\/jpeg;base64,/.test(f.mini)) el.src = f.mini; else el.classList.add('sin'); }
   }
 
+  const saludoDe = (p) => { const c = p.cliente || {}; return c.contacto || c.nombre ? `Señor(a) ${c.contacto || c.nombre}:` : ''; };
+  const cartaDe = (p) => `DISMELEC INGENIEROS S.A.S. presenta a su consideración la propuesta técnico-económica para ${p.titulo || 'el proyecto'}${(p.cliente || {}).municipio ? `, en ${p.cliente.municipio}` : ''}. En las páginas siguientes se describen el alcance, el cuadro de cantidades y las condiciones de la oferta.`;
+  // Foto de la presentación: '' = la de montaje en campo, 'ninguna' = sin foto
+  const fotoEmp = (id) => (id === 'ninguna' ? '<div class="pp-emp-foto sin">Sin foto</div>' : id ? miniatura(id, 'pp-emp-foto') : '<img class="pp-emp-foto" src="assets/img/presentacion-campo.jpg" alt="Montaje eléctrico en campo">');
+  function editorEmp(pr) {
+    if (!pr.emp) pr.emp = {};
+    const ep = { ...ajustes().pres, ...pr.emp }, k = (n, t, x = '') => `<label>${t}<input type="text" data-k="P.pres.emp.${n}" value="${E(ep[n])}" ${x}></label>`, area = (n, t, f = 3) => `<label class="pa-lab">${t}<textarea data-k="P.pres.emp.${n}" rows="${f}" maxlength="3000">${E(ep[n])}</textarea></label>`;
+    return `<div class="pp-emp-ed"><h2 class="pp-tit">Presentación de la empresa</h2>
+      <div class="pp-emp"><div class="pp-emp-f">${fotoEmp(ep.foto)}<div><label class="btn btn-outline-dark btn-sm pp-subir">Cambiar<input type="file" id="pp-foto-prop" accept="image/jpeg,image/png" hidden></label>${ep.foto !== 'ninguna' ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="foto-prop-quitar">Sin foto</button>' : ''}${'foto' in pr.emp ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="foto-prop-def" title="Vuelve a la foto de Ajustes">La de Ajustes</button>' : ''}</div></div>
+      <div class="pa-campos pp-uno">${k('titulo', 'Título', 'maxlength="80"')}${k('pie', 'Pie de la foto', 'maxlength="80"')}${k('lema', 'Lema', 'maxlength="120"')}</div></div>
+      ${area('texto', 'Quiénes somos (un párrafo por línea)', 5)}${area('servicios', 'Soluciones y capacidades («Título: texto», una por línea)', 5)}</div>`;
+  }
   function pintarPres() {
     if (!P.pres) P.pres = presDe(P);
-    const pr = P.pres, cl = P.cliente || {}, sel = new Set(pr.refs), area = (k, t, ph, filas = 3) => `<label class="pa-lab">${t}<textarea data-k="P.pres.${k}" rows="${filas}" maxlength="3000" placeholder="${E(ph)}">${E(pr[k])}</textarea></label>`;
+    const pr = P.pres, cl = P.cliente || {}, sel = new Set(pr.refs), area = (k, t, ph, filas = 3, def = '') => `<label class="pa-lab">${t}<textarea data-k="P.pres.${k}" rows="${filas}" maxlength="3000" placeholder="${E(ph)}">${E(pr[k] || def)}</textarea></label>`;
     C(`<div class="pp-dos pp-pres"><div class="admin-card pp-izq">
-      <label class="pp-check"><input type="checkbox" data-portada${(P.descarga || {}).portada ? ' checked' : ''}> <span><strong>Incluir la presentación de la empresa</strong><small>Para clientes nuevos. El texto y la foto se cambian en Ajustes.</small></span></label>
+      <label class="pp-check"><input type="checkbox" data-portada${(P.descarga || {}).portada ? ' checked' : ''}> <span><strong>Incluir la presentación de la empresa</strong><small>Para clientes nuevos. Lo que cambies aquí solo aplica a esta propuesta.</small></span></label>${(P.descarga || {}).portada ? editorEmp(pr) : ''}
       <h2 class="pp-tit">Hoja de la propuesta</h2>
-      <div class="pa-campos pp-uno"><label>Saludo<input type="text" data-k="P.pres.saludo" value="${E(pr.saludo)}" maxlength="120" placeholder="${E(cl.contacto || cl.nombre ? `Señor(a) ${cl.contacto || cl.nombre}:` : 'Señor(a) Nombre:')}"></label></div>
-      ${area('carta', 'Carta de presentación', 'Si lo dejas vacío, sale un texto corto con el nombre de la propuesta.', 4)}
+      <div class="pa-campos pp-uno"><label>Saludo<input type="text" data-k="P.pres.saludo" value="${E(pr.saludo || saludoDe(P))}" maxlength="120" placeholder="Señor(a) Nombre:"></label></div>
+      ${area('carta', 'Carta de presentación', 'Texto de la carta', 5, cartaDe(P))}
       ${area('destacados', 'Datos destacados (hasta 3, uno por línea)', '75 kVA: Transformador trifásico\n90 m aprox.: Trazado de red MT\n3 postes: 12 m × 750 kgf cada uno')}
       ${area('notas', 'Notas debajo del valor total (una por línea, «Rótulo: texto»)', 'Modalidad: suministro, transporte, mano de obra…')}
       <h2 class="pp-tit">Proyectos de referencia</h2><p class="pa-sub">Salen en la presentación de la empresa. Marca los que quieras mostrar.</p>
@@ -674,7 +686,7 @@ const PP = (() => {
   function cajaPresentacion() {
     const pr = G.pres, k = (n, t, x = '') => `<label>${t}<input type="text" data-k="G.pres.${n}" value="${E(pr[n])}" ${x}></label>`, area = (n, t, f = 3) => `<label class="pa-lab">${t}<textarea data-k="G.pres.${n}" rows="${f}" maxlength="3000">${E(pr[n])}</textarea></label>`;
     return `<div class="admin-card"><h2>Presentación de la empresa</h2><p class="pa-sub">Primera hoja del PDF técnico-económico, para clientes nuevos.</p>
-      <div class="pp-emp"><div>${miniatura(pr.foto || '-', 'pp-emp-foto')}<label class="btn btn-outline-dark btn-sm pp-subir">${pr.foto ? 'Cambiar foto' : 'Subir foto'}<input type="file" id="pp-foto-emp" accept="image/jpeg,image/png" hidden></label>${pr.foto ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="foto-emp-quitar">Quitar</button>' : ''}</div>
+      <div class="pp-emp"><div class="pp-emp-f">${fotoEmp(pr.foto)}<div><label class="btn btn-outline-dark btn-sm pp-subir">Cambiar foto<input type="file" id="pp-foto-emp" accept="image/jpeg,image/png" hidden></label>${pr.foto !== 'ninguna' ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="foto-emp-quitar">Sin foto</button>' : ''}${pr.foto ? '<button type="button" class="btn btn-outline-dark btn-sm" data-a="foto-emp-def">Predeterminada</button>' : ''}</div></div>
       <div class="pa-campos">${k('titulo', 'Título', 'maxlength="80"')}${k('pie', 'Pie de la foto', 'maxlength="80"')}${k('lema', 'Lema', 'maxlength="120"')}${k('telefono', 'Teléfono', 'maxlength="40"')}${k('correo', 'Correo', 'maxlength="80"')}${k('web', 'Sitio web', 'maxlength="80"')}</div></div>
       <div class="pp-textos">${area('texto', 'Quiénes somos (un párrafo por línea)', 4)}${area('servicios', 'Soluciones y capacidades («Título: texto», una por línea)', 4)}${area('notas', 'Notas debajo del valor total, por defecto («Rótulo: texto»)', 3)}</div></div>
       <div class="admin-card"><h2>Proyectos de referencia</h2><p class="pa-sub">En cada propuesta eliges cuáles salen.</p>
@@ -868,7 +880,10 @@ const PP = (() => {
       await agregarAlCatalogo(r); P.pres.refs.push(r.id); ensuciar(); pintarPres(); estado('Proyecto de referencia agregado.');
     },
     'ref-fila': () => { G.referencias.push({ id: uid(), cap: '', nombre: '', desc: '' }); ensuciar(); pintarAjustes(); foco(`G.referencias.${G.referencias.length - 1}.cap`); },
-    'foto-emp-quitar': () => { G.pres.foto = ''; ensuciar(); pintarAjustes(); },
+    'foto-emp-quitar': () => { G.pres.foto = 'ninguna'; ensuciar(); pintarAjustes(); },
+    'foto-emp-def': () => { G.pres.foto = ''; ensuciar(); pintarAjustes(); },
+    'foto-prop-quitar': () => { P.pres.emp.foto = 'ninguna'; ensuciar(); pintarPres(); },
+    'foto-prop-def': () => { delete P.pres.emp.foto; ensuciar(); pintarPres(); },
   };
   async function copiar(p) { const { id: _i, numero: _n, ...d } = JSON.parse(JSON.stringify({ ...p, vers: undefined })); await crear({ ...d, titulo: `${p.titulo} (copia)` }); }
   function nuevoSub(i) { const c = P.caps[i]; c.subs = c.subs || []; c.subs.push({ id: uid(), nombre: '' }); cerrados.delete(c); ensuciar(); pintarArbol(); foco(`P.caps.${i}.subs.${c.subs.length - 1}.nombre`); }
@@ -986,7 +1001,7 @@ const PP = (() => {
         const a = props.find((p) => p.cliente === el.value.trim() && p.contacto), c = P.cliente;
         if (a && !['nit', 'contacto', 'telefono', 'correo'].some((k) => c[k])) { P.cliente = { ...a.contacto, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) }; pintarDatos(); }
       } else if (el.id === 'pp-excel' && el.files[0]) { const a = el.files[0]; el.value = ''; cargarExcel(a).catch(mal); }
-      else if ('portada' in x) { P.descarga = { ...(P.descarga || {}), portada: el.checked }; ensuciar(); vista(); }
+      else if ('portada' in x) { P.descarga = { ...(P.descarga || {}), portada: el.checked }; ensuciar(); pintarPres(); }
       else if (x.ref) { const l = P.pres.refs, k = l.indexOf(x.ref); if (el.checked && k < 0) l.push(x.ref); if (!el.checked && k >= 0) l.splice(k, 1); ensuciar(); vistaLuego(); }
       else if ('traerProy' in x && el.value) {
         const r = desdeProyecto(el.value); el.value = '';
@@ -995,6 +1010,9 @@ const PP = (() => {
       } else if (el.id === 'pp-fotos' && el.files.length) {
         const l = [...el.files], p = P; el.value = '';
         agregarFotos(l, (id, nombre) => { p.pres.fotos.push({ id, titulo: nombre, texto: '' }); }).then(() => { if (P === p) { ensuciar(); if (ptab === 'pres') pintarPres(); } }).catch(mal);
+      } else if (el.id === 'pp-foto-prop' && el.files[0]) {
+        const a = el.files[0], p = P; el.value = '';
+        agregarFotos([a], (id) => { p.pres.emp.foto = id; }).then(() => { if (P === p) { ensuciar(); if (ptab === 'pres') pintarPres(); } }).catch(mal);
       } else if (el.id === 'pp-foto-emp' && el.files[0]) {
         const a = el.files[0]; el.value = '';
         agregarFotos([a], (id) => { G.pres.foto = id; }).then(() => { ensuciar(); pintarAjustes(); }).catch(mal);
