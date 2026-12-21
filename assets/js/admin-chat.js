@@ -22,8 +22,10 @@ const PCH = (() => {
   const ESTADOS = { activo: 'Disponible', ausente: 'Ausente', fuera: 'Desconectado' };
 
   // ------------------------------------------------------------ arranque
+  // Sonido: lo último visto de cada conversación (al arrancar no suena)
+  let ultimos = {}, inicio = 0;
   function iniciar(u) {
-    detener(); yo = u;
+    detener(); yo = u; ultimos = {}; inicio = Date.now();
     if (!listo) { listo = true; montar(); }
     $('admin-chat-btn').hidden = false;
     // general existe siempre; el primero que entra lo crea
@@ -82,6 +84,14 @@ const PCH = (() => {
   const avatarChat = (c) => (c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
   function refrescar() {
     if (!yo) return;
+    let suena = false;
+    todas().forEach((c) => {
+      const f = fechaDe(c.ultimo), a = ultimos[c.id], ajeno = c.ultimo && c.ultimo.autor !== yo.uid;
+      const mirando = abierto && cid === c.id && document.visibilityState === 'visible';
+      if (a === undefined) { ultimos[c.id] = f; if (ajeno && !mirando && Date.now() - inicio > 8000 && f > Date.now() - 6e4) suena = true; return; }
+      if (f > a) { ultimos[c.id] = f; if (ajeno && !mirando) suena = true; }
+    });
+    if (suena) SONIDO.tocar();
     const n = todas().filter(sinLeer).length, b = $('admin-chat-n');
     b.hidden = !n; b.textContent = n > 9 ? '9+' : n;
     $('admin-chat-btn').setAttribute('aria-label', n ? `Chat del equipo, ${n} sin leer` : 'Chat del equipo');
@@ -95,7 +105,7 @@ const PCH = (() => {
   function montar() {
     const caja = document.createElement('div');
     caja.id = 'chat-panel'; caja.className = 'ch'; caja.hidden = true; caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Chat del equipo');
-    caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><span class="ch-izq-acc"><button type="button" class="ch-ic" data-c="grupo" title="Nuevo grupo" aria-label="Nuevo grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat privado" aria-label="Nuevo chat privado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></span></div>
+    caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><span class="ch-izq-acc"><button type="button" class="ch-ic" data-c="sonido" id="chat-sonido" title="${SONIDO.titulo()}" aria-label="${SONIDO.titulo()}">${SONIDO.icono()}</button><button type="button" class="ch-ic" data-c="grupo" title="Nuevo grupo" aria-label="Nuevo grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat privado" aria-label="Nuevo chat privado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></span></div>
       <input type="search" class="ch-buscar" id="chat-buscar" placeholder="Buscar persona o grupo" aria-label="Buscar conversación"><div class="ch-lista" id="chat-lista"></div></aside>
       <section class="ch-der" id="chat-der"></section>
       <button type="button" class="ch-cerrar" data-c="cerrar" aria-label="Cerrar chat" title="Cerrar (Esc)">×</button>
@@ -431,6 +441,7 @@ const PCH = (() => {
     if (x.ver) { verImagen(x.ver, x.mid); return; }
     if (x.bajar) { bajar(x.bajar); return; }
     ({
+      sonido: () => { SONIDO.cambiar(); b.textContent = SONIDO.icono(); b.title = SONIDO.titulo(); b.setAttribute('aria-label', SONIDO.titulo()); },
       cerrar, nuevo: () => nuevo().catch(fallo), grupo: () => nuevo(true).catch(fallo), enviar,
       miembros: () => miembros().catch((e) => { console.error(e); alert(e && e.code === 'permission-denied' ? 'Para cambiar los miembros falta publicar en Firebase la regla nueva del chat (firestore.rules).' : 'No se pudo actualizar el grupo.'); }),
       emojis: () => { const em = $('chat-emojis'); em.hidden = !em.hidden; },

@@ -62,7 +62,11 @@ const PA = (() => {
     const antes = vistos; vistos = {};
     Object.keys(buzon).forEach((k) => { vistos[k] = ms(buzon[k].cu); });
     avisos();
-    if (antes) Object.keys(buzon).filter((k) => vistos[k] > (antes[k] || 0) && sinLeer(k) && !(A && A.id === k && tab === 'mensajes' && !raiz().hidden)).forEach(emergente);
+    if (antes) {
+      const llegan = Object.keys(buzon).filter((k) => vistos[k] > (antes[k] || 0) && sinLeer(k) && !(A && A.id === k && tab === 'mensajes' && !raiz().hidden));
+      llegan.forEach(emergente);
+      if (llegan.length) SONIDO.tocar();
+    }
   }
   function filaAviso(k) {
     const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: (buzon[k].ct || '').trim() || 'Mensaje nuevo', fecha: buzon[k].cu };

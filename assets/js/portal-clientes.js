@@ -216,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const l = d.mensajes || [], nuevo = vistos && l.filter((m) => m.rol === 'admin' && !vistos.has(m.id)).pop();
         vistos = new Set(l.map((m) => m.id));
         pintarMensajes();
+        if (nuevo && yo.rol !== 'admin') SONIDO.tocar();
         if (nuevo && yo.rol !== 'admin' && !leyendo()) avisarRespuesta(nuevo);
       });
       if (yo.rol !== 'admin') oir(dismelecDb.collection('buzon').doc(pid), 'buzon', (s) => s.data({ serverTimestamps: 'estimate' }) || {}, () => { marcarLeido(); pintarMenu(); });
@@ -535,6 +536,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => v.remove(), 15000);
   }
   $('pc-flota-btn').addEventListener('click', () => flota($('pc-flota-caja').hidden));
+  const btnSon = $('pc-flota-son'), pintarSon = () => { btnSon.textContent = SONIDO.icono(); btnSon.title = SONIDO.titulo(); btnSon.setAttribute('aria-label', SONIDO.titulo()); };
+  pintarSon(); btnSon.addEventListener('click', () => { SONIDO.cambiar(); pintarSon(); });
   $('pc-flota-x').addEventListener('click', () => { flota(false); $('pc-flota-btn').focus(); });
   $('pc-flota-form').addEventListener('submit', enviar);
   STK.conectar($('pc-flota-form'), (txt) => PY.enviarMensaje(pid, txt, yo));

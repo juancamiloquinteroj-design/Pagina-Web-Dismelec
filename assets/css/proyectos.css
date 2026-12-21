@@ -404,3 +404,4 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 .pc-flota-caja .stk-s{grid-template-columns:repeat(4,1fr)}
 .pc-flota-caja .py-error{padding:0 10px 8px;background:var(--surface)}
 .py-msj-c.stk{box-shadow:none!important}
+.pc-flota-caja header .pc-flota-son{font-size:14px;padding:4px 6px;opacity:.85}.pc-flota-caja header .pc-flota-son:hover{opacity:1}
