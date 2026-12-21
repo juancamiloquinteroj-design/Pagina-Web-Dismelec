@@ -271,7 +271,7 @@ function adminIrAModulo(nombre, subTab) {
   document.querySelectorAll('.admin-sidebar-link').forEach(l => l.classList.toggle('active', l.dataset.module === nombre));
   const grupo = document.querySelector(`.admin-sidebar-grupo[data-module="${nombre}"]`);
   if (grupo && grupo.getAttribute('aria-expanded') !== 'true') adminGrupoMenu(grupo, true);
-  const sub = subTab || (nombre === 'compras' && typeof PCO !== 'undefined' ? PCO.tabActual() : '');
+  const sub = subTab || (nombre === 'compras' && typeof PCO !== 'undefined' ? PCO.tabActual() : nombre === 'laboratorio' && typeof PLAB !== 'undefined' ? PLAB.tabActual() : '');
   document.querySelectorAll('.admin-sidebar-sublink').forEach(l => l.classList.toggle('active', l.dataset.sub === nombre && l.dataset.subTab === sub));
   document.querySelectorAll('.admin-module').forEach(m => m.hidden = m.id !== `modulo-${nombre}`);
   // "Publicar cambios" solo tiene sentido en Parametrización -- en el
@@ -282,6 +282,7 @@ function adminIrAModulo(nombre, subTab) {
   if (nombre === 'propuestas') PP.mostrar();
   if (nombre === 'solar') PS.mostrar();
   if (nombre === 'compras') { if (subTab) PCO.irA(subTab); PCO.mostrar(); }
+  if (nombre === 'laboratorio') { if (subTab) PLAB.irA(subTab); PLAB.mostrar(); }
   if (nombre === 'usuarios') PU.mostrar();
 }
 
