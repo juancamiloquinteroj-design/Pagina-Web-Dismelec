@@ -216,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const l = d.mensajes || [], nuevo = vistos && l.filter((m) => m.rol === 'admin' && !vistos.has(m.id)).pop();
         vistos = new Set(l.map((m) => m.id));
         pintarMensajes();
-        if (nuevo && yo.rol !== 'admin') SONIDO.tocar();
+        if (nuevo && yo.rol !== 'admin') { SONIDO.tocar(); AVISO.sistema({ clave: `pc-${pid}`, titulo: 'DISMELEC', sub: nuevo.nombre, texto: nuevo.texto, alClic: () => flota(true) }); }
         if (nuevo && yo.rol !== 'admin' && !leyendo()) avisarRespuesta(nuevo);
       });
       if (yo.rol !== 'admin') oir(dismelecDb.collection('buzon').doc(pid), 'buzon', (s) => s.data({ serverTimestamps: 'estimate' }) || {}, () => { marcarLeido(); pintarMenu(); });

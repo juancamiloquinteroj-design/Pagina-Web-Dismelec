@@ -3,10 +3,15 @@
 // la persona haya hecho clic o tecleado algo en la página.
 const SONIDO = (() => {
   const CLAVE = 'dismelec-sonido';
-  let ctx = null, ultimo = 0;
+  let ctx = null, ultimo = 0, salida = null;
   const activo = () => { try { return localStorage.getItem(CLAVE) !== 'no'; } catch { return true; } };
   function preparar() {
-    if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ctx = new A(); }
+    if (!ctx) {
+      const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ctx = new A();
+      // compresor + ganancia: suena fuerte sin distorsionar
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 6; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.15;
+      salida = ctx.createGain(); salida.gain.value = 1.6; comp.connect(salida).connect(ctx.destination); salida = comp;
+    }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -17,7 +22,7 @@ const SONIDO = (() => {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+    o.connect(g).connect(salida || c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
   }
   // Suena como máximo una vez cada 1,5 s aunque lleguen varios mensajes juntos
   function tocar(forzar = false) {
@@ -25,8 +30,8 @@ const SONIDO = (() => {
     const c = preparar(); if (!c || c.state !== 'running') return;
     ultimo = Date.now();
     const t = c.currentTime + 0.01;
-    nota(c, 880, t, 0.22, 0.16); nota(c, 1760, t, 0.12, 0.03);
-    nota(c, 1318.5, t + 0.12, 0.38, 0.14); nota(c, 2637, t + 0.12, 0.18, 0.025);
+    nota(c, 880, t, 0.26, 0.55); nota(c, 1760, t, 0.14, 0.12);
+    nota(c, 1318.5, t + 0.13, 0.45, 0.5); nota(c, 2637, t + 0.13, 0.2, 0.1);
   }
   function cambiar() {
     const si = !activo();
@@ -58,7 +63,28 @@ const AVISO = (() => {
     const t = String(o.texto || '').trim();
     return `<em${soloEmojis(t) ? ' class="grande"' : ''}>${esc(t.length > 160 ? `${t.slice(0, 160)}…` : t)}</em>`;
   }
+  // Notificación de Windows/sistema cuando la página no está a la vista.
+  // El permiso se pide una sola vez, con el primer clic en la página.
+  const puede = () => 'Notification' in window && Notification.permission === 'granted';
+  function pedir() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    try { Notification.requestPermission().catch(() => {}); } catch {}
+  }
+  document.addEventListener('pointerdown', pedir, { once: true, passive: true });
+  function sistema(o) {
+    if (!puede() || (document.visibilityState === 'visible' && document.hasFocus())) return;
+    const stk = o.sticker || (typeof STK !== 'undefined' && STK.de(o.texto));
+    const base = location.href.replace(/[^/]*([?#].*)?$/, '');
+    try {
+      const n = new Notification(`${o.titulo}${o.sub ? ` · ${o.sub}` : ''}`, {
+        body: stk ? '🖼️ Sticker' : String(o.texto || '').slice(0, 180), tag: o.clave || undefined, renotify: true,
+        icon: stk ? `${base}assets/img/stickers/${stk}.webp` : `${base}assets/img/favicon-192.png`,
+      });
+      n.onclick = () => { window.focus(); n.close(); if (o.alClic) o.alClic(); };
+    } catch {}
+  }
   function mostrar(o) {
+    sistema(o);
     const c = caja();
     if (o.clave) c.querySelectorAll('.av-toast').forEach((x) => { if (x.dataset.clave === o.clave) x.remove(); });
     const t = document.createElement('div');
@@ -74,5 +100,5 @@ const AVISO = (() => {
     c.appendChild(t);
     const l = c.querySelectorAll('.av-toast:not(.sale)'); if (l.length > MAX) cerrar(l[0]);
   }
-  return { mostrar };
+  return { mostrar, sistema };
 })();
