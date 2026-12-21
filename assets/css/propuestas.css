@@ -224,3 +224,10 @@ tr.pp-sel-on td{background:rgba(29,78,216,.06)}
 .pp-dlg .admin-elegir-l label.pp-cz-op{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-weight:400;color:inherit;margin:6px 0}
 .pp-dlg .admin-elegir-l label.pp-cz-op input[type=radio]{width:auto !important;flex:0 0 auto;margin:0}
 .pp-dlg .admin-elegir-l label.pp-cz-op input[type=number]{width:80px !important;display:inline-block;margin:0 4px}
+/* Editor de APU compacto: renglones bajos y letra más pequeña */
+.pp .pp-apu{font-size:12px}
+.pp .pp-apu td,.pp .pp-apu th{padding-top:0;padding-bottom:0}
+.pp .pp-apu :is(input:not(.pp-bus),textarea){font-size:12px !important;padding:2px 4px !important;min-height:0 !important;height:auto;line-height:1.25}
+.pp .pp-apu .gr td{padding:3px 6px;font-size:12.5px}
+.pp .pp-apu .mas td{padding:2px 4px 5px}
+.pp .pp-apu .pa-x{padding:0 4px}
