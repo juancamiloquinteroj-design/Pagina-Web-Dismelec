@@ -117,3 +117,21 @@
 :root[data-theme="dark"] .lab-sp-i{--c:#cbd5e1}:root[data-theme="dark"] .lab-sp-c{background:#172554;border-color:#1e3a8a;--c:#93c5fd}:root[data-theme="dark"] .lab-sp-av{background:#3b2a12;border-color:#9a3412}
 .lab-res2{grid-template-columns:minmax(260px,360px) minmax(0,1fr)}
 .lab-diag .lab-d-tag{font-size:12px}.lab-diag .lab-d-v{font-size:12.5px}.lab-diag .lab-d-sub{font-size:11px}
+/* Salidas: más tipos (acometida, transformador, varios motores, condensadores, media tensión) */
+.lab-circ-a{--lab-ac:#4338ca;--lab-ac-s:#eef2ff}.lab-circ-tr{--lab-ac:#7c3aed;--lab-ac-s:#f5f3ff}.lab-circ-mm{--lab-ac:#0e7490;--lab-ac-s:#ecfeff}
+.lab-circ-cp{--lab-ac:#b45309;--lab-ac-s:#fffbeb}.lab-circ-mt{--lab-ac:#be123c;--lab-ac-s:#fff1f2}
+:root[data-theme="dark"] .lab-circ-a,:root[data-theme="dark"] .lab-circ-tr,:root[data-theme="dark"] .lab-circ-mm,:root[data-theme="dark"] .lab-circ-cp,:root[data-theme="dark"] .lab-circ-mt{--lab-ac-s:#1e293b}
+.lab-ico{font-size:12px;letter-spacing:-.02em}
+.lab-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.lab-nav button{border:1px solid var(--border,#e5e7eb);background:var(--surface,#fff);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;color:var(--ink,#0f172a);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.lab-nav button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lab-ac)}
+.lab-nav button:hover{border-color:var(--lab-ac);color:var(--lab-ac)}
+.lab-nav-c{--lab-ac:#1d4ed8}.lab-nav-m{--lab-ac:#0f766e}.lab-nav-a{--lab-ac:#4338ca}.lab-nav-tr{--lab-ac:#7c3aed}.lab-nav-mm{--lab-ac:#0e7490}.lab-nav-cp{--lab-ac:#b45309}.lab-nav-mt{--lab-ac:#be123c}
+.lab-circ{scroll-margin-top:80px}
+.lab-dos{row-gap:14px}
+.lab-diag .lab-d-tr circle{stroke:#7c3aed;stroke-width:2}.lab-diag .lab-c-tr{fill:#7c3aed}.lab-sp-tr{--c:#7c3aed}
+.lab-diag .lab-d-med{stroke:#475569;stroke-width:1.8}.lab-diag .lab-d-kwh{font-size:8.5px;font-weight:700}.lab-diag .lab-c-med{fill:#475569}
+.lab-diag .lab-d-mt{stroke:#be123c}.lab-diag .lab-c-mt{fill:#be123c}.lab-sp-mt{--c:#be123c}
+.lab-diag .lab-d-gec{stroke:#16a34a;stroke-width:2.2}
+.lab-diag .lab-d-cap line{stroke:#b45309;stroke-width:2.4}
+.lab-diag .lab-d-gruesa{stroke-width:3}

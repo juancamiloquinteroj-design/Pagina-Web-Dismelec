@@ -212,7 +212,27 @@ const LAB = (() => {
     return s / ((fases === 3 ? Math.sqrt(3) : 1) * v);
   }
 
-  return { T, TEMPS, AISL, FT, FA_TXT, ft, fa, amp, etiqueta, P240, ESTANDAR, estandarArriba, estandarAbajo, R, termDe, capacidad, conductor, caida, porCaida,
+  // ---------------------------------------------------------------- media tensión
+  // Calibre mínimo según la tensión del cable (tabla 310-5): voltios entre fases → calibre
+  const MT_MIN = [[8000, '8'], [15000, '2'], [28000, '1'], [35000, '1/0']];
+  const mtMinimo = (v) => (MT_MIN.find((x) => v <= x[0]) || [0, null])[1];
+  const nivelMT = (kv) => [5, 8, 15, 25, 35].find((x) => kv <= x + 1e-9) || null;
+  // Área mínima por cortocircuito (ICEA P-32-382), aislamiento XLPE/EPR: 90 °C → 250 °C. Resultado en cmil.
+  function areaCorto({ icc, t, mat = 'cu' }) {
+    const K = mat === 'al' ? 0.0125 * Math.log10((250 + 228) / (90 + 228)) : 0.0297 * Math.log10((250 + 234) / (90 + 234));
+    return icc > 0 && t > 0 ? icc / Math.sqrt(K / t) : 0;
+  }
+  // Caída trifásica con resistencia c.c. 75 °C y reactancia típica de cable monopolar de MT
+  function caidaMT({ i, kv, largo, mat, k, fp = 0.9, x = 0.15 }) {
+    const r = (R[mat] || {})[k]; if (!r || !largo || !kv) return null;
+    const sen = Math.sqrt(Math.max(0, 1 - fp * fp)), dv = Math.sqrt(3) * i * (r * fp + x * sen) * largo / 1000;
+    return { dv, pct: (dv / (kv * 1000)) * 100 };
+  }
+  // Fusibles tipo K (cortacircuitos): el menor entre 150 % y 300 % de la corriente nominal (450-3)
+  const FUS_K = [1, 2, 3, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 65, 80, 100, 140, 200];
+  const fusibleK = (i) => FUS_K.find((f) => f >= 1.5 * i - 1e-9 && f <= 3 * i + 1e-9) || FUS_K.find((f) => f >= i) || null;
+
+  return { MT_MIN, mtMinimo, nivelMT, areaCorto, caidaMT, FUS_K, fusibleK, T, TEMPS, AISL, FT, FA_TXT, ft, fa, amp, etiqueta, P240, ESTANDAR, estandarArriba, estandarAbajo, R, termDe, capacidad, conductor, caida, porCaida,
     T250_122, tierraEquipos, T250_66, tierraAcometida, HP, MONO, TRI, MONO_V, TRI_V, columnaV, corrienteMotor, PROT,
     DUCTO_T, DUCTOS, CALIB_D, AREAS, IN2, areaConductor, llenadoMax, ducto, corriente };
 })();
