@@ -84,14 +84,14 @@ const PCH = (() => {
   const avatarChat = (c) => (c.tipo === 'directo' ? avatar(c.miembros.find((u) => u !== yo.uid) || yo.uid) : `<span class="ch-av grupo">${c.tipo === 'general' ? '⚡' : E(_adminIniciales(c.nombre || 'G'))}</span>`);
   function refrescar() {
     if (!yo) return;
-    let suena = false;
+    const llegan = [];
     todas().forEach((c) => {
       const f = fechaDe(c.ultimo), a = ultimos[c.id], ajeno = c.ultimo && c.ultimo.autor !== yo.uid;
       const mirando = abierto && cid === c.id && document.visibilityState === 'visible';
-      if (a === undefined) { ultimos[c.id] = f; if (ajeno && !mirando && Date.now() - inicio > 8000 && f > Date.now() - 6e4) suena = true; return; }
-      if (f > a) { ultimos[c.id] = f; if (ajeno && !mirando) suena = true; }
+      if (a === undefined) { ultimos[c.id] = f; if (ajeno && !mirando && Date.now() - inicio > 8000 && f > Date.now() - 6e4) llegan.push(c); return; }
+      if (f > a) { ultimos[c.id] = f; if (ajeno && !mirando) llegan.push(c); }
     });
-    if (suena) SONIDO.tocar();
+    if (llegan.length) { SONIDO.tocar(); llegan.forEach(avisar); }
     const n = todas().filter(sinLeer).length, b = $('admin-chat-n');
     b.hidden = !n; b.textContent = n > 9 ? '9+' : n;
     $('admin-chat-btn').setAttribute('aria-label', n ? `Chat del equipo, ${n} sin leer` : 'Chat del equipo');
@@ -101,6 +101,18 @@ const PCH = (() => {
     else if (cid && $('chat-msjs')) marcarLeido();
   }
 
+  // Aviso temporal abajo a la derecha; al hacer clic abre esa conversación
+  function avisar(c) {
+    const u = c.ultimo || {}, quien = persona(u.autor).nombre || u.nombre || 'Alguien del equipo';
+    AVISO.mostrar({
+      clave: `chat-${c.id}`,
+      etiqueta: c.tipo === 'directo' ? 'Mensaje privado' : c.tipo === 'grupo' ? 'Mensaje en grupo' : 'Chat del equipo',
+      avatar: avatar(u.autor, '', false), titulo: quien, sub: c.tipo === 'directo' ? '' : nombreDe(c),
+      texto: u.texto, sticker: u.stk,
+      alClic: () => { cid = c.id; if (abierto) elegir(c.id); else abrir(); },
+    });
+  }
+
   // ------------------------------------------------------------ armado
   function montar() {
     const caja = document.createElement('div');
@@ -108,9 +120,11 @@ const PCH = (() => {
     caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><span class="ch-izq-acc"><button type="button" class="ch-ic" data-c="sonido" id="chat-sonido" title="${SONIDO.titulo()}" aria-label="${SONIDO.titulo()}">${SONIDO.icono()}</button><button type="button" class="ch-ic" data-c="grupo" title="Nuevo grupo" aria-label="Nuevo grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat privado" aria-label="Nuevo chat privado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></span></div>
       <input type="search" class="ch-buscar" id="chat-buscar" placeholder="Buscar persona o grupo" aria-label="Buscar conversación"><div class="ch-lista" id="chat-lista"></div></aside>
       <section class="ch-der" id="chat-der"></section>
+      <button type="button" class="ch-ampliar" data-c="ampliar" id="chat-ampliar"></button>
       <button type="button" class="ch-cerrar" data-c="cerrar" aria-label="Cerrar chat" title="Cerrar (Esc)">×</button>
       <div class="ch-visor" id="chat-visor" hidden></div>`;
     document.body.append(caja);
+    pintarAmpliar();
     $('admin-chat-btn').addEventListener('click', () => (abierto ? cerrar() : abrir()));
     caja.addEventListener('click', clic);
     caja.addEventListener('input', (ev) => {
@@ -139,6 +153,14 @@ const PCH = (() => {
       cerrar();
     });
     document.addEventListener('mousedown', (ev) => { if (abierto && !caja.contains(ev.target) && !ev.target.closest('#admin-chat-btn') && !ev.target.closest('dialog')) cerrar(); });
+  }
+  // Pantalla completa (se recuerda en este navegador)
+  const ICO_AMP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', ICO_RED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+  const completo = () => { try { return localStorage.getItem('dismelec-chat-completo') === 'si'; } catch { return false; } };
+  function pintarAmpliar() {
+    const si = completo(), b = $('chat-ampliar'); $('chat-panel').classList.toggle('completo', si);
+    b.innerHTML = si ? ICO_RED : ICO_AMP; const t = si ? 'Salir de pantalla completa' : 'Pantalla completa';
+    b.title = t; b.setAttribute('aria-label', t);
   }
   function abrir() {
     abierto = true; $('chat-panel').hidden = false; $('admin-chat-btn').setAttribute('aria-expanded', 'true');
@@ -324,7 +346,7 @@ const PCH = (() => {
       const ref = chats().doc(c).collection('mensajes').doc(), resumen = txt.trim() ? STK.resumen(txt.trim()).slice(0, 120) : adj.length === 1 ? (adj[0].mini ? '📷 Foto' : `📎 ${adj[0].nombre}`) : `📎 ${adj.length} archivos`;
       const lote2 = db().batch();
       lote2.set(ref, { texto: txt.trim() ? txt : '', autor: yo.uid, nombre: yo.nombre, fecha: ahora(), adj, reac: {} });
-      lote2.set(chats().doc(c), { ultimo: { texto: resumen, autor: yo.uid, nombre: yo.nombre, fecha: ahora() } }, { merge: true });
+      lote2.set(chats().doc(c), { ultimo: { texto: resumen, autor: yo.uid, nombre: yo.nombre, fecha: ahora(), stk: STK.de(txt) || '' } }, { merge: true });
       lote2.set(leidoRef(), { [c]: ahora() }, { merge: true });
       await lote2.commit();
       aviso('');
@@ -442,6 +464,7 @@ const PCH = (() => {
     if (x.bajar) { bajar(x.bajar); return; }
     ({
       sonido: () => { SONIDO.cambiar(); b.textContent = SONIDO.icono(); b.title = SONIDO.titulo(); b.setAttribute('aria-label', SONIDO.titulo()); },
+      ampliar: () => { try { localStorage.setItem('dismelec-chat-completo', completo() ? 'no' : 'si'); } catch {} pintarAmpliar(); const t = $('chat-texto'); if (t) t.focus(); },
       cerrar, nuevo: () => nuevo().catch(fallo), grupo: () => nuevo(true).catch(fallo), enviar,
       miembros: () => miembros().catch((e) => { console.error(e); alert(e && e.code === 'permission-denied' ? 'Para cambiar los miembros falta publicar en Firebase la regla nueva del chat (firestore.rules).' : 'No se pudo actualizar el grupo.'); }),
       emojis: () => { const em = $('chat-emojis'); em.hidden = !em.hidden; },

@@ -42,7 +42,7 @@ const PA = (() => {
     soltar.push(db().collection('config').doc('portal').onSnapshot((s) => { config = s.data() || {}; }, () => {}));
     vista = 'lista'; A = null; pintar();
   }
-  function detener() { soltar.forEach((f) => f()); soltarProy.forEach((f) => f()); soltar = []; soltarProy = []; yo = null; lista = []; buzon = {}; nuevos = {}; vistos = null; document.title = document.title.replace(/^\(\d+\) /, ''); document.querySelectorAll('.pa-emergente').forEach((x) => x.remove()); A = null; vista = 'lista'; if (raiz()) raiz().innerHTML = ''; }
+  function detener() { soltar.forEach((f) => f()); soltarProy.forEach((f) => f()); soltar = []; soltarProy = []; yo = null; lista = []; buzon = {}; nuevos = {}; vistos = null; document.title = document.title.replace(/^\(\d+\) /, ''); document.querySelectorAll('#avisos-flotantes .av-toast').forEach((x) => x.remove()); A = null; vista = 'lista'; if (raiz()) raiz().innerHTML = ''; }
 
   // Campanita, número en el menú y en la pestaña del navegador, y aviso
   // emergente: mensajes de clientes sin leer, con proyecto, quién y cuándo.
@@ -73,14 +73,13 @@ const PA = (() => {
     return `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E(nombreDe(k))}${l.length > 1 ? ` <em>${l.length}</em>` : ''}</strong><span>${u.nombre ? `<b>${E(u.nombre)}:</b> ` : ''}${E(STK.resumen(u.texto))}</span><small>${PY.hora(u.fecha)}</small></button>`;
   }
   function emergente(k) {
-    document.querySelectorAll('.pa-emergente').forEach((x) => x.remove());
-    const v = document.createElement('div');
-    v.className = 'pa-emergente';
-    v.setAttribute('role', 'status');
-    v.innerHTML = `<p>Mensaje nuevo de un cliente<button type="button" aria-label="Cerrar aviso">×</button></p>${filaAviso(k)}`;
-    v.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; v.remove(); if (b.dataset.buzon) irAMensajes(k); });
-    document.body.appendChild(v);
-    setTimeout(() => v.remove(), 15000);
+    const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: (buzon[k].ct || '').trim() || 'Mensaje nuevo', nombre: '' };
+    AVISO.mostrar({
+      clave: `cli-${k}`, etiqueta: 'Mensaje de cliente',
+      avatar: `<span class="av-ini">${E(_adminIniciales(u.nombre || 'Cliente'))}</span>`,
+      titulo: u.nombre || 'Cliente', sub: nombreDe(k) + (l.length > 1 ? ` · ${l.length} mensajes sin leer` : ''),
+      texto: u.texto, alClic: () => irAMensajes(k),
+    });
   }
   function irAMensajes(id) {
     adminIrAModulo('proyectos-gestion');

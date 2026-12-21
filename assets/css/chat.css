@@ -133,3 +133,12 @@
 .ch-cuenta{color:var(--muted);font-size:11.5px;min-height:14px}
 .ch-btn.peligro{color:#c0392b;margin-right:auto}.ch-btn.peligro:hover{background:#fdecea;border-color:#f3b9b2}
 @media (max-width:760px){.ch-izq-acc{flex-direction:column}}
+
+/* pantalla completa */
+.ch-ampliar{position:absolute;top:9px;right:44px;width:30px;height:30px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.ch-ampliar:hover{background:var(--bg-soft-2);color:var(--blue-600)}.ch-ampliar svg{width:16px;height:16px}
+.ch-cab{padding-right:84px}
+.ch.completo{top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;border-radius:0;border:0;z-index:120;grid-template-columns:320px minmax(0,1fr)}
+.ch.completo .ch-burbuja{max-width:min(720px,70%)}
+.ch.completo .ch-emojis{width:400px}
+@media (max-width:760px){.ch-ampliar{display:none}.ch.completo{top:56px;height:calc(100vh - 56px);grid-template-columns:58px minmax(0,1fr)}}

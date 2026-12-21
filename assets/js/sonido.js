@@ -38,3 +38,41 @@ const SONIDO = (() => {
   const titulo = () => (activo() ? 'Sonido de mensajes activado (clic para silenciar)' : 'Sonido de mensajes silenciado (clic para activar)');
   return { tocar, activo, cambiar, icono, titulo };
 })();
+
+// Avisos temporales abajo a la derecha (mensajes del equipo y de clientes).
+// AVISO.mostrar({clave, etiqueta, avatar (html), titulo, sub, texto, alClic})
+const AVISO = (() => {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const DURA = 8000, MAX = 3;
+  function caja() {
+    let c = document.getElementById('avisos-flotantes');
+    if (!c) { c = document.createElement('div'); c.id = 'avisos-flotantes'; c.className = 'av-pila'; c.setAttribute('aria-live', 'polite'); document.body.appendChild(c); }
+    return c;
+  }
+  function cerrar(t) { if (!t.isConnected || t.classList.contains('sale')) return; t.classList.add('sale'); setTimeout(() => t.remove(), 220); }
+  // El mensaje tal cual: sticker como imagen, solo emojis en grande, texto en 2 líneas
+  const soloEmojis = (s) => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s){1,12}$/u.test(s) && /\p{Extended_Pictographic}/u.test(s);
+  function cuerpo(o) {
+    const stk = o.sticker || (typeof STK !== 'undefined' && STK.de(o.texto));
+    if (stk) return `<span class="av-stk">${STK.img(stk)}</span>`;
+    const t = String(o.texto || '').trim();
+    return `<em${soloEmojis(t) ? ' class="grande"' : ''}>${esc(t.length > 160 ? `${t.slice(0, 160)}…` : t)}</em>`;
+  }
+  function mostrar(o) {
+    const c = caja();
+    if (o.clave) c.querySelectorAll('.av-toast').forEach((x) => { if (x.dataset.clave === o.clave) x.remove(); });
+    const t = document.createElement('div');
+    t.className = 'av-toast'; t.setAttribute('role', 'status'); if (o.clave) t.dataset.clave = o.clave;
+    t.innerHTML = `<div class="av-cab"><span>${esc(o.etiqueta || 'Mensaje nuevo')}</span><button type="button" class="av-x" aria-label="Cerrar aviso">×</button></div>
+      <button type="button" class="av-cuerpo">${o.avatar || ''}<span class="av-t"><b>${esc(o.titulo)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${cuerpo(o)}</span></button><i class="av-barra" style="animation-duration:${DURA}ms"></i>`;
+    t.querySelector('.av-x').addEventListener('click', () => cerrar(t));
+    t.querySelector('.av-cuerpo').addEventListener('click', () => { cerrar(t); if (o.alClic) o.alClic(); });
+    // se pausa mientras el mouse está encima
+    let resta = DURA, desde = Date.now(), reloj = setTimeout(() => cerrar(t), resta);
+    t.addEventListener('mouseenter', () => { clearTimeout(reloj); resta -= Date.now() - desde; t.classList.add('quieto'); });
+    t.addEventListener('mouseleave', () => { desde = Date.now(); reloj = setTimeout(() => cerrar(t), Math.max(1500, resta)); t.classList.remove('quieto'); });
+    c.appendChild(t);
+    const l = c.querySelectorAll('.av-toast:not(.sale)'); if (l.length > MAX) cerrar(l[0]);
+  }
+  return { mostrar };
+})();
