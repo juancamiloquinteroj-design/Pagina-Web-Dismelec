@@ -96,10 +96,7 @@
 .ch-p img{width:38px;height:38px;object-fit:cover;border-radius:5px}.ch-p-ic{width:38px;height:38px;display:grid;place-items:center;font-size:20px}
 .ch-p small{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-p button{position:absolute;top:2px;right:3px;border:0;background:none;font-size:15px;color:var(--muted);cursor:pointer}
-.ch-emojis{position:absolute;bottom:calc(100% - 4px);left:16px;width:350px;max-height:300px;overflow-y:auto;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(15,23,32,.16);z-index:3;scrollbar-width:thin}
-.ch-emojis h4{margin:6px 2px 3px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.ch-emojis div{display:grid;grid-template-columns:repeat(9,1fr)}
-.ch-emojis button{height:34px;border:0;border-radius:6px;background:none;font-size:20px;cursor:pointer}.ch-emojis button:hover{background:var(--bg-soft-2)}
+.ch-emojis{position:absolute;bottom:calc(100% - 4px);left:16px;width:350px;max-height:320px;overflow-y:auto;padding:6px 10px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(15,23,32,.16);z-index:3;scrollbar-width:thin}
 
 /* visor de fotos */
 .ch-visor{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:rgba(12,18,26,.94)}
@@ -126,3 +123,13 @@
 [data-theme=dark] .ch-m.mio .ch-burbuja{background:#1d3550}
 [data-theme=dark] .ch-reacs button.yo{background:#1d3550}
 @media (max-width:760px){.ch{top:56px;right:0;width:100vw;height:calc(100vh - 56px);border-radius:0;grid-template-columns:58px minmax(0,1fr)}.ch-izq-cab{padding:10px 8px;justify-content:center}.ch-izq-cab strong,.ch-buscar,.ch-item-t,.ch-item-h{display:none}.ch-item{grid-template-columns:auto;justify-content:center;padding:7px 0}.ch-burbuja{max-width:88%}.ch-emojis{width:calc(100vw - 90px)}}
+
+/* stickers y grupos */
+.ch-emojis[hidden]{display:none}
+.ch-m.stk .ch-burbuja{background:none!important;padding:0 2px}
+.ch-stk .stk-img{width:130px;height:130px}
+.ch-izq-acc{display:flex;gap:2px}
+.ch-cab>.ch-ic{flex:none;margin-left:6px}
+.ch-cuenta{color:var(--muted);font-size:11.5px;min-height:14px}
+.ch-btn.peligro{color:#c0392b;margin-right:auto}.ch-btn.peligro:hover{background:#fdecea;border-color:#f3b9b2}
+@media (max-width:760px){.ch-izq-acc{flex-direction:column}}

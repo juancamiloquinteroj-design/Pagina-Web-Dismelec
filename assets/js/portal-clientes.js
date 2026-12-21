@@ -330,6 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const f = $('pc-form');
     if (f) {
       f.addEventListener('submit', enviar);
+      STK.conectar(f, (txt) => PY.enviarMensaje(pid, txt, yo));
       $('pc-texto').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); f.requestSubmit(); } });
     }
     marcarLeido();
@@ -528,7 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = document.createElement('button');
     v.type = 'button';
     v.className = 'pc-respuesta';
-    v.innerHTML = `<strong>DISMELEC te respondió</strong><span>${PY.esc(m.texto)}</span>`;
+    v.innerHTML = `<strong>DISMELEC te respondió</strong><span>${PY.esc(STK.resumen(m.texto))}</span>`;
     v.addEventListener('click', () => flota(true));
     $('pc-flota').appendChild(v);
     setTimeout(() => v.remove(), 15000);
@@ -536,8 +537,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('pc-flota-btn').addEventListener('click', () => flota($('pc-flota-caja').hidden));
   $('pc-flota-x').addEventListener('click', () => { flota(false); $('pc-flota-btn').focus(); });
   $('pc-flota-form').addEventListener('submit', enviar);
+  STK.conectar($('pc-flota-form'), (txt) => PY.enviarMensaje(pid, txt, yo));
   $('pc-flota-caja').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') flota(false);
+    if (ev.key === 'Escape' && !ev.target.closest('.stk-panel') && !document.querySelector('.stk-flot:not([hidden])')) flota(false);
     else if (ev.key === 'Enter' && !ev.shiftKey && ev.target.matches('textarea')) { ev.preventDefault(); $('pc-flota-form').requestSubmit(); }
   });
   $('pc-flota-chat').addEventListener('click', (ev) => { const b = ev.target.closest('[data-msj-borrar]'); if (b) borrarMsj(b); });

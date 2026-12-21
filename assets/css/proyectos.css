@@ -354,3 +354,25 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
   .pa-cron.leg .c-r input+input{width:154px !important;margin:0}
   .pa-cron.leg .c-nota{width:100%}
 }
+
+/* Emojis y stickers en los chats (stickers.js) */
+.py-escribir{position:relative}
+.stk-btn{flex:none;width:40px;height:40px;border:1.5px solid var(--border);border-radius:9px;background:var(--bg-soft);font-size:19px;line-height:1;cursor:pointer}
+.stk-btn:hover{border-color:var(--blue-500)}
+.stk-flot{position:absolute;bottom:calc(100% + 6px);left:0;width:min(350px,100%);max-height:280px;overflow-y:auto;padding:6px 10px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(15,23,32,.18);z-index:5;scrollbar-width:thin;text-align:left}
+.stk-flot[hidden]{display:none}
+.stk-tabs{position:sticky;top:-6px;display:flex;gap:4px;margin:-6px -10px 4px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);z-index:1}
+.stk-tabs button{border:0;background:none;padding:5px 10px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.stk-tabs button.act{background:var(--bg-soft-2);color:var(--blue-600)}
+.stk-panel h4{margin:6px 2px 3px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.stk-e div{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr))}
+.stk-e button{height:34px;border:0;border-radius:6px;background:none;font-size:20px;cursor:pointer}
+.stk-e button:hover,.stk-s button:hover{background:var(--bg-soft-2)}
+.stk-s{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding-top:4px}
+.stk-s[hidden],.stk-e[hidden]{display:none}
+.stk-s button{border:0;background:none;border-radius:8px;padding:4px;cursor:pointer;transition:transform .12s}
+.stk-s button:hover{transform:scale(1.06)}
+.stk-s img{width:100%;height:auto;display:block}
+.stk-img{width:120px;height:120px;display:block}
+.py-msj-c.stk{background:none!important;padding:0}
+.py-msj.mio .py-msj-c.stk{margin-left:auto}

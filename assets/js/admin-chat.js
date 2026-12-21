@@ -12,12 +12,6 @@ const PCH = (() => {
   const chats = () => db().collection('chat'), leidoRef = () => db().collection('chatLeido').doc(yo.uid);
   const TOPE = 25 * 1048576, PARTE = 9e5, POR_PAGINA = 60;
   const RAPIDAS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-  const EMOJIS = {
-    'Caras': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😜 🤪 🤗 🤭 🤔 🤐 😐 😑 😶 🙄 😏 😬 😌 😴 😷 🤒 🤯 🥳 😎 🤓 🧐 😕 😟 😮 😲 😳 🥺 😢 😭 😱 😩 😤 😡 🤬 👀',
-    'Gestos': '👍 👎 👌 ✌️ 🤞 🤙 👋 👏 🙌 🙏 💪 🤝 ✍️ 👉 👈 👆 👇 ☝️ ✋ 🫡',
-    'Trabajo': '⚡ 🔌 💡 🔋 🔧 🔨 🛠️ ⚙️ 🏗️ 👷 🦺 🚧 📐 📏 📊 📈 📉 📋 📌 📎 📁 📄 📝 📅 ⏰ ✅ ❌ ⚠️ ❗ ❓ 💰 🚚 🏭 🏠 ☀️ 🌧️',
-    'Otros': '❤️ 🧡 💛 💚 💙 💜 🖤 🔥 ⭐ 🌟 ✨ 🎉 🎊 🏆 🥇 ☕ 🍕 🎂 🎁 👌 💯 🆗 🆕 🔝',
-  };
   let yo = null, listo = false, abierto = false, soltar = [], soltarMsj = null;
   let lista = [], general = null, leido = {}, equipo = [], cid = '', msjs = [], limite = POR_PAGINA, filtro = '';
   let pendientes = [], editando = '';
@@ -101,7 +95,7 @@ const PCH = (() => {
   function montar() {
     const caja = document.createElement('div');
     caja.id = 'chat-panel'; caja.className = 'ch'; caja.hidden = true; caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Chat del equipo');
-    caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat" aria-label="Nuevo chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></div>
+    caja.innerHTML = `<aside class="ch-izq"><div class="ch-izq-cab"><strong>Chat</strong><span class="ch-izq-acc"><button type="button" class="ch-ic" data-c="grupo" title="Nuevo grupo" aria-label="Nuevo grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button><button type="button" class="ch-ic" data-c="nuevo" title="Nuevo chat privado" aria-label="Nuevo chat privado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button></span></div>
       <input type="search" class="ch-buscar" id="chat-buscar" placeholder="Buscar persona o grupo" aria-label="Buscar conversación"><div class="ch-lista" id="chat-lista"></div></aside>
       <section class="ch-der" id="chat-der"></section>
       <button type="button" class="ch-cerrar" data-c="cerrar" aria-label="Cerrar chat" title="Cerrar (Esc)">×</button>
@@ -115,7 +109,7 @@ const PCH = (() => {
     });
     caja.addEventListener('keydown', (ev) => {
       if (ev.target.id === 'chat-texto' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); enviar(); }
-      if (ev.target.id === 'chat-texto' && ev.key === 'ArrowUp' && !ev.target.value) { const m = [...msjs].reverse().find((x) => x.autor === yo.uid && x.texto); if (m) { ev.preventDefault(); editar(m.id); } }
+      if (ev.target.id === 'chat-texto' && ev.key === 'ArrowUp' && !ev.target.value) { const m = [...msjs].reverse().find((x) => x.autor === yo.uid && x.texto && !STK.de(x.texto)); if (m) { ev.preventDefault(); editar(m.id); } }
     });
     caja.addEventListener('change', (ev) => { if (ev.target.id === 'chat-adjuntar') { agregar([...ev.target.files]); ev.target.value = ''; } });
     // Ctrl+V: imágenes y archivos copiados
@@ -156,7 +150,7 @@ const PCH = (() => {
     }).join('') + sinChat.map((p) => `<button type="button" class="ch-item" data-con="${E(p.uid)}">${avatar(p.uid)}<span class="ch-item-t"><b>${E(p.nombre)}</b><small>Iniciar conversación</small></span></button>`).join('') || '<p class="ch-vacio">Nada coincide.</p>';
   }
   const PR_norma = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  function pintarVacio() { $('chat-der').innerHTML = '<div class="ch-bienvenida"><b>Chat del equipo</b><p>Escribe al equipo completo o inicia una conversación privada con el botón del lápiz.</p></div>'; }
+  function pintarVacio() { $('chat-der').innerHTML = '<div class="ch-bienvenida"><b>Chat del equipo</b><p>Escribe al equipo completo, inicia una conversación privada con el lápiz o arma un grupo con el botón de personas.</p></div>'; }
 
   // ------------------------------------------------------------ conversación
   function elegir(id) {
@@ -169,8 +163,9 @@ const PCH = (() => {
       <div class="ch-msjs" id="chat-msjs"><p class="ch-vacio">Cargando…</p></div>
       <div class="ch-escribe"><div class="ch-pend" id="chat-pend"></div>
         <div class="ch-caja"><textarea id="chat-texto" rows="1" maxlength="4000" placeholder="Escribe un mensaje (Enter envía, Mayús+Enter salta de línea). Puedes pegar imágenes con Ctrl+V" aria-label="Mensaje"></textarea>
-        <div class="ch-herr"><button type="button" class="ch-ic" data-c="emojis" title="Emojis" aria-label="Emojis">😊</button><label class="ch-ic" title="Adjuntar fotos o documentos" aria-label="Adjuntar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5"/></svg><input type="file" id="chat-adjuntar" multiple hidden></label><span class="ch-estado" id="chat-estado"></span><button type="button" class="ch-enviar" data-c="enviar" title="Enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.2L4.5 12l-2.5 7.2a1 1 0 001.4 1.2z"/></svg></button></div></div>
-        <div class="ch-emojis" id="chat-emojis" hidden>${Object.entries(EMOJIS).map(([t, l]) => `<h4>${t}</h4><div>${l.split(' ').map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>`).join('')}</div></div>`;
+        <div class="ch-herr"><button type="button" class="ch-ic" data-c="emojis" title="Emojis y stickers" aria-label="Emojis y stickers">😊</button><label class="ch-ic" title="Adjuntar fotos o documentos" aria-label="Adjuntar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5"/></svg><input type="file" id="chat-adjuntar" multiple hidden></label><span class="ch-estado" id="chat-estado"></span><button type="button" class="ch-enviar" data-c="enviar" title="Enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.2L4.5 12l-2.5 7.2a1 1 0 001.4 1.2z"/></svg></button></div></div>
+        <div class="ch-emojis stk-panel" id="chat-emojis" hidden></div></div>`;
+    STK.preparar($('chat-emojis'), () => $('chat-texto'), (sid) => { $('chat-emojis').hidden = true; const c2 = cid; cola = cola.then(() => mandar(c2, STK.codigo(sid), [])); });
     pintarPend();
     pintarLista();
     escuchar();
@@ -181,7 +176,7 @@ const PCH = (() => {
     const gente = c.tipo === 'general' ? equipo.map((p) => p.uid) : c.miembros, otro = c.tipo === 'directo' ? c.miembros.find((u) => u !== yo.uid) || yo.uid : '';
     const orden = { activo: 0, ausente: 1, fuera: 2 }, l = gente.slice().sort((a, b) => orden[estadoDe(a)] - orden[estadoDe(b)]), enLinea = gente.filter((u) => estadoDe(u) !== 'fuera').length;
     const sub = otro ? [estadoTxt(otro), persona(otro).cargo].filter(Boolean).join(' · ') : `${gente.length} personas · ${enLinea} en línea`;
-    return `<header class="ch-cab">${avatarChat(c)}<div class="ch-cab-t"><b>${E(nombreDe(c))}</b><small>${otro ? `<i class="ch-est-txt ${estadoDe(otro)}"></i>` : ''}${E(sub)}</small></div>${otro ? '' : `<div class="ch-gente-cab">${l.slice(0, 10).map((u) => avatar(u, 'mini')).join('')}${l.length > 10 ? `<span class="ch-mas-n">+${l.length - 10}</span>` : ''}</div>`}</header>`;
+    return `<header class="ch-cab">${avatarChat(c)}<div class="ch-cab-t"><b>${E(nombreDe(c))}</b><small>${otro ? `<i class="ch-est-txt ${estadoDe(otro)}"></i>` : ''}${E(sub)}</small></div>${otro ? '' : `<div class="ch-gente-cab">${l.slice(0, 10).map((u) => avatar(u, 'mini')).join('')}${l.length > 10 ? `<span class="ch-mas-n">+${l.length - 10}</span>` : ''}</div>`}${c.tipo === 'grupo' ? `<button type="button" class="ch-ic" data-c="miembros" title="Miembros del grupo" aria-label="Miembros del grupo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.8 4.8 0 0121 19"/></svg></button>` : ''}</header>`;
   }
   function pintarCab() { const h = document.querySelector('#chat-der .ch-cab'), c = todas().find((x) => x.id === cid); if (h && c) h.outerHTML = cabecera(c); }
   function escuchar(otra = true) {
@@ -226,21 +221,21 @@ const PCH = (() => {
       const d = m.fecha && m.fecha.toDate ? m.fecha.toDate() : new Date(), dd = d.toDateString();
       if (dd !== diaAnt) { h += `<div class="ch-dia"><span>${E(dia(d))}</span></div>`; diaAnt = dd; ant = null; }
       const mio = m.autor === yo.uid, seguido = ant && ant.autor === m.autor && d - ant.d < 5 * 6e4, reac = Object.entries(m.reac || {}).filter(([, l]) => l && l.length);
-      const hh = d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
-      const cuerpo = editando === m.id
+      const hh = d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }), stk = STK.de(m.texto);
+      const cuerpo = stk ? `<div class="ch-stk">${STK.img(stk)}</div>` : editando === m.id
         ? `<div class="ch-edit"><textarea id="chat-edit" rows="2" maxlength="4000">${E(m.texto)}</textarea><div><button type="button" class="ch-btn" data-c="edit-no">Cancelar</button><button type="button" class="ch-btn prim" data-c="edit-si">Guardar</button></div></div>`
         : `${m.texto ? `<div class="ch-texto${soloEmojis(m.texto) ? ' grande' : ''}">${texto(m.texto)}${m.editado ? ' <small class="ch-ed">(editado)</small>' : ''}</div>` : ''}${(m.adj || []).length ? `<div class="ch-adjs">${m.adj.map((a) => adjHtml(a, m.id)).join('')}</div>` : ''}`;
-      h += `<div class="ch-m${mio ? ' mio' : ''}${seguido ? ' seg' : ''}" data-m="${E(m.id)}">${mio || seguido ? '<span class="ch-av-esp"></span>' : avatar(m.autor, '', false)}
+      h += `<div class="ch-m${mio ? ' mio' : ''}${seguido ? ' seg' : ''}${stk ? ' stk' : ''}" data-m="${E(m.id)}">${mio || seguido ? '<span class="ch-av-esp"></span>' : avatar(m.autor, '', false)}
         <div class="ch-burbuja">${seguido ? '' : `<div class="ch-quien">${mio ? '' : `<b>${E(persona(m.autor).nombre || m.nombre)}</b>`}<small>${hh}</small></div>`}${cuerpo}
         ${reac.length ? `<div class="ch-reacs">${reac.map(([e, l]) => `<button type="button" class="${l.includes(yo.uid) ? 'yo' : ''}" data-reac="${E(m.id)}|${e}" title="${E(l.map((u) => persona(u).nombre || '').filter(Boolean).join(', '))}">${e} ${l.length}</button>`).join('')}</div>` : ''}
-        <div class="ch-acc">${RAPIDAS.map((e) => `<button type="button" data-reac="${E(m.id)}|${e}" aria-label="Reaccionar ${e}">${e}</button>`).join('')}${mio && m.texto ? `<button type="button" data-editar="${E(m.id)}" title="Editar" aria-label="Editar">✏️</button>` : ''}${mio ? `<button type="button" data-borrar="${E(m.id)}" title="Eliminar" aria-label="Eliminar">🗑️</button>` : ''}</div>
+        <div class="ch-acc">${RAPIDAS.map((e) => `<button type="button" data-reac="${E(m.id)}|${e}" aria-label="Reaccionar ${e}">${e}</button>`).join('')}${mio && m.texto && !stk ? `<button type="button" data-editar="${E(m.id)}" title="Editar" aria-label="Editar">✏️</button>` : ''}${mio ? `<button type="button" data-borrar="${E(m.id)}" title="Eliminar" aria-label="Eliminar">🗑️</button>` : ''}</div>
         ${seguido ? `<small class="ch-hora-seg">${hh}</small>` : ''}</div></div>`;
       ant = { autor: m.autor, d };
     });
     caja.innerHTML = h;
     if (editando) { const t = $('chat-edit'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
     if (abajo || !alto0) caja.scrollTop = caja.scrollHeight; else if (arriba0 < 5) caja.scrollTop = caja.scrollHeight - alto0; else caja.scrollTop = arriba0;
-    caja.querySelectorAll('.ch-img img').forEach((i) => { if (!i.complete) i.addEventListener('load', () => { if (abajo) caja.scrollTop = caja.scrollHeight; }, { once: true }); });
+    caja.querySelectorAll('.ch-img img,.stk-img').forEach((i) => { if (!i.complete) i.addEventListener('load', () => { if (abajo) caja.scrollTop = caja.scrollHeight; }, { once: true }); });
   }
   function crecer(t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; }
 
@@ -316,7 +311,7 @@ const PCH = (() => {
     try {
       const adj = [];
       for (const [k, p] of lote.entries()) { adj.push(await subir(c, p, (i, n) => aviso(`Subiendo ${k + 1} de ${lote.length}${n > 1 ? ` (${Math.round(100 * i / n)} %)` : ''}…`))); if (p.url) URL.revokeObjectURL(p.url); }
-      const ref = chats().doc(c).collection('mensajes').doc(), resumen = txt.trim() ? txt.trim().slice(0, 120) : adj.length === 1 ? (adj[0].mini ? '📷 Foto' : `📎 ${adj[0].nombre}`) : `📎 ${adj.length} archivos`;
+      const ref = chats().doc(c).collection('mensajes').doc(), resumen = txt.trim() ? STK.resumen(txt.trim()).slice(0, 120) : adj.length === 1 ? (adj[0].mini ? '📷 Foto' : `📎 ${adj[0].nombre}`) : `📎 ${adj.length} archivos`;
       const lote2 = db().batch();
       lote2.set(ref, { texto: txt.trim() ? txt : '', autor: yo.uid, nombre: yo.nombre, fecha: ahora(), adj, reac: {} });
       lote2.set(chats().doc(c), { ultimo: { texto: resumen, autor: yo.uid, nombre: yo.nombre, fecha: ahora() } }, { merge: true });
@@ -359,9 +354,9 @@ const PCH = (() => {
     aviso('Descargando…');
     try { const f = await traerArchivo(cid, id); PY.bajar(f.blob, f.nombre); aviso(''); } catch (e) { aviso(e.message || 'No se pudo descargar.', true); }
   }
-  async function conversar(uids, nombre = '') {
+  async function conversar(uids, nombre = '', grupo = false) {
     uids = [...new Set([yo.uid, ...uids])];
-    if (uids.length === 2) {
+    if (uids.length === 2 && !grupo) {
       const id = `d_${[...uids].sort().join('_')}`, r = chats().doc(id);
       if (!lista.some((c) => c.id === id)) await r.set({ tipo: 'directo', miembros: [...uids].sort(), nombres: Object.fromEntries(uids.map((u) => [u, persona(u).nombre || (u === yo.uid ? yo.nombre : '')])), creado_en: ahora(), creado_por: yo.uid }, { merge: true });
       return id;
@@ -370,25 +365,58 @@ const PCH = (() => {
     await r.set({ tipo: 'grupo', nombre: nombre || uids.filter((u) => u !== yo.uid).map((u) => persona(u).nombre.split(' ')[0]).join(', '), miembros: uids, creado_en: ahora(), creado_por: yo.uid });
     return r.id;
   }
-  async function nuevo() {
+  // Diálogo para elegir personas: chat privado, grupo nuevo o miembros de un grupo
+  function elegirGente({ titulo, texto, grupo, nombre = '', marcados: ya = [], boton, salir = false }) {
     const otros = equipo.filter((p) => p.uid !== yo.uid);
-    if (!otros.length) { alert('Todavía no hay más personas del equipo. Créalas en Usuarios con el rol Equipo DISMELEC.'); return; }
     const d = document.createElement('dialog');
     d.className = 'ch-dlg';
-    d.innerHTML = `<form method="dialog"><h3>Nuevo chat</h3><p>Elige una persona para hablar en privado, o varias para un grupo.</p><input type="search" class="ch-buscar" placeholder="Buscar" aria-label="Buscar persona">
-      <div class="ch-gente">${otros.map((p) => `<label data-n="${E(PR_norma(p.nombre))}"><input type="checkbox" value="${E(p.uid)}">${avatar(p.uid)}<span><b>${E(p.nombre)}</b><small>${E(p.cargo)}</small></span></label>`).join('')}</div>
-      <label class="ch-gnom" hidden>Nombre del grupo<input type="text" name="nombre" maxlength="60" placeholder="Obra Planta Norte"></label>
-      <div class="ch-dlg-pie"><button value="no" class="ch-btn">Cancelar</button><button value="si" class="ch-btn prim" disabled>Iniciar chat</button></div></form>`;
+    d.innerHTML = `<form method="dialog"><h3>${E(titulo)}</h3><p>${E(texto)}</p>
+      ${grupo ? `<label class="ch-gnom">Nombre del grupo<input type="text" name="nombre" maxlength="60" placeholder="Ej.: Obra Planta Norte" value="${E(nombre)}"></label>` : ''}
+      <input type="search" class="ch-buscar" placeholder="Buscar persona" aria-label="Buscar persona">
+      <div class="ch-gente">${otros.map((p) => `<label data-n="${E(PR_norma(p.nombre))}"><input type="checkbox" value="${E(p.uid)}"${ya.includes(p.uid) ? ' checked' : ''}>${avatar(p.uid)}<span><b>${E(p.nombre)}</b><small>${E(p.cargo)}</small></span></label>`).join('')}</div>
+      <small class="ch-cuenta"></small>
+      <div class="ch-dlg-pie">${salir ? '<button value="salir" class="ch-btn peligro" formnovalidate>Salir del grupo</button>' : ''}<button value="no" class="ch-btn">Cancelar</button><button value="si" class="ch-btn prim" disabled>${E(boton)}</button></div></form>`;
     document.body.append(d);
     const marcados = () => [...d.querySelectorAll('.ch-gente input:checked')].map((x) => x.value);
-    d.addEventListener('change', () => { const n = marcados().length; d.querySelector('[value=si]').disabled = !n; d.querySelector('.ch-gnom').hidden = n < 2; });
+    const revisar = () => {
+      const n = marcados().length, si = d.querySelector('[value=si]');
+      if (grupo) { d.querySelector('.ch-cuenta').textContent = `${n + 1} personas en el grupo (contándote)`; si.disabled = !n; }
+      else { si.disabled = !n;d.querySelector('.ch-cuenta').textContent = n > 1 ? 'Con varias personas se crea un grupo.' : ''; }
+    };
+    d.addEventListener('change', revisar); revisar();
     d.querySelector('.ch-buscar').addEventListener('input', (ev) => { const q = PR_norma(ev.target.value); d.querySelectorAll('.ch-gente label').forEach((l) => { l.hidden = q && !l.dataset.n.includes(q); }); });
     d.showModal();
-    const r = await new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true }));
-    const sel = marcados(), nom = d.querySelector('[name=nombre]').value.trim();
-    d.remove();
-    if (r !== 'si' || !sel.length) return;
-    try { const id = await conversar(sel, nom); await new Promise((ok) => setTimeout(ok, 250)); elegir(id); } catch (e) { alert('No se pudo crear el chat. ¿Ya se publicaron las reglas del chat en Firebase?'); }
+    setTimeout(() => { const f = d.querySelector(grupo ? '[name=nombre]' : '.ch-buscar'); if (f) f.focus(); }, 30);
+    return new Promise((ok) => d.addEventListener('close', () => {
+      const r = { accion: d.returnValue, sel: marcados(), nombre: ((d.querySelector('[name=nombre]') || {}).value || '').trim() };
+      d.remove(); ok(r);
+    }, { once: true }));
+  }
+  const sinEquipo = () => { if (equipo.some((p) => p.uid !== yo.uid)) return false; alert('Todavía no hay más personas del equipo. Créalas en Usuarios con el rol Equipo DISMELEC.'); return true; };
+  async function nuevo(grupo = false) {
+    if (sinEquipo()) return;
+    const r = await elegirGente(grupo
+      ? { titulo: 'Nuevo grupo', texto: 'Ponle un nombre y elige quiénes hacen parte. Tú quedas incluido.', grupo: true, boton: 'Crear grupo' }
+      : { titulo: 'Nuevo chat', texto: 'Elige una persona para hablar en privado (o varias para un grupo).', boton: 'Iniciar chat' });
+    if (r.accion !== 'si' || !r.sel.length) return;
+    try { const id = await conversar(r.sel, r.nombre, grupo); await new Promise((ok) => setTimeout(ok, 250)); elegir(id); } catch (e) { console.error(e); alert('No se pudo crear el chat. ¿Ya se publicaron las reglas del chat en Firebase?'); }
+  }
+  // Cambiar nombre y miembros de un grupo, o salirse
+  async function miembros() {
+    const c = todas().find((x) => x.id === cid); if (!c || c.tipo !== 'grupo') return;
+    const r = await elegirGente({ titulo: 'Miembros del grupo', texto: 'Marca quiénes hacen parte del grupo. Los que quites dejan de verlo.', grupo: true, nombre: c.nombre || '', marcados: c.miembros.filter((u) => u !== yo.uid), boton: 'Guardar', salir: true });
+    if (r.accion === 'salir') {
+      if (!confirm(`¿Salir del grupo «${c.nombre || 'Grupo'}»? Dejarás de ver sus mensajes.`)) return;
+      const quedan = c.miembros.filter((u) => u !== yo.uid);
+      await chats().doc(c.id).update(quedan.length ? { miembros: quedan } : { miembros: quedan, nombre: c.nombre || 'Grupo' });
+      cid = ''; if (soltarMsj) { soltarMsj(); soltarMsj = null; } pintarVacio(); return;
+    }
+    if (r.accion !== 'si') return;
+    const nuevos = [yo.uid, ...r.sel], nom = r.nombre || c.nombre || 'Grupo';
+    const igual = nuevos.length === c.miembros.length && nuevos.every((u) => c.miembros.includes(u));
+    if (igual && nom === c.nombre) return;
+    await chats().doc(c.id).update(igual ? { nombre: nom } : { nombre: nom, miembros: nuevos });
+    aviso('Grupo actualizado');
   }
   function clic(ev) {
     const b = ev.target.closest('button,[data-chat]'); if (!b) { const em = $('chat-emojis'); if (em && !ev.target.closest('.ch-emojis')) em.hidden = true; return; }
@@ -396,7 +424,6 @@ const PCH = (() => {
     if (!x.c || x.c !== 'emojis') { const em = $('chat-emojis'); if (em && !b.closest('.ch-emojis')) em.hidden = true; }
     if (x.chat) { elegir(x.chat); return; }
     if (x.con) { conversar([x.con]).then((id) => setTimeout(() => { filtro = ''; $('chat-buscar').value = ''; elegir(id); }, 250)).catch(fallo); return; }
-    if (x.emoji) { const t = $('chat-texto'), a = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, a) + x.emoji + t.value.slice(t.selectionEnd ?? a); t.focus(); t.selectionStart = t.selectionEnd = a + x.emoji.length; crecer(t); return; }
     if (x.quitar) { const k = pendientes.findIndex((p) => p.id === x.quitar); if (k >= 0) { const [p] = pendientes.splice(k, 1); if (p.url) URL.revokeObjectURL(p.url); } pintarPend(); return; }
     if (x.reac) { const [id, e] = x.reac.split('|'); reaccionar(id, e).catch(fallo); return; }
     if (x.editar) { editar(x.editar); return; }
@@ -404,7 +431,8 @@ const PCH = (() => {
     if (x.ver) { verImagen(x.ver, x.mid); return; }
     if (x.bajar) { bajar(x.bajar); return; }
     ({
-      cerrar, nuevo: () => nuevo().catch(fallo), enviar,
+      cerrar, nuevo: () => nuevo().catch(fallo), grupo: () => nuevo(true).catch(fallo), enviar,
+      miembros: () => miembros().catch((e) => { console.error(e); alert(e && e.code === 'permission-denied' ? 'Para cambiar los miembros falta publicar en Firebase la regla nueva del chat (firestore.rules).' : 'No se pudo actualizar el grupo.'); }),
       emojis: () => { const em = $('chat-emojis'); em.hidden = !em.hidden; },
       mas: () => { limite += POR_PAGINA; if (soltarMsj) soltarMsj(); escuchar(); },
       'edit-si': () => guardarEdicion().catch(fallo), 'edit-no': () => { editando = ''; pintarMensajes(); },

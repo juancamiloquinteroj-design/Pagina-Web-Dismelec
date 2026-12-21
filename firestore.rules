@@ -92,8 +92,11 @@ service cloud.firestore {
       allow read: if esAdmin() && (resource == null || resource.data.tipo == 'general' || request.auth.uid in resource.data.miembros);
       allow create: if esAdmin() && request.resource.data.tipo in ['general', 'directo', 'grupo']
         && (request.resource.data.tipo == 'general' ? cid == 'general' : request.auth.uid in request.resource.data.miembros);
+      // En los grupos, cualquier miembro puede cambiar el nombre y quiénes están (o salirse)
       allow update: if miembroChat(cid) && request.resource.data.tipo == resource.data.tipo
-        && request.resource.data.get('miembros', []) == resource.data.get('miembros', []);
+        && (request.resource.data.get('miembros', []) == resource.data.get('miembros', [])
+          || (resource.data.tipo == 'grupo' && request.resource.data.miembros is list
+            && request.resource.data.miembros.size() > 0 && request.resource.data.miembros.size() <= 100));
       match /mensajes/{mid} {
         allow read: if miembroChat(cid);
         allow create: if miembroChat(cid) && request.resource.data.autor == request.auth.uid

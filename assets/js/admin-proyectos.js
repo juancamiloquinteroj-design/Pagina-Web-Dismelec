@@ -66,7 +66,7 @@ const PA = (() => {
   }
   function filaAviso(k) {
     const l = (nuevos[k] || {}).l || [], u = l[0] || { texto: (buzon[k].ct || '').trim() || 'Mensaje nuevo', fecha: buzon[k].cu };
-    return `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E(nombreDe(k))}${l.length > 1 ? ` <em>${l.length}</em>` : ''}</strong><span>${u.nombre ? `<b>${E(u.nombre)}:</b> ` : ''}${E(u.texto)}</span><small>${PY.hora(u.fecha)}</small></button>`;
+    return `<button type="button" class="pa-notif" data-buzon="${E(k)}"><strong>${E(nombreDe(k))}${l.length > 1 ? ` <em>${l.length}</em>` : ''}</strong><span>${u.nombre ? `<b>${E(u.nombre)}:</b> ` : ''}${E(STK.resumen(u.texto))}</span><small>${PY.hora(u.fecha)}</small></button>`;
   }
   function emergente(k) {
     document.querySelectorAll('.pa-emergente').forEach((x) => x.remove());
@@ -488,6 +488,7 @@ const PA = (() => {
   // ---- mensajes
   function pintarMensajes() {
     C(`<div class="admin-card pa-mensajes"><div class="py-chat" id="pa-chat"></div><form class="py-escribir" id="pa-msj"><textarea id="pa-texto" maxlength="2000" placeholder="Responder al cliente" aria-label="Mensaje"></textarea><button class="btn btn-primary btn-sm">Enviar</button></form><p class="py-error" id="pa-msj-error"></p></div>`);
+    STK.conectar($('pa-msj'), (txt) => PY.enviarMensaje(A.id, txt, yo));
     pintarChat();
   }
   function pintarChat() { const el = $('pa-chat'); if (!el) return; el.innerHTML = PY.mensajesHtml(A.mensajes || [], true, () => true); el.scrollTop = el.scrollHeight; leer(); }

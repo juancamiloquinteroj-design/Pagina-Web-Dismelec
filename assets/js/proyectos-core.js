@@ -390,12 +390,13 @@ const PY = (() => {
   // puedeBorrar(m): si ese mensaje lleva el botón Borrar
   const mensajesHtml = (lista, soyEquipo, puedeBorrar = () => false) => lista.length ? lista.map((m) => {
     const equipo = m.rol === 'admin';
-    return `<div class="py-msj${equipo === soyEquipo ? ' mio' : ''}"><div class="py-msj-c">${esc(m.texto)}</div><small>${esc(equipo ? `${m.nombre} · DISMELEC` : m.nombre)} · ${hora(m.fecha)}${puedeBorrar(m) ? ` · <button type="button" class="py-borrar" data-msj-borrar="${esc(m.id)}">Borrar</button>` : ''}</small></div>`;
+    const stk = typeof STK !== 'undefined' && STK.de(m.texto);
+    return `<div class="py-msj${equipo === soyEquipo ? ' mio' : ''}">${stk ? `<div class="py-msj-c stk">${STK.img(stk)}</div>` : `<div class="py-msj-c">${esc(m.texto)}</div>`}<small>${esc(equipo ? `${m.nombre} · DISMELEC` : m.nombre)} · ${hora(m.fecha)}${puedeBorrar(m) ? ` · <button type="button" class="py-borrar" data-msj-borrar="${esc(m.id)}">Borrar</button>` : ''}</small></div>`;
   }).join('') : '<p class="py-vacio">Todavía no hay mensajes.</p>';
   async function enviarMensaje(pid, texto, yo) {
     const ahora = firebase.firestore.FieldValue.serverTimestamp(), lote = dismelecDb.batch();
     lote.set(ref(pid).collection('mensajes').doc(), { texto, autor: yo.uid, nombre: yo.nombre, rol: yo.rol, fecha: ahora });
-    lote.set(dismelecDb.collection('buzon').doc(pid), yo.rol === 'admin' ? { au: ahora } : { cu: ahora, ct: texto.slice(0, 120) }, { merge: true });
+    lote.set(dismelecDb.collection('buzon').doc(pid), yo.rol === 'admin' ? { au: ahora } : { cu: ahora, ct: (typeof STK !== 'undefined' ? STK.resumen(texto) : texto).slice(0, 120) }, { merge: true });
     await lote.commit();
   }
   // Quita también el extracto del aviso. `ct` alterna entre '' y ' ' para que
