@@ -609,7 +609,7 @@ const PP = (() => {
   async function datosTecnica(p) {
     const a = ajustes(), pr = presDe(p), em = { ...a, pres: { ...a.pres, ...(pr.emp || {}) } }, ids = [em.pres.foto, ...pr.fotos.map((f) => f.id)].filter((id) => id && id !== 'ninguna'), fotosData = {};
     await Promise.all(ids.map(async (id) => { const f = await fotoDe(id); if (f && f.data) fotosData[id] = f.data; }));
-    return { ...p, empresa: em, pres: pr, refs: pr.refs.map((id) => catalogo().find((r) => r.id === id)).filter(Boolean), fotosData, firma: firma() };
+    return { ...p, descarga: { ...(p.descarga || {}), portada: true }, empresa: em, pres: pr, refs: pr.refs.map((id) => catalogo().find((r) => r.id === id)).filter(Boolean), fotosData, firma: firma() };
   }
   const miniatura = (id, cls) => `<img class="${cls}" data-mini="${E(id)}" alt="">`;
   async function ponerMiniaturas() {
@@ -628,11 +628,15 @@ const PP = (() => {
       <div class="pa-campos pp-uno">${k('titulo', 'Título', 'maxlength="80"')}${k('pie', 'Pie de la foto', 'maxlength="80"')}${k('lema', 'Lema', 'maxlength="120"')}</div></div>
       ${area('texto', 'Quiénes somos (un párrafo por línea)', 5)}${area('servicios', 'Soluciones y capacidades («Título: texto», una por línea)', 5)}</div>`;
   }
+  // La pestaña arma cualquiera de los dos formatos con su vista previa
+  const fmt = (p) => ((p.descarga || {}).tipo === 'tecnica' ? 'tecnica' : 'resumen');
+  const FORMATOS = { resumen: ['Resumen de una página', 'Capítulos, valor y condiciones en una sola hoja.'], tecnica: ['Con presentación de la empresa', 'Presentación, carta, alcance, cuadro, fotos y oferta. Para clientes nuevos.'] };
   function pintarPres() {
     if (!P.pres) P.pres = presDe(P);
-    const pr = P.pres, cl = P.cliente || {}, sel = new Set(pr.refs), area = (k, t, ph, filas = 3, def = '') => `<label class="pa-lab">${t}<textarea data-k="P.pres.${k}" rows="${filas}" maxlength="3000" placeholder="${E(ph)}">${E(pr[k] || def)}</textarea></label>`;
-    C(`<div class="pp-dos pp-pres"><div class="admin-card pp-izq">
-      <label class="pp-check"><input type="checkbox" data-portada${(P.descarga || {}).portada ? ' checked' : ''}> <span><strong>Incluir la presentación de la empresa</strong><small>Para clientes nuevos. Lo que cambies aquí solo aplica a esta propuesta.</small></span></label>${(P.descarga || {}).portada ? editorEmp(pr) : ''}
+    const pr = P.pres, f = fmt(P), sel = new Set(pr.refs), area = (k, t, ph, filas = 3, def = '') => `<label class="pa-lab">${t}<textarea data-k="P.pres.${k}" rows="${filas}" maxlength="3000" placeholder="${E(ph)}">${E(pr[k] || def)}</textarea></label>`;
+    const textos = `<h2 class="pp-tit">Alcance y condiciones</h2><p class="pa-sub">Son los mismos de la pestaña Condiciones. Lo que dejes vacío no sale.</p>${cajasTexto('P.textos', P.textos)}`;
+    const resumen = `<h2 class="pp-tit">Datos</h2>${camposDatos()}${textos}`;
+    const tecnica = `${editorEmp(pr)}
       <h2 class="pp-tit">Hoja de la propuesta</h2>
       <div class="pa-campos pp-uno"><label>Saludo<input type="text" data-k="P.pres.saludo" value="${E(pr.saludo || saludoDe(P))}" maxlength="120" placeholder="Señor(a) Nombre:"></label></div>
       ${area('carta', 'Carta de presentación', 'Texto de la carta', 5, cartaDe(P))}
@@ -644,11 +648,21 @@ const PP = (() => {
       ${PA.proyectos().length ? `<select data-traer-proy aria-label="Traer un proyecto"><option value="">Traer de Proyectos…</option>${PA.proyectos().map((q) => `<option value="${E(q.id)}">${E(q.nombre)}</option>`).join('')}</select>` : ''}
       <h2 class="pp-tit">Registro fotográfico</h2>
       <div class="pa-campos"><label>Título<input type="text" data-k="P.pres.fotosTitulo" value="${E(pr.fotosTitulo)}" maxlength="80"></label><label>Subtítulo<input type="text" data-k="P.pres.fotosSub" value="${E(pr.fotosSub)}" maxlength="160" placeholder="17 de diciembre de 2026 · Visita técnica"></label></div>
-      <div class="pp-fotos">${pr.fotos.map((f, j) => `<div class="pp-foto">${miniatura(f.id, 'pp-mini')}<div><input type="text" data-k="P.pres.fotos.${j}.titulo" value="${E(f.titulo)}" maxlength="80" placeholder="Título" aria-label="Título de la foto ${j + 1}"><input type="text" data-k="P.pres.fotos.${j}.texto" value="${E(f.texto)}" maxlength="160" placeholder="Descripción" aria-label="Descripción de la foto ${j + 1}"></div><div class="pp-acc"><button type="button" class="pa-x mv" data-foto-mover="${j}|-1" title="Subir"${j ? '' : ' disabled'}>↑</button><button type="button" class="pa-x mv" data-foto-mover="${j}|1" title="Bajar"${j < pr.fotos.length - 1 ? '' : ' disabled'}>↓</button><button type="button" class="pa-x" data-foto-quitar="${j}" title="Quitar">×</button></div></div>`).join('')}</div>
+      <div class="pp-fotos">${pr.fotos.map((x, j) => `<div class="pp-foto">${miniatura(x.id, 'pp-mini')}<div><input type="text" data-k="P.pres.fotos.${j}.titulo" value="${E(x.titulo)}" maxlength="80" placeholder="Título" aria-label="Título de la foto ${j + 1}"><input type="text" data-k="P.pres.fotos.${j}.texto" value="${E(x.texto)}" maxlength="160" placeholder="Descripción" aria-label="Descripción de la foto ${j + 1}"></div><div class="pp-acc"><button type="button" class="pa-x mv" data-foto-mover="${j}|-1" title="Subir"${j ? '' : ' disabled'}>↑</button><button type="button" class="pa-x mv" data-foto-mover="${j}|1" title="Bajar"${j < pr.fotos.length - 1 ? '' : ' disabled'}>↓</button><button type="button" class="pa-x" data-foto-quitar="${j}" title="Quitar">×</button></div></div>`).join('')}</div>
       <label class="btn btn-outline-dark btn-sm pp-subir">Agregar fotos<input type="file" id="pp-fotos" accept="image/jpeg,image/png" multiple hidden></label> <span class="pa-sub" id="pp-fotos-estado"></span>
+      ${textos}`;
+    C(`<div class="pp-dos pp-pres"><div class="admin-card pp-izq">
+      <div class="pp-formatos" role="radiogroup" aria-label="Formato del PDF">${Object.entries(FORMATOS).map(([k, [t, s]]) => `<button type="button" role="radio" aria-checked="${k === f}" class="${k === f ? 'act' : ''}" data-formato="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+      ${f === 'tecnica' ? tecnica : resumen}
     </div>
-    <div class="admin-card pp-der pp-vista"><div class="pp-vista-cab"><strong>Así va quedando</strong><span class="pa-sub" id="pp-vista-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="vista">Actualizar</button><button type="button" class="btn btn-primary btn-sm" data-a="bajar-tecnica">Descargar PDF</button></div><iframe id="pp-vista" title="Vista previa del PDF técnico-económico"></iframe></div></div>`);
+    <div class="admin-card pp-der pp-vista"><div class="pp-vista-cab"><strong>Así va quedando</strong><span class="pa-sub" id="pp-vista-estado"></span><button type="button" class="btn btn-outline-dark btn-sm" data-a="vista">Actualizar</button><button type="button" class="btn btn-primary btn-sm" data-a="bajar-vista">Descargar PDF</button></div><iframe id="pp-vista" title="Vista previa del PDF"></iframe></div></div>`);
     ponerMiniaturas(); vista();
+  }
+  // Lo que cada formato recibe para armar el PDF
+  const datosResumen = (p) => ({ ...p, descarga: p.simple ? {} : { ...(p.descarga || {}), detalle: (p.descarga || {}).detalle === 'grupos' ? 'grupos' : 'caps' }, empresa: ajustes() });
+  async function armarPdf(p, tipo, vista = false) {
+    const a = await archivos();
+    return tipo === 'tecnica' ? a.tecnica({ ...(await datosTecnica(p)), vista }) : a.resumen({ ...datosResumen(p), vista });
   }
   // Vista previa: se rehace un momento después del último cambio
   let vistaT = 0, vistaUrl = '', vistaN = 0;
@@ -659,7 +673,7 @@ const PP = (() => {
     const n = ++vistaN, s = $('pp-vista-estado');
     if (s) s.textContent = 'Actualizando…';
     try {
-      const url = await (await archivos()).tecnica({ ...(await datosTecnica(P)), vista: true });
+      const url = await armarPdf(P, fmt(P), true);
       if (n !== vistaN || !$('pp-vista')) { URL.revokeObjectURL(url); return; }
       if (vistaUrl) URL.revokeObjectURL(vistaUrl);
       vistaUrl = url; fr.src = `${url}#toolbar=0&navpanes=0&view=FitH`;
@@ -759,17 +773,18 @@ const PP = (() => {
   async function bajarPropuesta(p) {
     const sim = !!p.simple, avisos = sim ? [] : PR.revisar(p), d = p.descarga || {};
     if (sim && !PR.propuesta(p).total && !confirm('La propuesta está en $ 0. ¿Descargar el PDF de todas formas?')) return;
-    const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`, t0 = d.tipo || (sim ? 'resumen' : 'pdf');
-    const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><h3>Formato</h3>${radio('tipo', 'resumen', 'PDF resumido de una página', t0 === 'resumen')}${sim ? '' : radio('tipo', 'pdf', 'PDF completo con portada y membrete', t0 === 'pdf')}${radio('tipo', 'tecnica', 'PDF técnico-económico, estilo presentación', t0 === 'tecnica')}${sim ? '' : radio('tipo', 'excel', 'Excel con fórmulas y resumen general', t0 === 'excel')}
-      <label class="pp-sangria"><input type="checkbox" name="portada"${d.portada ? ' checked' : ''}> Con la presentación de la empresa (cliente nuevo)</label>
-      ${sim ? '' : `<h3>Presupuesto en el PDF</h3>${radio('detalle', 'items', 'Capítulos, subcapítulos y actividades', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo capítulos y subcapítulos', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (solo en el resumido)', d.detalle === 'grupos')}
+    const radio = (n, v, t, s) => `<label><input type="radio" name="${n}" value="${v}"${s ? ' checked' : ''}> ${t}</label>`, t0 = d.tipo || 'resumen';
+    const tarjeta = (v, [t, s]) => `<label class="pp-fmt"><input type="radio" name="tipo" value="${v}"${t0 === v ? ' checked' : ''}><span><b>${t}</b><small>${s}</small></span></label>`;
+    const r = await dialogo({ titulo: 'Descargar propuesta', ok: 'Descargar', cuerpo: `<div class="pp-op"><div class="pp-fmts">${tarjeta('resumen', FORMATOS.resumen)}${tarjeta('tecnica', FORMATOS.tecnica)}</div>
+      <p class="pa-sub">Los dos muestran solo capítulos y subcapítulos. Se ajustan en la pestaña Presentación.</p>
+      ${sim ? '' : `<h3>Otros formatos</h3>${radio('tipo', 'pdf', 'PDF completo con actividades', t0 === 'pdf')}${radio('tipo', 'excel', 'Excel con fórmulas y resumen general', t0 === 'excel')}
+      <h3>Presupuesto</h3>${radio('detalle', 'items', 'Capítulos, subcapítulos y actividades (PDF completo)', !d.detalle || d.detalle === 'items')}${radio('detalle', 'caps', 'Solo capítulos y subcapítulos', d.detalle === 'caps')}${radio('detalle', 'grupos', 'Por tipo de costo: materiales, mano de obra, equipos… (resumen)', d.detalle === 'grupos')}
       <h3>Costos</h3><label><input type="checkbox" name="apus"${d.apus ? ' checked' : ''}> Incluir los APUs (materiales, personal, equipos y precios)</label><p class="pa-sub">Sin esta opción, el cliente no ve cómo se compone cada valor unitario.</p>`}</div>
       ${avisos.length ? `<h3>Revisa antes de enviar</h3><ul class="pp-err">${avisos.slice(0, 12).map((x) => `<li>${E(x)}</li>`).join('')}${avisos.length > 12 ? `<li>Y ${avisos.length - 12} más.</li>` : ''}</ul>` : ''}`,
       alAbrir: (w) => { // solo se puede marcar lo que aplica a cada formato
         let auto = d.tipo === 'resumen' && d.detalle !== 'grupos'; // el resumido nunca lleva actividades
         const $$ = (s) => w.querySelector(s), ver = (ev) => {
           const t = $$('[name=tipo]:checked').value;
-          $$('[name=portada]').disabled = t !== 'tecnica';
           if (sim) return;
           if (ev && ev.target.name === 'detalle') auto = false;
           const g = $$('[value=grupos]');
@@ -777,18 +792,17 @@ const PP = (() => {
           const it = $$('[value=items]');
           if (t === 'resumen' && it.checked) { $$('[value=caps]').checked = true; auto = true; } else if (t !== 'resumen' && auto) { it.checked = true; auto = false; }
           $$('[name=apus]').disabled = t === 'resumen' || t === 'tecnica';
-          w.querySelectorAll('[name=detalle]').forEach((e) => { if (e !== g) e.disabled = t === 'excel' || (e === it && t === 'resumen'); });
+          w.querySelectorAll('[name=detalle]').forEach((e) => { if (e !== g) e.disabled = t === 'excel' || t === 'tecnica' || (e === it && t === 'resumen'); });
         };
         w.addEventListener('change', ver); ver();
       } });
     if (!r) return;
-    const op = sim ? { tipo: r.tipo, portada: r.tipo === 'tecnica' ? !!r.portada : !!d.portada } : { tipo: r.tipo, detalle: r.detalle || d.detalle || 'items', apus: ['resumen', 'tecnica'].includes(r.tipo) ? !!d.apus : !!r.apus, portada: r.tipo === 'tecnica' ? !!r.portada : !!d.portada };
+    const op = sim ? { tipo: r.tipo } : { tipo: r.tipo, detalle: r.detalle || d.detalle || 'items', apus: ['resumen', 'tecnica'].includes(r.tipo) ? !!d.apus : !!r.apus };
     if (P && p === P && JSON.stringify(op) !== JSON.stringify(P.descarga)) { P.descarga = op; ensuciar(); }
     estado('Generando el archivo...');
     try {
-      const a = await archivos();
-      if (r.tipo === 'tecnica') await a.tecnica(await datosTecnica({ ...p, descarga: op }));
-      else await a[r.tipo]({ ...p, descarga: sim ? {} : op, empresa: ajustes(), extra: extraApus() });
+      if (r.tipo === 'tecnica' || r.tipo === 'resumen') await armarPdf({ ...p, descarga: op }, r.tipo);
+      else await (await archivos())[r.tipo]({ ...p, descarga: op, empresa: ajustes(), extra: extraApus() });
       estado();
     } catch (e) { estado(error(e), true); }
   }
@@ -873,7 +887,7 @@ const PP = (() => {
     mas: () => { tope += 300; pintarIns(); },
     'ajustes-guardar': guardarAjustes,
     vista: () => vista(),
-    'bajar-tecnica': async () => { estado('Generando el archivo...'); try { await (await archivos()).tecnica(await datosTecnica(P)); estado(); } catch (e) { estado(error(e), true); } },
+    'bajar-vista': async () => { estado('Generando el archivo...'); try { await armarPdf(P, fmt(P)); estado(); } catch (e) { estado(error(e), true); } },
     'ref-nueva': async () => {
       const v = (id) => $(id).value.trim(), r = { id: uid(), cap: v('pp-ref-cap'), nombre: v('pp-ref-nombre'), desc: v('pp-ref-desc') };
       if (!r.nombre) { estado('Escribe el nombre del proyecto de referencia.', true); $('pp-ref-nombre').focus(); return; }
@@ -952,6 +966,7 @@ const PP = (() => {
             if (!confirm(`¿Eliminar «${q.nombre}» de la lista?`)) return;
             await cambiarLista(q.t, (l) => l.filter((y) => y.id !== q.id)); pintarIns(); return;
           }
+          if (x.formato) { if (fmt(P) !== x.formato) { P.descarga = { ...(P.descarga || {}), tipo: x.formato }; ensuciar(); pintarPres(); } return; }
           if (x.fotoMover) { const [j, n] = x.fotoMover.split('|').map(Number), l = P.pres.fotos; if (!l[j + n]) return; [l[j], l[j + n]] = [l[j + n], l[j]]; ensuciar(); pintarPres(); return; }
           if (x.fotoQuitar) { P.pres.fotos.splice(+x.fotoQuitar, 1); ensuciar(); pintarPres(); return; }
           if (x.refQuitar) { G.referencias.splice(+x.refQuitar, 1); ensuciar(); pintarAjustes(); return; }

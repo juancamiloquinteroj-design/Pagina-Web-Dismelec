@@ -188,3 +188,10 @@ button.pp-version{border:0;cursor:pointer;font-family:inherit}.pp-version{backgr
 .pp-pres .pp-emp{grid-template-columns:120px minmax(0,1fr)}.pp-pres .pp-emp-foto{width:120px;height:152px}
 .pp-reft input{width:100%}
 @media (max-width:1180px){.pp-dos.pp-pres{grid-template-columns:1fr}.pp-vista{height:80vh}.pp-ref-nueva{grid-template-columns:1fr 1fr}.pp-emp{grid-template-columns:1fr}}
+/* Selector de formato: resumen de una página o con presentación de la empresa */
+.pp-formatos,.pp-fmts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.pp-formatos button,.pp-fmt{display:flex;flex-direction:column;gap:2px;text-align:left;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);cursor:pointer;color:var(--ink);font:inherit}
+.pp-formatos b,.pp-fmt b{font-size:13px}.pp-formatos small,.pp-fmt small{font-size:11.5px;color:var(--muted);font-weight:400;line-height:1.35}
+.pp-formatos button.act,.pp-fmt:has(input:checked){border-color:var(--blue-600);box-shadow:0 0 0 1px var(--blue-600);background:rgba(10,116,187,.05)}
+.pp-op .pp-fmt{display:flex !important;flex-direction:row;align-items:flex-start}.pp-op .pp-fmt span{display:flex;flex-direction:column;gap:2px}.pp-op .pp-fmt input{margin-top:3px !important}
+.pp-pres .pp-textos{grid-template-columns:1fr}
