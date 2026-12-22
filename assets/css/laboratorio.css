@@ -274,3 +274,10 @@
 .lab-pie{font-size:10.5px}
 .lab-f-c .lab-c select,.lab-f-c .lab-c input,.lab-cond-c select,.lab-cond-c input{border:1px solid var(--border,#d6dce5) !important;background-color:var(--surface,#fff);color:var(--ink,#0f172a);box-shadow:none !important;outline:none}
 .lab-f-c .lab-c select:focus,.lab-f-c .lab-c input:focus,.lab-cond-c select:focus,.lab-cond-c input:focus{border-color:var(--lab-ac,#1d4ed8) !important;box-shadow:0 0 0 2px color-mix(in srgb,var(--lab-ac,#1d4ed8) 18%,transparent) !important}
+/* Campos numéricos cortos (tensión, FP, longitud...) y potencia con más espacio */
+.lab-f-c .lab-c:has(> input[type=number]){flex:0 0 74px !important;max-width:74px !important}
+.lab-f-c .lab-c:has(.lab-par){flex:0 0 160px !important;max-width:160px !important}
+.lab-f-c .lab-par{display:flex;gap:4px}
+.lab-f-c .lab-par input{flex:1 1 auto !important;min-width:70px;width:auto !important}
+.lab-f-c .lab-par select{flex:0 0 62px !important}
+.lab-f-c .lab-c:has(> select){flex:0 1 128px}

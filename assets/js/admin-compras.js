@@ -31,7 +31,7 @@ const PCO = (() => {
     // Alcance de datos: todo, solo proyectos asignados (una consulta por proyecto) o solo lo propio
     const ordenar = (l) => l.sort((a, b) => String(b.numero || '').localeCompare(String(a.numero || ''), 'es', { numeric: true }));
     const al = PERM.alcance();
-    if (al === 'todos') soltar.push(ordRef().onSnapshot((s) => { ords = ordenar(docs(s)); listo1('ords'); }, malo));
+    if (al === 'todos') soltar.push(ordRef().onSnapshot((s) => { ords = ordenar(docs(s)); listo1('ords'); publicarMateriales(); }, malo));
     else if (al === 'propios') soltar.push(ordRef().where('creado_uid', '==', yo.uid).onSnapshot((s) => { ords = ordenar(docs(s)); listo1('ords'); }, malo));
     else {
       const partes = {}, mios = PERM.misProyectos();
@@ -44,6 +44,20 @@ const PCO = (() => {
     dismelecDb.collection('usuarios').where('rol', '==', 'admin').get().then((s) => { equipo = s.docs.map((d) => ({ uid: d.id, nombre: d.data().nombre || d.data().email || '' })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); }).catch(() => {});
   }
   const proyectos = () => (typeof PA !== 'undefined' ? PA.proyectos() : []);
+  // Resumen por proyecto para el portal del cliente ("Gastos en materiales en obra"):
+  // órdenes aprobadas en adelante de materiales, equipos y herramienta. Solo lo publica quien ve todas las órdenes.
+  const pubPrev = {};
+  function publicarMateriales() {
+    if (!(puede('oc.crear') || puede('oc.editar') || puede('recepciones.crear'))) return;
+    const FIS = ['material', 'equipo', 'herramienta'], VALE = ['aprobada', 'enviada', 'parcial', 'recibida', 'cerrada'];
+    const cop = (o, v) => (o.moneda === 'USD' ? v * (N(o.trm) || 0) : v);
+    proyectos().forEach((p) => {
+      const l = ords.filter((o) => o.proyecto === p.id && VALE.includes(o.estado) && FIS.includes(o.tipo || 'material'));
+      const r = { comprometido: Math.round(l.reduce((s2, o) => s2 + cop(o, OC.totales(o).total || 0), 0)), recibido: Math.round(l.reduce((s2, o) => s2 + cop(o, OC.totales(o).recibidoValor || 0), 0)), ordenes: l.length };
+      const k = JSON.stringify(r); if (pubPrev[p.id] === k) return; pubPrev[p.id] = k;
+      dismelecDb.collection('proyectos').doc(p.id).collection('resumen').doc('compras').set({ ...r, actualizado: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => { delete pubPrev[p.id]; });
+    });
+  }
   const nomProy = (id) => (proyectos().find((p) => p.id === id) || {}).nombre || '';
   // Permisos (permisos.js). Aprobar: permiso + tope personal (en pesos; las órdenes en dólares necesitan a alguien sin tope).
   const puede = (k) => PERM.puede(k);

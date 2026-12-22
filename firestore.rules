@@ -98,6 +98,11 @@ service cloud.firestore {
         allow read: if veProyecto(pid) || (sid == 'presupuesto' && ve(pid, 'presupuesto'));
         allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));
       }
+      // Resumen de compras del proyecto (gastos en materiales en obra): lo publica Compras, el cliente lo ve si ve el presupuesto
+      match /resumen/{doc} {
+        allow read: if veProyecto(pid) || (doc == 'compras' && ve(pid, 'presupuesto'));
+        allow write: if doc == 'compras' && (puede('oc', 'crear') || puede('oc', 'editar') || puede('recepciones', 'crear'));
+      }
       match /avances/{id} {
         allow read: if veProyecto(pid) || ve(pid, 'avances');
         allow write: if veProyecto(pid) && (puede('proyectos', 'editar') || puede('proyectos', 'eliminar'));

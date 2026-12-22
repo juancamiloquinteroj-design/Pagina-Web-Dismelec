@@ -208,6 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const oir = (q, campo, sacar, pinta) => soltar.push(q.onSnapshot((s) => { if (mio !== pid) return; d[campo] = sacar(s); pinta(); }, () => { if (mio === pid) { d[campo] = null; pinta(); } }));
     const lista = (s) => s.docs.map((x) => ({ ...x.data({ serverTimestamps: 'estimate' }), id: x.id }));
     if (PY.ve(p, 'presupuesto')) oir(r.collection('secciones').doc('presupuesto'), 'presupuesto', (s) => (s.exists ? s.data() : null), () => { pintarKpis(); pintarPresupuesto(); });
+    if (PY.ve(p, 'presupuesto')) oir(r.collection('resumen').doc('compras'), 'compras', (s) => (s.exists ? s.data() : null), pintarKpis);
     if (PY.ve(p, 'avances')) oir(r.collection('avances').orderBy('fecha', 'desc'), 'avances', lista, pintarAvances);
     if (PY.ve(p, 'documentos')) oir(r.collection('documentos').orderBy('fecha', 'desc'), 'documentos', lista, pintarDocs);
     if (PY.ve(p, 'mensajes')) {
@@ -362,36 +363,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!$('pc-kpis')) return;
     const p = actual(), r = PY.resumen(p), C = PY.colores(), k = [], W = 240, H = 28;
     const mini = (s) => `<svg class="pc-mg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
+    const barra = (pct, rojo) => `<div class="pc-barra g"><i style="width:${Math.max(0, Math.min(100, pct))}%${rojo ? ';background:#c0392b' : ''}"></i></div>`;
     const hab = p.jornada === 'cal' ? '' : ' hábiles';
-    if (r.inicio) {
-      const tot = Math.max(1, PY.dias(r.inicio, r.fin, p.jornada)), van = r.hoy < r.inicio ? 0 : Math.min(tot, PY.dias(r.inicio, r.hoy, p.jornada));
-      const a = PY.ms(r.inicio), b = PY.ms(r.fin), N = 30;
-      // barras: avance planeado a lo largo del plazo; llenas = tiempo ya transcurrido
-      const barras = Array.from({ length: N }, (_, i) => {
-        const h = Math.max(4, H * PY.avancePlan(p, PY.iso(a + (b - a) * (i + 1) / N)) / 100);
-        return `<rect x="${i * W / N}" y="${H - h}" width="${W / N - 2}" height="${h}" rx="1" fill="${(i + 1) / N <= van / tot + 1e-9 ? C.azul : C.pista}"/>`;
-      }).join('');
-      const pie = r.abierto ? 'Entrega por definir' : r.real >= 100 ? 'Proyecto terminado' : r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `${PY.pct(100 * van / tot, 1)} del plazo · entrega ${PY.fLarga(r.fin)}`;
-      k.push(`<div class="pc-kpi"><span>Tiempo transcurrido</span><strong>Día ${r.abierto ? (r.hoy < r.inicio ? 0 : PY.dias(r.inicio, r.hoy, p.jornada)).toLocaleString('es-CO') : `${van.toLocaleString('es-CO')} de ${tot.toLocaleString('es-CO')}`}</strong><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${mini(barras)}</div>`);
+    // 1) Tiempo de obra: desde la fecha de inicio de obra del proyecto (o el inicio del cronograma)
+    const ini = PY.esIso((p.datos || {}).inicio_obra) ? p.datos.inicio_obra : r.inicio;
+    if (ini) {
+      const van = r.hoy < ini ? 0 : PY.dias(ini, r.hoy, p.jornada);
+      let graf = '';
+      if (r.fin && !r.abierto && r.fin > ini) {
+        const tot = Math.max(1, PY.dias(ini, r.fin, p.jornada)), a = PY.ms(ini), b = PY.ms(r.fin), N = 30;
+        graf = mini(Array.from({ length: N }, (_, i) => { const h = Math.max(4, H * PY.avancePlan(p, PY.iso(a + (b - a) * (i + 1) / N)) / 100); return `<rect x="${i * W / N}" y="${H - h}" width="${W / N - 2}" height="${h}" rx="1" fill="${(i + 1) / N <= Math.min(1, van / tot) + 1e-9 ? C.azul : C.pista}"/>`; }).join(''));
+      }
+      const pie = r.real >= 100 ? 'Obra terminada' : r.fin && !r.abierto ? (r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `Entrega estimada: ${PY.fLarga(r.fin)}`) : 'Entrega por definir';
+      k.push(`<div class="pc-kpi"><span>Tiempo de obra</span><strong>${r.hoy < ini ? 'Por iniciar' : `${PY.plural(van, 'día')}${hab}`}</strong><small>${r.hoy < ini ? 'Inicia' : 'Desde'} el ${PY.fLarga(ini)}</small><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${graf}</div>`);
+    } else k.push('<div class="pc-kpi"><span>Tiempo de obra</span><strong>Por iniciar</strong><small>Fecha de inicio por definir</small></div>');
+    // 2) Gastos en materiales en obra: lo que ya llegó a la obra según las órdenes de compra
+    if (PY.ve(p, 'presupuesto')) {
+      const g = d.compras;
+      if (g && (g.comprometido || g.recibido)) {
+        const pct = g.comprometido ? (100 * g.recibido) / g.comprometido : 0;
+        k.push(`<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong title="${PY.plata(g.recibido)}">${PY.plata(g.recibido)}</strong><small>Material recibido en obra</small>${barra(pct)}<small>Comprometido en ${(g.ordenes || 0) === 1 ? '1 orden' : `${g.ordenes || 0} órdenes`}: <b>${PY.plata(g.comprometido)}</b></small></div>`);
+      } else k.push(`<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong>${PY.plata(0)}</strong><small>Aún no hay compras de material registradas</small></div>`);
     }
-    if (PY.ve(p, 'presupuesto') && d.presupuesto) {
-      const b = PY.presupuesto(d.presupuesto);
-      k.push(`<div class="pc-kpi"><span>Presupuesto total</span><strong title="${PY.plata(b.valor)}">${PY.plata(b.valor)}</strong><small>Ejecutado: <b>${PY.plata(b.ejec)}</b> (${PY.pct(b.pct, 1)})</small><div class="pc-barra g"><i style="width:${Math.min(100, b.pct)}%${b.pct > 100 ? ';background:#c0392b' : ''}"></i></div><small class="${b.ejec > b.valor ? 'tarde' : ''}">${b.ejec > b.valor ? 'Excedido' : 'Disponible'}: ${PY.plata(Math.abs(b.valor - b.ejec))}</small></div>`);
-    }
-    const dif = Math.round(r.dif * 10) / 10;
-    let linea = '';
-    if (r.inicio && r.hoy > r.inicio) {
-      const a = PY.ms(r.inicio), b = PY.ms(r.hoy), x = (t) => 3 + (W - 6) * (t - a) / (b - a), M = Math.max(5, r.real, r.plan), y = (v) => H - 4 - (H - 9) * v / M;
-      const ruta = (q) => q.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-      const plan = Array.from({ length: 16 }, (_, i) => { const t = a + (b - a) * i / 15; return [t, PY.avancePlan(p, PY.iso(t))]; });
-      const real = PY.serieReal(p, r);
-      linea = mini(`<path d="${ruta(plan)}" fill="none" stroke="${C.suave}" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>${real.length > 1 ? `<path d="${ruta(real)}" fill="none" stroke="${C.azul}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>` : ''}`);
-    }
-    k.push(`<div class="pc-kpi"><span>Avance físico</span><strong>${PY.pct(r.real, 1)}</strong><small>Planeado a hoy: ${PY.pct(r.plan, 1)}${r.inicio ? ` <b class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">(${dif > 0 ? '+' : ''}${dif.toLocaleString('es-CO')} puntos)</b>` : ''}</small>${linea}</div>`);
-    const es = PY.etapasDe(p), e = r.etapa, pasada = e && PY.esIso(e.fin) && e.fin < r.hoy;
-    const enCurso = es.filter((q) => PY.num(q.avance) > 0 && PY.num(q.avance) < 100).length;
-    const hitos = es.length > 1 ? `<div class="pc-hitos">${es.map((q, i) => `<i class="${PY.estadoEtapa(q, r.hoy).k}${i === r.actual ? ' aca' : ''}" data-tip="${PY.esc(`<b>${PY.esc(q.nombre)}</b><br>${PY.fLarga(q.fin)} · ${PY.pct(q.avance)}`)}"></i>`).join('')}</div>` : '';
-    k.push(`<div class="pc-kpi"><span>Próximo hito</span><strong title="${PY.esc(e ? e.nombre : '')}">${e ? PY.esc(e.nombre) : r.total ? 'Todo terminado' : 'Por definir'}</strong><small class="${pasada ? 'tarde' : ''}">${e && PY.esIso(e.fin) ? `${pasada ? 'Debía terminar' : 'Fin estimado'}: ${PY.fLarga(e.fin)}` : e && PY.porDefinir(e) ? 'Fecha por definir' : ''}</small>${hitos}<small>${r.hechas} de ${PY.plural(r.total, 'etapa')} terminada${r.total === 1 ? '' : 's'}${enCurso > 1 ? ` · ${enCurso} en curso a la vez` : ''}</small></div>`);
+    // 3) Avance físico en obra y lo que falta para terminar
+    const dif = Math.round(r.dif * 10) / 10, falta = Math.max(0, 100 - r.real);
+    k.push(`<div class="pc-kpi"><span>Avance físico en obra</span><strong>${PY.pct(r.real, 1)}</strong>${barra(r.real)}<small class="${falta ? '' : 'ok'}">${falta ? `Falta ${PY.pct(falta, 1)} para terminar` : 'Obra terminada'}</small><small>Planeado a hoy: ${PY.pct(r.plan, 1)}${r.inicio ? ` <b class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">(${dif > 0 ? '+' : ''}${dif.toLocaleString('es-CO')} puntos)</b>` : ''}</small></div>`);
     $('pc-kpis').innerHTML = k.join('');
   }
 

@@ -244,6 +244,7 @@ const PA = (() => {
     C(`<div class="admin-card"><div class="pa-campos">
       <label style="grid-column:span 2">Nombre del proyecto<input type="text" data-k="p.nombre" value="${E(p.nombre)}" maxlength="140"></label>
       <label>Estado<select data-k="p.estado">${opciones(ESTADOS, p.estado || 'ejecucion')}</select></label>
+      <label title="El portal del cliente cuenta el tiempo de obra desde esta fecha. Si se deja vacía, usa el inicio del cronograma.">Inicio de obra<input type="date" data-k="p.datos.inicio_obra" value="${E(p.datos.inicio_obra || '')}"></label>
       ${PY.CAMPOS.map(([k, t]) => `<label>${t}<input type="text" data-k="p.datos.${k}" value="${E(p.datos[k])}" maxlength="200"></label>`).join('')}
       <label>Código del informe (portada)<input type="text" data-k="p.datos.informe_codigo" value="${E(p.datos.informe_codigo)}" maxlength="40"></label><label>Versión del informe<input type="text" data-k="p.datos.informe_version" value="${E(p.datos.informe_version)}" maxlength="10"></label>
       <label class="ancho">Alcance (lo ve el cliente)<textarea data-k="p.datos.alcance" maxlength="4000">${E(p.datos.alcance)}</textarea></label>
