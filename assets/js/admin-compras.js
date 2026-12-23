@@ -24,7 +24,7 @@ const PCO = (() => {
     if (faltan) { if (!faltan.size) pintar(); return; }
     faltan = new Set(['cfg', 'ords', 'provs']);
     raiz().innerHTML = '<div class="pa oc"><p class="py-vacio">Cargando…</p></div>';
-    const listo1 = (k) => { if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size && !O && !G) pintar(); else if (O && k === 'ords') refrescarCab(); };
+    const listo1 = (k) => { if (k === 'ords') dispatchEvent(new Event('dismelec-ordenes')); if (faltan.has(k)) { faltan.delete(k); if (!faltan.size) pintar(); } else if (!faltan.size && !O && !G) pintar(); else if (O && k === 'ords') refrescarCab(); };
     const docs = (s) => s.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
     const malo = (e) => { raiz().innerHTML = `<div class="pa oc"><div class="admin-card"><h2>No se pudo abrir Compras</h2><p class="pa-sub">${E(error(e))}</p></div></div>`; };
     soltar.push(cfgRef().onSnapshot((d) => { cfg = { ...OC.AJUSTES, ...(d.data() || {}) }; listo1('cfg'); }, malo));

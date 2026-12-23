@@ -106,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!user) {
       ADMIN_USER = null;
       PA.detener();
+      PI.detener();
       PP.detener();
       PS.detener();
       PCO.detener();
@@ -150,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PCO.iniciar(ADMIN_USER); // módulo Compras: órdenes de compra (admin-compras.js)
     PCH.iniciar(ADMIN_USER); // chat del equipo (admin-chat.js)
     PU.iniciar(); // usuarios, roles y permisos (admin-usuarios.js)
+    PI.iniciar(); // tablero del Panel principal (admin-inicio.js)
   });
 
   // ---- token de GitHub (vive en el módulo Configuración) ----

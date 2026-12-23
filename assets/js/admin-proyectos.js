@@ -106,6 +106,7 @@ const PA = (() => {
     document.title = (total ? `(${total}) ` : '') + document.title.replace(/^\(\d+\) /, '');
     drop.innerHTML = n.length ? `<p class="pa-notif-t">Mensajes de clientes sin leer</p>${n.map(filaAviso).join('')}` : 'No hay mensajes nuevos.';
     if (vista === 'lista') pintar();
+    dispatchEvent(new Event('dismelec-proyectos')); // tablero del Panel principal (admin-inicio.js)
   }
   function leer() { // abrir la pestaña Mensajes marca el proyecto como leído
     if (!A || tab !== 'mensajes' || raiz().hidden || document.hidden || !PY.sinLeerEquipo(buzon[A.id] || {})) return;
@@ -695,5 +696,6 @@ const PA = (() => {
   // Al entrar al módulo las gráficas ya tienen ancho real
   function mostrar() { if (yo) { if (A) { if (tab === 'cronograma') previo(); if (tab === 'presupuesto') totales(); leer(); } } }
 
-  return { iniciar, detener, mostrar, anotarUsuarios, crearDesde, irA, proyectos: () => lista };
+  return { iniciar, detener, mostrar, anotarUsuarios, crearDesde, irA, irAMensajes, proyectos: () => lista,
+    mensajesSinLeer: () => Object.keys(buzon).filter(sinLeer).sort((a, b) => ms(buzon[b].cu) - ms(buzon[a].cu)).map((k) => { const l = (nuevos[k] || {}).l || []; return { id: k, nombre: nombreDe(k), n: Math.max(1, l.length), ultimo: l[0] || null }; }) };
 })();
