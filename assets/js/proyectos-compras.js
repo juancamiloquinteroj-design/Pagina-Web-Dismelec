@@ -117,22 +117,43 @@ const PCMP = (() => {
   }
 
   // ------------------------------------------------------------ Excel
-  const COP = '"$" #,##0', F = { name: 'Arial', size: 11 }, fino = { style: 'thin' }, borde = { top: fino, left: fino, bottom: fino, right: fino };
+  const COP = '"$" #,##0', F = { name: 'Arial', size: 10 }, fino = { style: 'thin', color: { argb: 'FFCDD6E0' } }, borde = { top: fino, left: fino, bottom: fino, right: fino };
   async function excel() {
     await PY.libreria('assets/vendor/exceljs.min.js');
     const p = C.A.p, wb = new window.ExcelJS.Workbook(), l = lista();
     wb.creator = 'DISMELEC Ingenieros SAS';
-    const h = wb.addWorksheet('COMPRAS', { views: [{ state: 'frozen', ySplit: 3 }], pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:3' } });
-    h.columns = [{ width: 8 }, { width: 56 }, { width: 11 }, { width: 17 }, { width: 18 }, { width: 12 }, { width: 44 }, { width: 2, hidden: true }];
-    h.getCell('A1').value = `COMPRAS DE MATERIALES PROYECTO ${String(p.nombre || '').toUpperCase()}`; h.getCell('A1').font = { ...F, size: 12, bold: true };
-    ['Item', 'Nombre', 'Cantidad', 'Valor con IVA', 'Total', 'Tipo', 'Observación'].forEach((t, k) => { const c = h.getCell(3, k + 1); c.value = t; c.font = { ...F, bold: true }; c.border = borde; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
-    h.getCell(3, 8).value = 'id';
-    // 30 filas de más, listas para agregar compras (fórmula del total y lista de tipo)
-    const n0 = 4, ult = n0 + l.length + 29;
+    // Encabezado como el de los informes: logo, título y proyecto, y el cuadro de control
+    const FC = 7, x = p.datos || {}, MAR = 'FF1F4E79', GRIS = 'FFCDD6E0', hoy = PY.hoy();
+    const h = wb.addWorksheet('COMPRAS', { views: [{ state: 'frozen', ySplit: FC, showGridLines: false }], pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `1:${FC}`, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 } }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&C&8Compras de materiales&R&8Página &P de &N' } });
+    h.columns = [{ width: 8 }, { width: 56 }, { width: 11 }, { width: 17 }, { width: 18 }, { width: 12 }, { width: 54 }, { width: 2, hidden: true }];
+    const linea = { style: 'thin', color: { argb: GRIS } }, caja = { top: linea, left: linea, bottom: linea, right: linea };
+    for (let r = 1; r <= 4; r++) { h.getRow(r).height = 19; for (let c = 1; c <= 7; c++) h.getCell(r, c).border = caja; }
+    h.mergeCells('A1:B4'); h.mergeCells('C1:F2'); h.mergeCells('C3:F4');
+    const tit = h.getCell('C1'); tit.value = 'COMPRAS DE MATERIALES'; tit.font = { name: 'Arial', size: 15, bold: true, color: { argb: MAR } }; tit.alignment = { horizontal: 'center', vertical: 'middle' };
+    const sub = h.getCell('C3'); sub.value = String(p.nombre || '').toUpperCase(); sub.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF0F1720' } }; sub.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    [['Documento', x.informe_codigo || '—'], ['Versión', x.informe_version || '1'], ['Fecha', PY.fLarga(hoy)], ['Estado', { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' }[p.estado] || 'En ejecución']].forEach(([k, v], i) => {
+      const c = h.getCell(1 + i, 7); c.value = { richText: [{ text: `${k}: `, font: { name: 'Arial', size: 9, bold: true, color: { argb: MAR } } }, { text: String(v), font: { name: 'Arial', size: 9, color: { argb: 'FF0F1720' } } }] }; c.alignment = { vertical: 'middle', indent: 1 };
+    });
+    try {
+      if (typeof PYInforme === 'undefined') await PY.libreria('assets/js/proyectos-informes.js');
+      const lg = (await PYInforme.base.imagen('assets/img/logo-dismelec-pdf.jpg')) || (await PYInforme.base.imagen('assets/img/logo-dismelec.png'));
+      if (lg) { const alto = 58, ancho = Math.round(alto * lg.w / lg.h); h.addImage(wb.addImage({ base64: lg.url, extension: 'png' }), { tl: { col: 0.25, row: 0.45 }, ext: { width: ancho, height: alto }, editAs: 'oneCell' }); }
+    } catch (e) { /* sin logo si no carga */ }
+    // línea de datos del proyecto (lo que no está en la ficha no sale)
+    const dat = [['Cliente', x.cliente], ['Ubicación', [x.direccion, x.municipio].filter(Boolean).join(', ')], ['Operador de red', x.operador], ['Contrato', x.contrato], ['Elaborado por', 'DISMELEC INGENIEROS SAS']].filter(([, v]) => v);
+    h.mergeCells('A5:G5'); h.getRow(5).height = 20;
+    h.getCell('A5').value = { richText: dat.flatMap(([k, v], i) => [{ text: `${i ? '     ' : ''}${k}: `, font: { name: 'Arial', size: 9, bold: true, color: { argb: MAR } } }, { text: String(v), font: { name: 'Arial', size: 9, color: { argb: 'FF48525E' } } }]) };
+    h.getCell('A5').alignment = { vertical: 'middle' };
+    h.getRow(6).height = 6;
+    for (let c = 1; c <= 7; c++) h.getCell(6, c).border = { top: { style: 'medium', color: { argb: MAR } } };
+    ['Item', 'Nombre', 'Cantidad', 'Valor con IVA', 'Total', 'Tipo', 'Observación'].forEach((t, k) => { const c = h.getCell(FC, k + 1); c.value = t; c.font = { ...F, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MAR } }; c.border = borde; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+    h.getRow(FC).height = 22;
+    h.getCell(FC, 8).value = 'id';
+    const n0 = FC + 1, ult = n0 + l.length + 29;
     for (let k = 0; n0 + k <= ult; k++) {
       const f = l[k], n = n0 + k, tf = { formula: `IF(OR(C${n}="",D${n}=""),"",ROUND(C${n}*D${n},0))`, result: f ? total(f) : '' };
       const vals = f ? [/^\d+$/.test(f.item) ? +f.item : f.item || null, f.nombre, N(f.cant) || null, N(f.valor) || null, tf, TIPOS[f.tipo] || TIPOS.electrico, f.obs || null] : [null, null, null, null, tf, null, null];
-      vals.forEach((v, j) => { const c = h.getCell(n, j + 1); c.value = v; c.font = j === 4 ? { ...F, bold: true } : F; c.border = borde; c.alignment = { vertical: 'middle', wrapText: j === 1 || j === 6, horizontal: j === 0 || j === 5 ? 'center' : undefined }; if (j === 3 || j === 4) c.numFmt = COP; });
+      vals.forEach((v, j) => { const c = h.getCell(n, j + 1); c.value = v; c.font = j === 4 ? { ...F, bold: true } : j === 6 ? { ...F, size: 9, color: { argb: 'FF48525E' } } : F; c.border = borde; c.alignment = { vertical: 'middle', wrapText: j === 1 || j === 6, horizontal: j === 0 || j === 5 ? 'center' : undefined }; if (j === 3 || j === 4) c.numFmt = COP; });
       h.getCell(n, 6).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Eléctrico,Civil"'] };
       if (f) h.getCell(n, 8).value = f.id;
     }
