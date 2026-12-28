@@ -222,8 +222,8 @@ const PA = (() => {
     // punto diario de la curva de avance real
     if (p.etapas.length) p.historial[hoy] = Math.round(PY.avanceReal(p) * 10) / 10;
     lote.set(ref, { nombre: p.nombre.trim(), estado: p.estado || 'ejecucion', publicado: !!p.publicado, clientes: p.clientes, jornada: p.jornada, etapas: p.etapas, legal: p.legal, mostrar: p.mostrar, datos: p.datos, ...(p.etapas.length ? { historial: { [hoy]: p.historial[hoy] } } : {}), modificado_en: ahora(), modificado_por: yo.nombre }, { merge: true });
-    lote.set(ref.collection('secciones').doc('presupuesto'), { ...A.q, mat: PMAT.resumen(A.mat) });
-    lote.set(ref.collection('secciones').doc('materiales'), { titulo: A.mat.titulo || '', enc: A.mat.enc || [], cols: A.mat.cols || [], filas: A.mat.filas });
+    lote.set(ref.collection('secciones').doc('presupuesto'), { ...A.q, mat: PMAT.resumen(A.mat), compras: PCMP.publico(A.mat.compras) });
+    lote.set(ref.collection('secciones').doc('materiales'), { titulo: A.mat.titulo || '', enc: A.mat.enc || [], cols: A.mat.cols || [], filas: A.mat.filas, compras: A.mat.compras || [] });
     lote.set(ref.collection('secciones').doc('interno'), { notas: A.interno });
     A.sucio = false;
     try { await lote.commit(); ocupado = false; if (A === abierto) { estadoGuardar(A.sucio ? '' : 'Guardado'); if ($('pa-titulo')) $('pa-titulo').textContent = p.nombre; } } catch (e) { ocupado = false; abierto.sucio = true; if (A === abierto) estadoGuardar(error(e), true); }
@@ -371,9 +371,12 @@ const PA = (() => {
 
   // ---- presupuesto
   const verPlata = (v) => (PY.num(v) ? PY.num(v).toLocaleString('es-CO') : '');
+  // Presupuesto: rubros y pagos, o las compras realizadas (proyectos-compras.js)
+  let subPresu = 'rubros';
   function pintarPresu() {
-    const q = A.q;
-    C(`<div class="pa-dos"><div class="admin-card"><h2>Rubros</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Rubro</th><th class="n" style="width:130px">Presupuestado</th><th class="n" style="width:130px">Ejecutado</th><th class="n">%</th><th></th></tr></thead><tbody>
+    const q = A.q, sub = `<div class="pm-sub" role="tablist">${[['rubros', 'Rubros y pagos'], ['compras', 'Compras realizadas']].map(([k, t]) => `<button type="button" role="tab" class="pm-sub-b${k === subPresu ? ' active' : ''}" aria-selected="${k === subPresu}" data-sub-presu="${k}">${t}</button>`).join('')}</div>`;
+    if (subPresu === 'compras') { C(`${sub}<div id="pm-zona"></div>`); PCMP.pintar({ A, ensuciar }, $('pm-zona')); return; }
+    C(`${sub}<div class="pa-dos"><div class="admin-card"><h2>Rubros</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Rubro</th><th class="n" style="width:130px">Presupuestado</th><th class="n" style="width:130px">Ejecutado</th><th class="n">%</th><th></th></tr></thead><tbody>
       ${q.rubros.map((r, i) => `<tr><td><input type="text" data-k="q.rubros.${i}.nombre" data-tot value="${E(r.nombre)}" maxlength="80" aria-label="Rubro"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.valor" data-plata data-tot value="${verPlata(r.valor)}" aria-label="Presupuestado"></td><td><input class="n" type="text" inputmode="numeric" data-k="q.rubros.${i}.ejecutado" data-plata data-tot value="${verPlata(r.ejecutado)}" aria-label="Ejecutado"></td><td class="n" data-pct="${i}"></td><td><button type="button" class="pa-x" data-quitar="q.rubros.${i}" aria-label="Eliminar rubro">×</button></td></tr>`).join('')}
       </tbody><tfoot><tr><td>Total</td><td class="n" id="pa-t1"></td><td class="n" id="pa-t2"></td><td class="n" id="pa-t3"></td><td></td></tr></tfoot></table></div><div class="pa-pie"><button type="button" class="btn btn-outline-dark btn-sm" data-a="rubro">Agregar rubro</button></div></div>
       <div><div class="admin-card"><h2>Pagos del cliente</h2><div class="pa-scroll"><table class="pa-tabla"><thead><tr><th>Concepto</th><th style="width:132px">Fecha</th><th class="n" style="width:120px">Valor</th><th style="width:122px">Estado</th><th></th></tr></thead><tbody>
@@ -638,6 +641,7 @@ const PA = (() => {
         if (x.a) { if (['nuevo', 'duplicar', 'eliminar'].includes(x.a)) { b.disabled = true; try { await ACC[x.a](b); } finally { b.disabled = false; } } else await ACC[x.a](b); return; }
         if (x.tab) { tab = x.tab; pintar(); return; }
         if (x.pista) { pista = x.pista; pintarCron(); return; }
+        if (x.subPresu) { subPresu = x.subPresu; pintarPresu(); return; }
         if (x.mover) { const [i, n] = x.mover.split('|').map(Number), e = A.p[pista]; [e[i], e[i + n]] = [e[i + n], e[i]]; ensuciar(); pintarFilasCron(); return; }
         if (x.quitar) { const k = x.quitar.split('.'), o = A[k[0]][k[1]]; const et = k[1] === 'etapas' || k[1] === 'legal'; if (et && PY.num(o[+k[2]].avance) > 0 && !confirm(`¿Quitar la etapa «${o[+k[2]].nombre}»?`)) return; o.splice(+k[2], 1); ensuciar(); if (et) pintarFilasCron(); else pintarPresu(); return; }
         if (x.sacar) { form.fotos.splice(+x.sacar, 1); form.tocado = true; pintarFormAvance(); return; }

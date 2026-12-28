@@ -29,10 +29,9 @@ const PMAT = (() => {
   const nomCol = (c) => (c.v || []).filter(Boolean)[0] || 'Cantidad';
   const tipCol = (c) => (M().enc || []).map((e, i) => (c.v[i] ? `${e ? `${e}: ` : ''}${c.v[i]}` : '')).filter(Boolean).join('\n');
 
-  function pintar(ctx) {
-    C = ctx;
+  function pintar(ctx) { C = ctx; pintarLista($('pa-cuerpo')); }
+  function pintarLista(el) {
     const m = M(); m.cols = m.cols || []; m.enc = m.enc || [];
-    const el = $('pa-cuerpo');
     el.innerHTML = `<div class="pm"><div class="pm-barra">
         <div class="pm-kpi"><span>Total en materiales</span><strong id="pm-total"></strong><small id="pm-cuenta"></small></div>
         <input type="search" id="pm-q" placeholder="Buscar item, descripción u observación" value="${E(q)}" aria-label="Buscar">
@@ -230,7 +229,7 @@ const PMAT = (() => {
       for (let r = 1; r < fc && !titulo; r++) for (const k of [1, 2]) { const t = texto(valor(h.getCell(r, k))); if (t && !titulo) titulo = t.slice(0, 160); }
       const m = M(); m.titulo = titulo; m.enc = enc; m.cols = cs.map(({ id, v }) => ({ id, v })); m.filas = nuevas;
       C.ensuciar(); q = '';
-      pintar(C);
+      pintarLista($('pa-cuerpo'));
       const sinV = nuevas.filter((f) => !N(f.valor)).length;
       aviso(`Cargados ${nuevas.length} materiales${cs.length ? ` en ${cs.length} estructuras` : ''}.${sinV ? ` ${sinV} sin valor unitario: escríbalos aquí o en el Excel.` : ''} Pulse «Guardar» para dejarlos en el proyecto.`);
     } catch (e) { aviso(`No se pudo leer el Excel: ${e.message || e}`, true); }
