@@ -101,6 +101,8 @@ repositorio de GitHub usando la API REST con un token personal.
   ese archivo hay que copiarlo en Firebase Console > Firestore Database >
   Reglas > Publicar.
 
+**Materiales del proyecto** (pestaña Materiales, `assets/js/proyectos-materiales.js`): hoja Item, Descripción, Unidad, cantidad por estructura/apoyo, Cantidad total, Valor unitario, Total y Observación. Se descarga a Excel y se vuelve a cargar (lee también la "Lista de materiales" de obra tal cual: busca la fila que dice Descripción; las columnas Cantidad son estructuras y sus nombres salen de las filas de arriba). Se guarda en `proyectos/{id}/secciones/materiales` (solo el equipo) y un resumen (7 materiales de más valor + Otros) va en `secciones/presupuesto.mat` para la torta "Gastos en materiales" del portal. No necesita reglas nuevas.
+
 ## Propuestas y presupuestos
 
 Módulo del panel privado (`admin-propuestas.js`, cálculos en

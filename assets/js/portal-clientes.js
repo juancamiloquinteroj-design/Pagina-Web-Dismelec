@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
       ${tarjeta('Cronograma de legalización', '<div id="pc-gantt-legal" class="pc-graf anim"></div>', { acc: png('legal') })}`,
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
-      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
+      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Gastos en materiales', '<div id="pc-mat" class="pc-mat"></div>')}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
     avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
     solar: () => `<div class="so-pc">${solares().length > 1 ? `<div class="pc-seg">${solares().map((x) => `<button type="button" data-solar="${PY.esc(x.id)}" aria-pressed="${x.id === solarDe().id}">${PY.esc(x.nombre)}</button>`).join('')}</div>` : ''}<p>${PY.esc(solarDe().nombre)}, versión ${PY.esc(solarDe().version)}, publicado el ${PY.fLarga(solarDe().fecha)}</p><button type="button" class="pc-mini" data-solar-excel>Descargar Excel</button></div>
       <div class="pc-kpis so-kpis" data-so="kpis"></div>
@@ -439,7 +439,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const fila = (n, v, e, f) => `<tr${f ? ' class="t"' : ''}><td>${PY.esc(n)}</td><td class="n">${PY.plata(v)}</td><td class="n">${PY.plata(e)}</td><td class="n">${PY.plata(v - e)}</td><td class="n">${v ? PY.pct(100 * e / v, 1) : '--'}</td></tr>`;
     if ($('pc-totales')) $('pc-totales').innerHTML = b.pagos.length ? saldos : '';
     if ($('pc-rubros')) $('pc-rubros').innerHTML = b.rubros.length ? `<table class="pc-tabla"><thead><tr><th>Rubro</th><th class="n">Presupuestado</th><th class="n">Ejecutado</th><th class="n">Disponible</th><th class="n">% ejecutado</th></tr></thead><tbody>${b.rubros.map((r) => fila(r.nombre, PY.num(r.valor), PY.num(r.ejecutado))).join('')}${fila('Total', b.valor, b.ejec, true)}</tbody></table>` : '<p class="py-vacio">Sin rubros.</p>';
+    if ($('pc-mat')) pintarMateriales($('pc-mat'), (d.presupuesto || {}).mat);
     if ($('pc-pagos')) $('pc-pagos').innerHTML = b.pagos.length ? `${saldos}<table class="pc-tabla"><thead><tr><th>Concepto</th><th>Fecha</th><th>Estado</th><th class="n">Valor</th></tr></thead><tbody>${[...b.pagos].sort((m, n) => String(m.fecha).localeCompare(String(n.fecha))).map((g) => `<tr><td>${PY.esc(g.concepto)}</td><td>${PY.fLarga(g.fecha)}</td><td><span class="py-chip ${g.estado === 'pagado' ? 'ok' : ''}">${g.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td><td class="n">${PY.plata(g.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay pagos registrados.</p>';
+  }
+  // Torta de los materiales de más valor (el resto va en "Otros"). Colores fijos por
+  // posición; cada porción tiene su nombre y % en la lista, no solo el color.
+  const MAT_CLARO = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'], MAT_OSCURO = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef'];
+  function pintarMateriales(el, m) {
+    if (!m || !m.total) { el.innerHTML = '<p class="py-vacio">Todavía no hay materiales registrados.</p>'; return; }
+    const C = PY.colores(), osc = document.documentElement.dataset.theme === 'dark', pal = osc ? MAT_OSCURO : MAT_CLARO, gris = osc ? '#6f7a86' : '#9aa5b1';
+    const R = 52, L = 2 * Math.PI * R, partes = m.partes || [];
+    let ac = 0;
+    const arcos = partes.map((x, i) => {
+      const f = x.v / m.total, col = x.otros ? gris : pal[i % pal.length], largo = Math.max(0, L * f - (partes.length > 1 ? 2 : 0));
+      const s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${col}" stroke-width="22" stroke-dasharray="${largo} ${L}" stroke-dashoffset="${-ac}" transform="rotate(-90 70 70)"><title>${PY.esc(x.n)}: ${PY.plata(x.v)} (${PY.pct(100 * f, 1)})</title></circle>`;
+      ac += L * f; x.col = col; return s;
+    }).join('');
+    el.innerHTML = `<div class="pc-mat-dona"><svg viewBox="0 0 140 140" width="170" height="170" role="img" aria-label="Gastos en materiales: ${PY.plata(m.total)}">${arcos}<text x="70" y="66" text-anchor="middle" font-size="10" fill="${C.suave}">Total</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.plataM(m.total)}</text></svg></div>
+      <table class="pc-tabla"><thead><tr><th>Material</th><th class="n">Valor</th><th class="n">%</th></tr></thead><tbody>${partes.map((x) => `<tr><td><i class="pc-mat-c" style="background:${x.col}"></i>${PY.esc(x.n)}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.pct(100 * x.v / m.total, 1)}</td></tr>`).join('')}
+      <tr class="t"><td>Total</td><td class="n">${PY.plata(m.total)}</td><td class="n">100 %</td></tr></tbody></table>`;
   }
   function pintarAvances() {
     const g = $('pc-galeria'), el = $('pc-avances'), es = PY.todas(actual()), cargando = '<p class="py-vacio">Cargando…</p>';

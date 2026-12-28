@@ -16,7 +16,7 @@ const PA = (() => {
   const error = (e) => (e && e.code === 'permission-denied' ? 'La base de datos no dio permiso. Falta publicar las reglas (firestore.rules) en Firebase.' : authMensajeError(e));
   const ESTADOS = { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' };
   const TIPOS = ['Informe', 'Plano', 'Memoria de cálculo', 'Certificado', 'Acta', 'Propuesta', 'Radicado', 'Factura', 'Otro'];
-  const TABS = [['datos', 'Datos'], ['cronograma', 'Cronograma'], ['presupuesto', 'Presupuesto'], ['avances', 'Avances y fotos'], ['documentos', 'Documentos'], ['mensajes', 'Mensajes'], ['acceso', 'Usuarios y visibilidad']];
+  const TABS = [['datos', 'Datos'], ['cronograma', 'Cronograma'], ['presupuesto', 'Presupuesto'], ['materiales', 'Materiales'], ['avances', 'Avances y fotos'], ['documentos', 'Documentos'], ['mensajes', 'Mensajes'], ['acceso', 'Usuarios y visibilidad']];
   // pista: qué línea de tiempo se edita, 'etapas' (obra) o 'legal'
   let pista = 'etapas';
   const plantillas = (tipo) => { const x = (config.plantillas || []).filter((q) => (q.tipo || 'obra') === tipo); return x.length ? x : [tipo === 'legal' ? PY.PLANTILLA_LEGAL : PY.PLANTILLA]; };
@@ -188,12 +188,12 @@ const PA = (() => {
     if (!salirSinGuardar()) return;
     soltarProy.forEach((f) => f()); soltarProy = [];
     const ref = PY.ref(id);
-    const [a, b, c] = await Promise.all([ref.get(), ref.collection('secciones').doc('presupuesto').get(), ref.collection('secciones').doc('interno').get()]);
+    const [a, b, c, m] = await Promise.all([ref.get(), ref.collection('secciones').doc('presupuesto').get(), ref.collection('secciones').doc('interno').get(), ref.collection('secciones').doc('materiales').get().catch(() => null)]);
     if (!a.exists) { alert('Ese proyecto ya no existe.'); return; }
     const p = a.data(), q = b.data() || {};
     p.legal = PY.legal(p).etapas.map((e) => ({ ...e, id: e.id || uid() }));
     p.datos = p.datos || {}; p.etapas = PY.etapasDe(p).map((e) => ({ ...e, id: e.id || uid() })); p.mostrar = p.mostrar || {}; p.clientes = p.clientes || []; p.jornada = p.jornada || 'lv'; p.historial = p.historial || {};
-    A = { id, p, q: { rubros: q.rubros || [], pagos: q.pagos || [] }, interno: (c.data() || {}).notas || '', sucio: false };
+    A = { id, p, q: { rubros: q.rubros || [], pagos: q.pagos || [] }, interno: (c.data() || {}).notas || '', mat: { enc: [], cols: [], filas: [], ...((m && m.data()) || {}) }, sucio: false };
     form = null; vista = 'proyecto'; pista = 'etapas';
     const oir = (col, orden, sentido, campo, pinta) => soltarProy.push(ref.collection(col).orderBy(orden, sentido).onSnapshot((s) => { if (!A || A.id !== id) return; A[campo] = s.docs.map((x) => ({ ...x.data({ serverTimestamps: 'estimate' }), id: x.id })); if (tab === campo || campo === 'documentos') pinta(); }, () => {}));
     oir('avances', 'fecha', 'desc', 'avances', pintarListaAvances);
@@ -222,7 +222,8 @@ const PA = (() => {
     // punto diario de la curva de avance real
     if (p.etapas.length) p.historial[hoy] = Math.round(PY.avanceReal(p) * 10) / 10;
     lote.set(ref, { nombre: p.nombre.trim(), estado: p.estado || 'ejecucion', publicado: !!p.publicado, clientes: p.clientes, jornada: p.jornada, etapas: p.etapas, legal: p.legal, mostrar: p.mostrar, datos: p.datos, ...(p.etapas.length ? { historial: { [hoy]: p.historial[hoy] } } : {}), modificado_en: ahora(), modificado_por: yo.nombre }, { merge: true });
-    lote.set(ref.collection('secciones').doc('presupuesto'), A.q);
+    lote.set(ref.collection('secciones').doc('presupuesto'), { ...A.q, mat: PMAT.resumen(A.mat) });
+    lote.set(ref.collection('secciones').doc('materiales'), { enc: A.mat.enc || [], cols: A.mat.cols || [], filas: A.mat.filas });
     lote.set(ref.collection('secciones').doc('interno'), { notas: A.interno });
     A.sucio = false;
     try { await lote.commit(); ocupado = false; if (A === abierto) { estadoGuardar(A.sucio ? '' : 'Guardado'); if ($('pa-titulo')) $('pa-titulo').textContent = p.nombre; } } catch (e) { ocupado = false; abierto.sucio = true; if (A === abierto) estadoGuardar(error(e), true); }
@@ -233,7 +234,7 @@ const PA = (() => {
     raiz().innerHTML = `<div class="pa"><div class="pa-cab"><button type="button" class="btn btn-outline-dark btn-sm" data-a="volver">Proyectos</button><h1 id="pa-titulo">${E(A.p.nombre)}</h1>
       <div class="der"><span id="pa-estado"></span><a class="btn btn-outline-dark btn-sm" href="portal-clientes.html?proyecto=${encodeURIComponent(A.id)}" target="_blank" title="Muestra lo último guardado">Ver como cliente</a><button type="button" class="btn btn-primary btn-sm" id="pa-guardar" data-a="guardar">Guardar</button></div></div>
       <div class="admin-tabs">${TABS.map(([k, t]) => `<button type="button" class="admin-tab-btn${k === tab ? ' active' : ''}" data-tab="${k}">${t}</button>`).join('')}</div><div id="pa-cuerpo"></div></div>`;
-    ({ datos: pintarDatos, cronograma: pintarCron, presupuesto: pintarPresu, avances: pintarAvances, documentos: pintarDocs, mensajes: pintarMensajes, acceso: pintarAcceso })[tab]();
+    ({ datos: pintarDatos, cronograma: pintarCron, presupuesto: pintarPresu, materiales: () => PMAT.pintar({ A, ensuciar }), avances: pintarAvances, documentos: pintarDocs, mensajes: pintarMensajes, acceso: pintarAcceso })[tab]();
     estadoGuardar();
     leer();
   }
