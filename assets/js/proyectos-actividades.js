@@ -1,9 +1,11 @@
-// DISMELEC -- Cronograma detallado por actividades (PACT).
-// Cada etapa del proyecto puede tener actividades (ítem, frente, actividad,
-// inicio, fin, responsable, predecesora, entregable, condición, avance). Si las
-// tiene, la etapa toma sola sus fechas (la primera y la última) y su avance
-// (promedio de las actividades, pesado por sus días). Así, chulear una
-// actividad mueve el avance de la etapa, del proyecto y del portal del cliente.
+// DISMELEC -- Cronograma de obra por actividades (PACT).
+// Es EL cronograma de obra del proyecto: p.actividades = [{ítem, frente,
+// actividad, inicio, fin, responsable, predecesora, entregable, condición,
+// avance}]. Las etapas (p.etapas) ya no se editan: salen solas de los frentes
+// (fechas = primera y última actividad, avance = promedio pesado por días,
+// peso = días del frente), y así todo lo que ya usa etapas (avance del
+// proyecto, recorrido, curva, informes, portal) sigue funcionando. Chulear una
+// actividad mueve el avance del frente, del proyecto y del portal del cliente.
 // Lo usan el panel (editor, Excel) y el portal (Gantt de solo lectura).
 window.PACT = (() => {
   const E = (s) => PY.esc(s == null ? '' : String(s));
@@ -13,6 +15,8 @@ window.PACT = (() => {
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esIso = (s) => PY.esIso(s);
   const lista = (e) => (Array.isArray(e && e.actividades) ? e.actividades : []);
+  const frenteDe = (a) => String(a.frente || '').trim() || 'Sin frente';
+  const clave = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const laborable = (s, jor) => PY.dias(s, s, jor) === 1;
   const finDe = (a) => (esIso(a.fin) ? a.fin : a.inicio);
   const diasDe = (a, jor) => (esIso(a.inicio) ? Math.max(1, PY.dias(a.inicio, finDe(a), jor)) : 1);
@@ -24,19 +28,35 @@ window.PACT = (() => {
     l.forEach((a) => { const d = diasDe(a, jor); s += d * av(a); w += d; });
     return w ? s / w : 0;
   }
-  // La etapa toma fechas y avance de sus actividades. Devuelve true si tiene actividades.
-  function sync(e, jor) {
-    const l = lista(e);
-    if (!l.length) return false;
-    const con = l.filter((a) => esIso(a.inicio));
-    if (con.length) {
-      e.inicio = con.map((a) => a.inicio).sort()[0];
-      e.fin = con.map(finDe).sort().pop();
-      delete e.sinFecha; delete e.dias;
-    }
-    e.avance = Math.round(avance(l, jor) * 10) / 10;
-    return true;
+  // Etapas del proyecto a partir de los frentes. Conserva id y nota de la
+  // etapa del mismo nombre (los avances con fotos se ligan por id).
+  function etapas(p) {
+    const jor = p.jornada, prev = new Map((p.etapas || []).map((e) => [clave(e.nombre), e]));
+    return grupos(p.actividades || []).map(([f, xs]) => {
+      const l = xs.map((y) => y.a), con = l.filter((a) => esIso(a.inicio)), o = prev.get(clave(f)) || {};
+      const rs = {}; l.forEach((a) => { const r = String(a.resp || '').trim(); if (r) rs[r] = (rs[r] || 0) + 1; });
+      const peso = l.reduce((t, a) => t + diasDe(a, jor), 0);
+      const e = { id: o.id || uid(), nombre: f, inicio: con.length ? con.map((a) => a.inicio).sort()[0] : '', fin: con.length ? con.map(finDe).sort().pop() : '',
+        peso, avance: Math.round(avance(l, jor) * 10) / 10, responsable: Object.keys(rs).sort((a, b) => rs[b] - rs[a])[0] || o.responsable || '', nota: o.nota || '' };
+      if (!con.length) Object.assign(e, { sinFecha: true, dias: peso });
+      return e;
+    });
   }
+  // Proyectos de antes: cada etapa pasa a ser una actividad con su mismo
+  // nombre como frente (o sus actividades, si ya las tenía).
+  function desdeEtapas(p) {
+    const r = [];
+    PY.etapasDe(p).forEach((e) => {
+      if (lista(e).length) { lista(e).forEach((a) => r.push({ ...a, frente: String(a.frente || '').trim() || e.nombre })); return; }
+      r.push({ id: uid(), item: '', frente: e.nombre, nombre: [e.nombre, e.tareas].filter(Boolean).join(': '), inicio: e.sinFecha ? '' : e.inicio || '', fin: e.sinFecha ? '' : e.fin || '',
+        resp: e.responsable || '', pred: '', entregable: '', condicion: '', avance: PY.lim(Math.round(PY.num(e.avance)), 0, 100) });
+    });
+    r.forEach((a, k) => { if (!a.item) a.item = String(k + 1).padStart(2, '0'); delete a.antes; });
+    return r;
+  }
+  // Lo que se muestra: las actividades del proyecto o, si es un proyecto de
+  // antes con actividades dentro de alguna etapa, esas.
+  const deProyecto = (p) => (Array.isArray(p.actividades) && p.actividades.length ? p.actividades : PY.etapasDe(p).some((e) => lista(e).length) ? desdeEtapas(p) : []);
   function estado(a, hoy) {
     const x = av(a);
     if (x >= 100) return { k: 'ok', t: 'Terminada' };
@@ -54,16 +74,35 @@ window.PACT = (() => {
   // Frentes en el orden en que aparecen
   function grupos(l) {
     const m = new Map();
-    l.forEach((a, i) => { const f = String(a.frente || '').trim() || 'Sin frente'; if (!m.has(f)) m.set(f, []); m.get(f).push({ a, i }); });
+    l.forEach((a, i) => { const f = frenteDe(a); if (!m.has(f)) m.set(f, []); m.get(f).push({ a, i }); });
     return [...m.entries()];
+  }
+
+  // ------------------------------------------------------------ filtros
+  // f = {frente, resp, estado}; vacío = todos
+  const respDe = (a) => String(a.resp || '').trim() || 'Sin responsable';
+  const ESTADOS = [['tarde', 'Atrasadas o sin iniciar'], ['curso', 'En curso'], ['pend', 'Programadas'], ['ok', 'Terminadas']];
+  const pasa = (f) => { const hoy = PY.hoy(); return (a) => (!f.frente || frenteDe(a) === f.frente) && (!f.resp || respDe(a) === f.resp) && (!f.estado || estado(a, hoy).k === f.estado); };
+  function filtrosHtml(l, f) {
+    const uni = (fn) => [...new Set(l.map(fn))];
+    const sel = (k, t, ops) => `<label>${t}<select data-gf="${k}"><option value="">Todos</option>${ops.map(([v, x]) => `<option value="${E(v)}"${v === f[k] ? ' selected' : ''}>${E(x)}</option>`).join('')}</select></label>`;
+    const n = l.filter(pasa(f)).length, hay = f.frente || f.resp || f.estado;
+    return `<div class="gx-filtros">${sel('resp', 'Responsable', uni(respDe).sort((a, b) => a.localeCompare(b, 'es')).map((v) => [v, v]))}${sel('frente', 'Frente', uni(frenteDe).map((v) => [v, v]))}${sel('estado', 'Estado', ESTADOS)}
+      ${hay ? `<button type="button" class="pc-mini" data-gf-limpiar>Quitar filtros</button><span class="gx-cuenta">${n} de ${l.length} actividades</span>` : ''}</div>`;
+  }
+  // Limpia filtros que ya no existen (p. ej. se borró ese responsable)
+  function sanear(l, f) {
+    if (f.frente && !l.some((a) => frenteDe(a) === f.frente)) f.frente = '';
+    if (f.resp && !l.some((a) => respDe(a) === f.resp)) f.resp = '';
+    return f;
   }
 
   // ------------------------------------------------------------ Gantt
   // Estilo de programa de cronogramas: frentes como resumen, barras con el
   // avance pintado, días no laborables sombreados y línea de hoy.
   function gantt(l, jor, o = {}) {
-    const con = l.filter((a) => esIso(a.inicio));
-    if (!con.length) return '<p class="py-vacio">Las actividades todavía no tienen fechas.</p>';
+    const vis = o.filtro || (() => true), con = l.filter((a) => vis(a) && esIso(a.inicio));
+    if (!con.length) return `<p class="py-vacio">${l.some(vis) ? 'Las actividades todavía no tienen fechas.' : 'Ninguna actividad cumple los filtros.'}</p>`;
     const hoy = PY.hoy(), dw = o.zoom === 'semana' ? 11 : 26;
     let a0 = con.map((a) => a.inicio).sort()[0], a1 = con.map(finDe).sort().pop();
     const t0 = PY.ms(a0) - DIA, n = Math.max(Math.round((PY.ms(a1) + 3 * DIA - t0) / DIA) + 1, o.ancho ? Math.ceil((o.ancho - 332) / dw) : 0);
@@ -94,7 +133,9 @@ window.PACT = (() => {
       return `<div class="gx-bar ${st.k}" style="left:${x + 2}px;width:${Math.max(6, w - 4)}px" title="${E(tip)}"><i style="width:${p}%"></i></div><span class="gx-lbl" style="left:${x + w + 4}px">${Math.round(p)} %</span>`;
     };
     let filas = '';
-    grupos(l).forEach(([f, xs]) => {
+    grupos(l).forEach(([f, x0]) => {
+      const xs = x0.filter((y) => vis(y.a));
+      if (!xs.length) return;
       const l2 = xs.map((y) => y.a), c2 = l2.filter((a) => esIso(a.inicio)), pg = avance(l2, jor);
       let res = '';
       if (c2.length) {
@@ -104,7 +145,8 @@ window.PACT = (() => {
       filas += `<div class="gx-f gx-g"><div class="gx-l"><span class="gx-gn">${E(f)}</span><small>${l2.length}</small><b>${Math.round(pg)} %</b></div><div class="gx-t" style="width:${W}px">${res}</div></div>`;
       xs.forEach(({ a, i }) => {
         const st = estado(a, hoy);
-        filas += `<div class="gx-f${o.sel === i ? ' sel' : ''}"><div class="gx-l"><span class="gx-ck ${st.k}">${av(a) >= 100 ? '✓' : ''}</span><span class="gx-it">${E(a.item || '')}</span><span class="gx-n" title="${E(a.nombre || '')}">${E(a.nombre || '')}</span><b>${Math.round(av(a))} %</b></div><div class="gx-t" style="width:${W}px">${barra(a, i)}</div></div>`;
+        const ck = o.editable ? `<button type="button" class="gx-ck ${st.k}" data-gck="${i}" title="${av(a) >= 100 ? 'Quitar el chulo' : 'Chulear: actividad terminada'}" aria-label="Terminada">${av(a) >= 100 ? '✓' : ''}</button>` : `<span class="gx-ck ${st.k}">${av(a) >= 100 ? '✓' : ''}</span>`;
+        filas += `<div class="gx-f${o.sel === i ? ' sel' : ''}"><div class="gx-l">${ck}<span class="gx-it">${E(a.item || '')}</span><span class="gx-n" title="${E(a.nombre || '')}">${E(a.nombre || '')}</span><b>${Math.round(av(a))} %</b></div><div class="gx-t" style="width:${W}px">${barra(a, i)}</div></div>`;
       });
     });
     return `<div class="gx" style="--dw:${dw}px"><div class="gx-sc"><div class="gx-in" style="width:calc(var(--gx-l) + ${W}px)">
@@ -126,28 +168,25 @@ window.PACT = (() => {
   }
 
   // ------------------------------------------------------------ editor (panel)
-  const ST = { filtro: '', zoom: 'dia' };
+  const ST = { f: { frente: '', resp: '', estado: '' }, zoom: 'dia' };
   let C = null, gT = null;
-  const et = () => C.A.p.etapas[C.i];
+  const et = () => C.A.p;
   const jor = () => C.A.p.jornada;
   function editor(el, ctx) {
     C = { ...ctx, el };
-    const es = C.A.p.etapas;
-    if (!es.length) { el.innerHTML = '<p class="py-vacio">Primero agrega las etapas del proyecto.</p>'; return; }
-    if (!(C.i >= 0 && C.i < es.length)) C.i = 0;
     const e = et(), l = e.actividades || (e.actividades = []), fr = [...new Set(l.map((a) => String(a.frente || '').trim()).filter(Boolean))];
+    sanear(l, ST.f);
     el.innerHTML = `<div class="pa-cab" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <h2 style="margin:0">Cronograma detallado por actividades</h2>
-        <label class="pa-lab">Etapa<select data-ac-et>${es.map((x, k) => `<option value="${k}"${k === C.i ? ' selected' : ''}>${E(x.nombre)}${lista(x).length ? ` (${lista(x).length})` : ''}</option>`).join('')}</select></label>
+        <h2 style="margin:0">Cronograma de construcción</h2>
         <div class="der" style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline-dark btn-sm" data-ac="nueva">Agregar actividad</button>
           <label class="btn btn-outline-dark btn-sm" style="margin:0">Cargar Excel<input type="file" accept=".xlsx" hidden data-ac-xls></label>
           <button type="button" class="btn btn-outline-dark btn-sm" data-ac="excel" ${l.length ? '' : 'disabled'}>Descargar Excel</button>
           ${l.length ? '<button type="button" class="btn btn-outline-dark btn-sm" style="color:#c0392b" data-ac="vaciar">Quitar todas</button>' : ''}</div></div>
-      <p class="pa-sub" style="margin:0 0 10px">${l.length ? 'Chulee la actividad terminada o escriba su avance: la etapa toma sola sus fechas y su avance (pesado por los días de cada actividad), y con ella el avance del proyecto y el portal del cliente.' : 'Esta etapa no tiene actividades. Cárguelas desde Excel (columnas Ítem, Frente, Actividad, Inicio, Fin, Responsable, Predecesora, Entregable, Condición, Avance %) o agréguelas una por una.'}</p>
+      <p class="pa-sub" style="margin:0 0 10px">${l.length ? 'Para marcar una actividad como hecha, chulee la casilla ✓ de su fila (en la tabla o en el Gantt) o escriba su avance %. El avance de cada frente, del proyecto y del portal del cliente se recalcula solo (pesado por los días de cada actividad). Cada frente es una etapa del recorrido que ve el cliente.' : 'El proyecto no tiene actividades. Cárguelas desde Excel (columnas Ítem, Frente, Actividad, Inicio, Fin, Responsable, Predecesora, Entregable, Condición, Avance %) o agréguelas una por una.'}</p>
       <div id="pact-kpis">${l.length ? kpis(l, jor()) : ''}</div>
-      ${l.length ? `<div class="pact-bar"><label class="pa-lab">Frente<select data-ac-filtro><option value="">Todos</option>${fr.map((f) => `<option${f === ST.filtro ? ' selected' : ''}>${E(f)}</option>`).join('')}</select></label><span class="pa-sub" id="pact-msg"></span></div>
-      <div class="pa-scroll pact-tw"><table class="pa-tabla pact-t"><thead><tr><th title="Terminada">✓</th><th>Ítem</th><th>Frente</th><th>Actividad técnica / alcance</th><th>Inicio</th><th>Fin</th><th>Días</th><th>Responsable</th><th>Predecesora</th><th>Entregable / control</th><th>Condición de ejecución</th><th>Avance %</th><th>Estado</th><th></th></tr></thead><tbody id="pact-filas"></tbody></table></div>
+      ${l.length ? `<div class="pact-bar"><div id="pact-filtros">${filtrosHtml(l, ST.f)}</div><span class="pa-sub" id="pact-msg"></span></div>
+      <div class="pa-scroll pact-tw"><table class="pa-tabla pact-t"><thead><tr><th title="Chulee cuando la actividad esté terminada">Hecha</th><th>Ítem</th><th>Frente</th><th>Actividad técnica / alcance</th><th>Inicio</th><th>Fin</th><th>Días</th><th>Responsable</th><th>Predecesora</th><th>Entregable / control</th><th>Condición de ejecución</th><th>Avance %</th><th>Estado</th><th></th></tr></thead><tbody id="pact-filas"></tbody></table></div>
       <datalist id="pact-frentes">${fr.map((f) => `<option value="${E(f)}">`).join('')}</datalist>
       <div class="pact-gh"><h3>Diagrama de Gantt</h3><div class="pc-seg"><button type="button" data-ac-zoom="dia" aria-pressed="${ST.zoom === 'dia'}">Días</button><button type="button" data-ac-zoom="semana" aria-pressed="${ST.zoom === 'semana'}">Semanas</button></div></div>
       <div id="pact-gantt"></div>` : `<div class="pa-pie"><button type="button" class="btn btn-primary btn-sm" data-ac="nueva">Agregar la primera actividad</button></div>`}`;
@@ -170,7 +209,8 @@ window.PACT = (() => {
   function filas() {
     const l = lista(et()), b = document.getElementById('pact-filas');
     if (!b) return;
-    b.innerHTML = l.map((a, k) => (!ST.filtro || String(a.frente || '').trim() === ST.filtro ? fila(a, k) : '')).join('');
+    const v = pasa(ST.f);
+    b.innerHTML = l.map((a, k) => (v(a) ? fila(a, k) : '')).join('');
   }
   function dibujar(ya) {
     clearTimeout(gT);
@@ -179,7 +219,7 @@ window.PACT = (() => {
       if (kp) kp.innerHTML = kpis(l, jor());
       if (!g) return;
       const sc = g.querySelector('.gx-sc'), x = sc ? sc.scrollLeft : null;
-      g.innerHTML = gantt(ST.filtro ? l.filter((a) => String(a.frente || '').trim() === ST.filtro) : l, jor(), { zoom: ST.zoom, ancho: g.clientWidth });
+      g.innerHTML = gantt(l, jor(), { zoom: ST.zoom, ancho: g.clientWidth, editable: true, filtro: pasa(ST.f) });
       const s2 = g.querySelector('.gx-sc');
       if (s2) { if (x != null) s2.scrollLeft = x; else aHoy(s2); }
     };
@@ -187,7 +227,7 @@ window.PACT = (() => {
   }
   function cambio(k) {
     const e = et(), a = lista(e)[k];
-    sync(e, jor()); C.ensuciar(); C.alCambiar();
+    C.ensuciar(); C.alCambiar();
     const tr = C.el.querySelector(`tr[data-k="${k}"]`);
     if (tr && a) {
       const st = estado(a, PY.hoy());
@@ -197,7 +237,19 @@ window.PACT = (() => {
     }
     dibujar();
   }
-  function estructura() { sync(et(), jor()); C.ensuciar(); C.alCambiar(); editor(C.el, C); }
+  function refiltrar() {
+    const z = document.getElementById('pact-filtros');
+    if (z) z.innerHTML = filtrosHtml(lista(et()), ST.f);
+    filas(); dibujar(true);
+  }
+  function chulear(k, si) {
+    const a = lista(et())[k];
+    if (!a) return;
+    if (si) { a.antes = av(a) < 100 ? av(a) : 0; a.avance = 100; } else { a.avance = PY.lim(PY.num(a.antes), 0, 99); delete a.antes; }
+    const n = C.el.querySelector(`[data-ak="${k}|avance"]`); if (n) n.value = a.avance;
+    cambio(k);
+  }
+  function estructura() { C.ensuciar(); C.alCambiar(); editor(C.el, C); }
   const msg = (t, malo) => { const m = document.getElementById('pact-msg'); if (m) { m.textContent = t || ''; m.className = malo ? 'admin-status err' : 'pa-sub'; } };
   function oir(el) {
     el.dataset.oye = '1';
@@ -211,32 +263,28 @@ window.PACT = (() => {
         if (c === 'nombre') { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; }
         cambio(+k); return;
       }
-      if (x.ack != null) {
-        const k = +x.ack, a = lista(et())[k];
-        if (t.checked) { a.antes = av(a) < 100 ? av(a) : 0; a.avance = 100; } else { a.avance = PY.lim(PY.num(a.antes), 0, 99); delete a.antes; }
-        const n = C.el.querySelector(`[data-ak="${k}|avance"]`); if (n) n.value = a.avance;
-        cambio(k);
-      }
+      if (x.ack != null) chulear(+x.ack, t.checked);
     });
     el.addEventListener('change', async (ev) => {
       const t = ev.target, x = t.dataset;
-      if ('acEt' in x) { C.i = +t.value; ST.filtro = ''; if (C.elegir) C.elegir(C.i); editor(C.el, C); return; }
-      if ('acFiltro' in x) { ST.filtro = t.value; filas(); dibujar(true); return; }
+      if (x.gf) { ST.f[x.gf] = t.value; refiltrar(); return; }
       if ('acXls' in x && t.files[0]) { const f = t.files[0]; t.value = ''; try { await cargarExcel(f); } catch (e) { alert(`No se pudo leer el Excel: ${e.message || e}`); } }
     });
     el.addEventListener('click', async (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       const x = b.dataset, l = lista(et());
+      if (x.gck != null) { chulear(+x.gck, av(l[+x.gck]) < 100); dibujar(true); return; }
+      if ('gfLimpiar' in x) { ST.f = { frente: '', resp: '', estado: '' }; refiltrar(); return; }
       if (x.acZoom) { ST.zoom = x.acZoom; b.parentNode.querySelectorAll('button').forEach((y) => y.setAttribute('aria-pressed', y === b)); dibujar(true); return; }
       if (x.ac === 'nueva') {
-        const u = l[l.length - 1], j = jor(), ini = u && esIso(finDe(u)) ? finDe(u) : (esIso(et().inicio) ? et().inicio : PY.ajustar(PY.hoy(), j));
+        const u = l[l.length - 1], j = jor(), ini = u && esIso(finDe(u)) ? finDe(u) : PY.ajustar(PY.hoy(), j);
         const nmax = l.reduce((m, a) => Math.max(m, parseInt(a.item, 10) || 0), 0);
-        l.push({ id: uid(), item: String(nmax + 1).padStart(2, '0'), frente: ST.filtro || (u ? u.frente : ''), nombre: '', inicio: ini, fin: ini, resp: '', pred: '', entregable: '', condicion: '', avance: 0 });
+        l.push({ id: uid(), item: String(nmax + 1).padStart(2, '0'), frente: ST.f.frente || (u ? u.frente : ''), nombre: '', inicio: ini, fin: ini, resp: ST.f.resp && ST.f.resp !== 'Sin responsable' ? ST.f.resp : '', pred: '', entregable: '', condicion: '', avance: 0 });
         et().actividades = l; estructura();
         const ult = C.el.querySelector(`[data-ak="${l.length - 1}|nombre"]`); if (ult) ult.focus();
         return;
       }
-      if (x.ac === 'vaciar') { if (confirm(`¿Quitar las ${l.length} actividades de «${et().nombre}»? La etapa vuelve a manejar sus fechas y avance a mano.`)) { et().actividades = []; estructura(); } return; }
+      if (x.ac === 'vaciar') { if (confirm(`¿Quitar las ${l.length} actividades del cronograma de construcción?`)) { et().actividades = []; estructura(); } return; }
       if (x.ac === 'excel') { b.disabled = true; try { await bajarExcel(); } catch (e) { alert(e.message || e); } finally { b.disabled = false; } return; }
       if (x.amv) { const [k, n] = x.amv.split('|').map(Number); if (l[k + n]) { [l[k], l[k + n]] = [l[k + n], l[k]]; estructura(); } return; }
       if (x.aqx) { const k = +x.aqx; if (av(l[k]) > 0 && !confirm(`¿Quitar «${l[k].nombre}»?`)) return; l.splice(k, 1); estructura(); }
@@ -281,13 +329,13 @@ window.PACT = (() => {
     }
     if (!l.length) throw new Error('el archivo no trae actividades debajo de los encabezados.');
     const ya = lista(et());
-    if (ya.length && !confirm(`El Excel trae ${l.length} actividades. ¿Reemplazar las ${ya.length} que tiene «${et().nombre}»?`)) return;
+    if (ya.length && !confirm(`El Excel trae ${l.length} actividades. ¿Reemplazar las ${ya.length} del cronograma actual?`)) return;
     et().actividades = l; estructura();
     msg(`Se cargaron ${l.length} actividades${l.some((a) => !a.inicio) ? '; algunas no traen fecha de inicio' : ''}.`);
   }
   async function bajarExcel() {
     await PY.libreria('assets/vendor/exceljs.min.js');
-    const p = C.A.p, e = et(), l = lista(e), j = jor(), hoy = PY.hoy();
+    const p = C.A.p, l = lista(p), j = jor(), hoy = PY.hoy();
     const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Cronograma', { views: [{ state: 'frozen', xSplit: 3, ySplit: 6, showGridLines: false }] });
     const con = l.filter((a) => esIso(a.inicio)), t0 = con.length ? PY.ms(con.map((a) => a.inicio).sort()[0]) : PY.ms(hoy), t1 = con.length ? PY.ms(con.map(finDe).sort().pop()) : t0;
     const nd = Math.round((t1 - t0) / DIA) + 1, BASE = 13, ult = BASE + nd;
@@ -295,10 +343,10 @@ window.PACT = (() => {
     const bd = { top: borde, left: borde, bottom: borde, right: borde }, F = 'Arial';
     ws.mergeCells(1, 1, 1, Math.max(12, ult)); Object.assign(ws.getCell(1, 1), { value: `DISMELEC INGENIEROS S.A.S. | CRONOGRAMA DE EJECUCIÓN · ${String(p.nombre || '').toUpperCase()}` });
     ws.getCell(1, 1).font = { name: F, size: 14, bold: true, color: { argb: 'FFFFFFFF' } }; ws.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } }; ws.getRow(1).height = 30; ws.getCell(1, 1).alignment = { vertical: 'middle', indent: 1 };
-    ws.mergeCells(2, 1, 2, Math.max(12, ult)); ws.getCell(2, 1).value = `${e.nombre} · ${con.length ? `${PY.fLarga(PY.iso(t0))} a ${PY.fLarga(PY.iso(t1))}` : ''}`;
+    ws.mergeCells(2, 1, 2, Math.max(12, ult)); ws.getCell(2, 1).value = `Cronograma de construcción · ${con.length ? `${PY.fLarga(PY.iso(t0))} a ${PY.fLarga(PY.iso(t1))}` : ''}`;
     ws.getCell(2, 1).font = { name: F, size: 11, bold: true, color: { argb: navy } }; ws.getCell(2, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDEBF7' } };
     const c = cifras(l, j);
-    ws.getCell(3, 1).value = `Avance de la etapa: ${PY.pct(c.avance, 1)} · ${c.n} actividades · ${c.ok} terminadas · ${c.curso} en curso · ${c.tarde} atrasadas o sin iniciar · Corte: ${PY.fLarga(hoy)}`; ws.getCell(3, 1).font = { name: F, size: 10 };
+    ws.getCell(3, 1).value = `Avance de la obra: ${PY.pct(c.avance, 1)} · ${c.n} actividades · ${c.ok} terminadas · ${c.curso} en curso · ${c.tarde} atrasadas o sin iniciar · Corte: ${PY.fLarga(hoy)}`; ws.getCell(3, 1).font = { name: F, size: 10 };
     const cab = ['Ítem', 'Frente', 'Actividad técnica / alcance', 'Inicio', 'Fin', 'Días háb.', 'Responsable', 'Predecesora', 'Entregable / control', 'Condición de ejecución', 'Estado', 'Avance %'];
     const h = 6;
     cab.forEach((t, k) => { const x = ws.getCell(h, k + 1); x.value = t; });
@@ -336,8 +384,8 @@ window.PACT = (() => {
     ws.getCell(r + 1, 1).font = { name: F, size: 8, italic: true, color: { argb: 'FF7F7F7F' } };
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
     const buf = await wb.xlsx.writeBuffer();
-    PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Cronograma ${p.nombre} - ${e.nombre}.xlsx`.replace(/[\\/:*?"<>|]/g, ' '));
+    PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Cronograma de construcción ${p.nombre}.xlsx`.replace(/[\\/:*?"<>|]/g, ' '));
   }
 
-  return { sync, estado, cifras, avance, gantt, kpis, editor, lista, aHoy };
+  return { etapas, desdeEtapas, deProyecto, frenteDe, pasa, filtrosHtml, sanear, estado, cifras, avance, gantt, kpis, editor, lista, aHoy };
 })();
