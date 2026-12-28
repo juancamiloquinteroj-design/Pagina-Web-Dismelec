@@ -3,7 +3,8 @@
 // Se llena a mano, desde el PDF de cotización de Internacional de Eléctricos
 // (propuestas-cotizacion.js: sus valores vienen SIN IVA y aquí se guardan CON IVA)
 // o desde un Excel con esas columnas; también se descarga a Excel.
-// Datos: proyectos/{id}/secciones/materiales.compras = [{id,item,nombre,cant,valor,tipo,obs}]
+// Categoría: texto libre que escribe el equipo; en el portal sale como filtro.
+// Datos: proyectos/{id}/secciones/materiales.compras = [{id,item,nombre,cant,valor,tipo,cat,obs}]
 // Para el tablero del portal se copia sin la observación a secciones/presupuesto.compras
 // (el cliente la lee si ve el presupuesto). Se guarda con el botón "Guardar" del proyecto.
 const PCMP = (() => {
@@ -20,7 +21,7 @@ const PCMP = (() => {
   const verNum = (v, d = 2) => (N(v) ? N(v).toLocaleString('es-CO', { maximumFractionDigits: d }) : '');
   const norma = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const tipoDe = (t) => (/^civ/.test(norma(t)) ? 'civil' : 'electrico');
-  const visibles = () => { const b = norma(q); return lista().map((f, i) => [f, i]).filter(([f]) => (!ft || f.tipo === ft) && (!b || norma(`${f.item} ${f.nombre} ${f.obs}`).includes(b))); };
+  const visibles = () => { const b = norma(q); return lista().map((f, i) => [f, i]).filter(([f]) => (!ft || f.tipo === ft) && (!b || norma(`${f.item} ${f.nombre} ${f.cat || ''} ${f.obs}`).includes(b))); };
   const sigItem = () => String(lista().reduce((m, f) => Math.max(m, parseInt(f.item, 10) || 0), 0) + 1);
 
   function pintar(ctx, el) {
@@ -29,15 +30,15 @@ const PCMP = (() => {
         <div class="pm-kpi"><span>Total comprado</span><strong id="pmc-total"></strong><small id="pmc-cuenta"></small></div>
         <div class="pm-kpi"><span>Eléctrico</span><strong id="pmc-ele"></strong></div>
         <div class="pm-kpi"><span>Civil</span><strong id="pmc-civ"></strong></div>
-        <input type="search" id="pmc-q" placeholder="Buscar item, nombre u observación" value="${E(q)}" aria-label="Buscar">
+        <input type="search" id="pmc-q" placeholder="Buscar item, nombre, categoría u observación" value="${E(q)}" aria-label="Buscar">
         <div class="pm-seg" role="group" aria-label="Tipo">${[['', 'Todos'], ['electrico', 'Eléctrico'], ['civil', 'Civil']].map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${ft === k}">${t}</button>`).join('')}</div>
         <div class="pm-acc"><button type="button" class="btn btn-outline-dark btn-sm" data-c2="agregar">Agregar fila</button>
         <label class="btn btn-outline-dark btn-sm pm-cargar" title="Cotización de Internacional de Eléctricos en PDF">Cargar PDF<input type="file" id="pmc-pdf" accept=".pdf,application/pdf" hidden></label>
         <label class="btn btn-outline-dark btn-sm pm-cargar">Cargar Excel<input type="file" id="pmc-xls" accept=".xlsx" hidden></label>
         <button type="button" class="btn btn-outline-dark btn-sm" data-c2="excel">Descargar Excel</button></div></div>
         <p class="admin-status" id="pmc-aviso" role="status"></p>
-        <div class="pa-scroll pm-hoja"><table class="pa-tabla pm-tabla"><thead><tr><th class="pm-it">Item</th><th>Nombre</th><th class="n pm-ca">Cantidad</th><th class="n pm-va">Valor con IVA</th><th class="n pm-to">Total</th><th class="pmc-ti">Tipo</th><th class="pm-ob">Observación</th><th class="pm-x"></th></tr></thead>
-        <tbody id="pmc-filas"></tbody><tfoot id="pmc-pie"></tfoot></table></div></div>`;
+        <div class="pa-scroll pm-hoja"><table class="pa-tabla pm-tabla"><thead><tr><th class="pm-it">Item</th><th>Nombre</th><th class="n pm-ca">Cantidad</th><th class="n pm-va">Valor con IVA</th><th class="n pm-to">Total</th><th class="pmc-ti">Tipo</th><th class="pmc-ca">Categoría</th><th class="pm-ob">Observación</th><th class="pm-x"></th></tr></thead>
+        <tbody id="pmc-filas"></tbody><tfoot id="pmc-pie"></tfoot></table></div><datalist id="pmc-cats"></datalist></div>`;
     pintarFilas();
     const w = el.firstElementChild;
     w.addEventListener('click', clic);
@@ -59,12 +60,15 @@ const PCMP = (() => {
       <td><input class="n" type="text" inputmode="numeric" data-c="valor" value="${verNum(f.valor, 0)}" aria-label="Valor con IVA"></td>
       <td class="n" data-tot>${total(f) ? plata(total(f)) : ''}</td>
       <td><select data-c="tipo" aria-label="Tipo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}"${f.tipo === k ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+      <td><input type="text" data-c="cat" value="${E(f.cat)}" maxlength="60" list="pmc-cats" aria-label="Categoría"></td>
       <td><input type="text" data-c="obs" value="${E(f.obs)}" maxlength="300" aria-label="Observación"></td>
       <td><button type="button" class="pa-x" data-c2="quitar" aria-label="Eliminar fila">×</button></td></tr>`).join('')
-      : `<tr><td colspan="8" class="py-vacio">${lista().length ? 'Ninguna compra coincide con el filtro.' : 'Sin compras. Cargue la cotización en PDF de Internacional de Eléctricos, un Excel, o agregue filas.'}</td></tr>`;
+      : `<tr><td colspan="9" class="py-vacio">${lista().length ? 'Ninguna compra coincide con el filtro.' : 'Sin compras. Cargue la cotización en PDF de Internacional de Eléctricos, un Excel, o agregue filas.'}</td></tr>`;
     sumas();
   }
+  const categorias = () => [...new Set(lista().map((f) => texto(f.cat)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   function sumas() {
+    const dl = $('pmc-cats'); if (dl) dl.innerHTML = categorias().map((c) => `<option value="${E(c)}">`).join('');
     const l = lista(), t = (k) => l.filter((f) => !k || f.tipo === k).reduce((s, f) => s + total(f), 0), v = visibles();
     $('pmc-total').textContent = plata(t()); $('pmc-ele').textContent = plata(t('electrico')); $('pmc-civ').textContent = plata(t('civil'));
     $('pmc-cuenta').textContent = `${l.length} ${l.length === 1 ? 'ítem' : 'ítems'}`;
@@ -72,7 +76,7 @@ const PCMP = (() => {
   }
   function aviso(t, malo) { const a = $('pmc-aviso'); if (a) { a.textContent = t; a.className = `admin-status ${malo ? 'err' : 'ok'}`; } }
   function agregar() {
-    lista().push({ id: uid(), item: sigItem(), nombre: '', cant: 1, valor: 0, tipo: ft || 'electrico', obs: '' });
+    lista().push({ id: uid(), item: sigItem(), nombre: '', cant: 1, valor: 0, tipo: ft || 'electrico', cat: '', obs: '' });
     C.ensuciar(); q = ''; $('pmc-q').value = ''; pintarFilas();
     const l = document.querySelectorAll('#pmc-filas [data-c="nombre"]'); if (l.length) l[l.length - 1].focus();
   }
@@ -111,7 +115,7 @@ const PCMP = (() => {
     if (txt == null) { aviso(''); return; }
     const iva = Math.max(0, N(txt));
     let n = parseInt(sigItem(), 10);
-    const nuevas = r.filas.map((f) => ({ id: uid(), item: String(n++), nombre: f.nombre.slice(0, 250), cant: red(Math.max(0, N(f.cant) || 1)), valor: Math.round(N(f.vu) * (1 + iva / 100)), tipo: 'electrico', obs: `Internacional de Eléctricos${ref ? ` · ${ref}` : ''}`.slice(0, 300) }));
+    const nuevas = r.filas.map((f) => ({ id: uid(), item: String(n++), nombre: f.nombre.slice(0, 250), cant: red(Math.max(0, N(f.cant) || 1)), valor: Math.round(N(f.vu) * (1 + iva / 100)), tipo: 'electrico', cat: '', obs: `Internacional de Eléctricos${ref ? ` · ${ref}` : ''}`.slice(0, 300) }));
     lista().push(...nuevas); C.ensuciar(); q = ''; pintarFilas();
     aviso(`Cargados ${nuevas.length} ítems de la cotización${r.numero ? ` ${r.numero}` : ''} con IVA de ${String(iva).replace('.', ',')} %: ${plata(nuevas.reduce((s, f) => s + total(f), 0))}.${r.avisos.length ? ` ${r.avisos.join(' ')}` : ''} Revise el tipo (Eléctrico o Civil) y pulse «Guardar».`, r.avisos.length > 0);
   }
@@ -125,14 +129,14 @@ const PCMP = (() => {
     // Encabezado como el de los informes: logo, título y proyecto, y el cuadro de control
     const FC = 7, x = p.datos || {}, MAR = 'FF1F4E79', GRIS = 'FFCDD6E0', hoy = PY.hoy();
     const h = wb.addWorksheet('COMPRAS', { views: [{ state: 'frozen', ySplit: FC, showGridLines: false }], pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `1:${FC}`, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 } }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&C&8Compras de materiales&R&8Página &P de &N' } });
-    h.columns = [{ width: 8 }, { width: 56 }, { width: 11 }, { width: 17 }, { width: 18 }, { width: 12 }, { width: 54 }, { width: 2, hidden: true }];
+    h.columns = [{ width: 8 }, { width: 56 }, { width: 11 }, { width: 17 }, { width: 18 }, { width: 12 }, { width: 22 }, { width: 46 }, { width: 2, hidden: true }];
     const linea = { style: 'thin', color: { argb: GRIS } }, caja = { top: linea, left: linea, bottom: linea, right: linea };
-    for (let r = 1; r <= 4; r++) { h.getRow(r).height = 19; for (let c = 1; c <= 7; c++) h.getCell(r, c).border = caja; }
-    h.mergeCells('A1:B4'); h.mergeCells('C1:F2'); h.mergeCells('C3:F4');
+    for (let r = 1; r <= 4; r++) { h.getRow(r).height = 19; for (let c = 1; c <= 8; c++) h.getCell(r, c).border = caja; }
+    h.mergeCells('A1:B4'); h.mergeCells('C1:G2'); h.mergeCells('C3:G4');
     const tit = h.getCell('C1'); tit.value = 'COMPRAS DE MATERIALES'; tit.font = { name: 'Arial', size: 15, bold: true, color: { argb: MAR } }; tit.alignment = { horizontal: 'center', vertical: 'middle' };
     const sub = h.getCell('C3'); sub.value = String(p.nombre || '').toUpperCase(); sub.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF0F1720' } }; sub.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     [['Documento', x.informe_codigo || '—'], ['Versión', x.informe_version || '1'], ['Fecha', PY.fLarga(hoy)], ['Estado', { planeacion: 'En planeación', ejecucion: 'En ejecución', pausa: 'En pausa', finalizado: 'Finalizado' }[p.estado] || 'En ejecución']].forEach(([k, v], i) => {
-      const c = h.getCell(1 + i, 7); c.value = { richText: [{ text: `${k}: `, font: { name: 'Arial', size: 9, bold: true, color: { argb: MAR } } }, { text: String(v), font: { name: 'Arial', size: 9, color: { argb: 'FF0F1720' } } }] }; c.alignment = { vertical: 'middle', indent: 1 };
+      const c = h.getCell(1 + i, 8); c.value = { richText: [{ text: `${k}: `, font: { name: 'Arial', size: 9, bold: true, color: { argb: MAR } } }, { text: String(v), font: { name: 'Arial', size: 9, color: { argb: 'FF0F1720' } } }] }; c.alignment = { vertical: 'middle', indent: 1 };
     });
     try {
       if (typeof PYInforme === 'undefined') await PY.libreria('assets/js/proyectos-informes.js');
@@ -150,27 +154,27 @@ const PCMP = (() => {
     } catch (e) { /* sin logo si no carga */ }
     // línea de datos del proyecto (lo que no está en la ficha no sale)
     const dat = [['Cliente', x.cliente], ['Ubicación', [x.direccion, x.municipio].filter(Boolean).join(', ')], ['Operador de red', x.operador], ['Contrato', x.contrato], ['Elaborado por', 'DISMELEC INGENIEROS SAS']].filter(([, v]) => v);
-    h.mergeCells('A5:G5'); h.getRow(5).height = 20;
+    h.mergeCells('A5:H5'); h.getRow(5).height = 20;
     h.getCell('A5').value = { richText: dat.flatMap(([k, v], i) => [{ text: `${i ? '     ' : ''}${k}: `, font: { name: 'Arial', size: 9, bold: true, color: { argb: MAR } } }, { text: String(v), font: { name: 'Arial', size: 9, color: { argb: 'FF48525E' } } }]) };
     h.getCell('A5').alignment = { vertical: 'middle' };
     h.getRow(6).height = 6;
-    for (let c = 1; c <= 7; c++) h.getCell(6, c).border = { top: { style: 'medium', color: { argb: MAR } } };
-    ['Item', 'Nombre', 'Cantidad', 'Valor con IVA', 'Total', 'Tipo', 'Observación'].forEach((t, k) => { const c = h.getCell(FC, k + 1); c.value = t; c.font = { ...F, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MAR } }; c.border = borde; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+    for (let c = 1; c <= 8; c++) h.getCell(6, c).border = { top: { style: 'medium', color: { argb: MAR } } };
+    ['Item', 'Nombre', 'Cantidad', 'Valor con IVA', 'Total', 'Tipo', 'Categoría', 'Observación'].forEach((t, k) => { const c = h.getCell(FC, k + 1); c.value = t; c.font = { ...F, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MAR } }; c.border = borde; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
     h.getRow(FC).height = 22;
-    h.getCell(FC, 8).value = 'id';
+    h.getCell(FC, 9).value = 'id';
     const n0 = FC + 1, ult = n0 + l.length + 29;
     for (let k = 0; n0 + k <= ult; k++) {
       const f = l[k], n = n0 + k, tf = { formula: `IF(OR(C${n}="",D${n}=""),"",ROUND(C${n}*D${n},0))`, result: f ? total(f) : '' };
-      const vals = f ? [/^\d+$/.test(f.item) ? +f.item : f.item || null, f.nombre, N(f.cant) || null, N(f.valor) || null, tf, TIPOS[f.tipo] || TIPOS.electrico, f.obs || null] : [null, null, null, null, tf, null, null];
-      vals.forEach((v, j) => { const c = h.getCell(n, j + 1); c.value = v; c.font = j === 4 ? { ...F, bold: true } : j === 6 ? { ...F, size: 9, color: { argb: 'FF48525E' } } : F; c.border = borde; c.alignment = { vertical: 'middle', wrapText: j === 1 || j === 6, horizontal: j === 0 || j === 5 ? 'center' : undefined }; if (j === 3 || j === 4) c.numFmt = COP; });
+      const vals = f ? [/^\d+$/.test(f.item) ? +f.item : f.item || null, f.nombre, N(f.cant) || null, N(f.valor) || null, tf, TIPOS[f.tipo] || TIPOS.electrico, f.cat || null, f.obs || null] : [null, null, null, null, tf, null, null, null];
+      vals.forEach((v, j) => { const c = h.getCell(n, j + 1); c.value = v; c.font = j === 4 ? { ...F, bold: true } : j === 7 ? { ...F, size: 9, color: { argb: 'FF48525E' } } : F; c.border = borde; c.alignment = { vertical: 'middle', wrapText: j === 1 || j === 6 || j === 7, horizontal: j === 0 || j === 5 ? 'center' : undefined }; if (j === 3 || j === 4) c.numFmt = COP; });
       h.getCell(n, 6).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Eléctrico,Civil"'] };
-      if (f) h.getCell(n, 8).value = f.id;
+      if (f) h.getCell(n, 9).value = f.id;
     }
     const nt = ult + 1;
     h.getCell(nt, 2).value = 'TOTAL'; h.getCell(nt, 2).font = { ...F, bold: true };
     { const c = h.getCell(nt, 5); c.value = { formula: `SUM(E${n0}:E${ult})`, result: l.reduce((s, f) => s + total(f), 0) }; c.numFmt = COP; c.font = { ...F, bold: true }; }
     [['Eléctrico', 'electrico'], ['Civil', 'civil']].forEach(([t, k], i) => { const r = nt + 1 + i; h.getCell(r, 4).value = t; h.getCell(r, 4).font = F; const c = h.getCell(r, 5); c.value = { formula: `SUMIF(F${n0}:F${ult},"${t}",E${n0}:E${ult})`, result: l.filter((f) => f.tipo === k).reduce((s, f) => s + total(f), 0) }; c.numFmt = COP; c.font = F; });
-    for (let c = 1; c <= 7; c++) h.getCell(nt, c).border = { top: { style: 'medium' } };
+    for (let c = 1; c <= 8; c++) h.getCell(nt, c).border = { top: { style: 'medium' } };
     const buf = await wb.xlsx.writeBuffer();
     PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Compras-${PY.archivo(p.nombre)}.xlsx`);
   }
@@ -199,6 +203,7 @@ const PCMP = (() => {
             else if (t.startsWith('cant')) c.cant = c.cant || k;
             else if (t.startsWith('valor') && !t.includes('total') || t.startsWith('vr') && !t.includes('total') || t.startsWith('precio')) c.valor = c.valor || k;
             else if (t.startsWith('tipo')) c.tipo = c.tipo || k;
+            else if (t.startsWith('categ')) c.cat = c.cat || k;
             else if (t.startsWith('obs')) c.obs = c.obs || k;
             else if (t === 'id') c.id = k;
           });
@@ -213,7 +218,7 @@ const PCMP = (() => {
         const g = (k) => (k ? valor(r.getCell(k)) : '');
         const nombre = texto(g(col.nombre)); if (!nombre || /^total\b/i.test(nombre)) return;
         const id = texto(g(col.id)), ant = id && previas.get(id);
-        nuevas.push({ id: ant && !nuevas.some((x) => x.id === id) ? id : uid(), item: texto(g(col.item)).slice(0, 12), nombre: nombre.slice(0, 250), cant: red(Math.max(0, num(g(col.cant)))), valor: Math.round(Math.max(0, num(g(col.valor)))), tipo: col.tipo && texto(g(col.tipo)) ? tipoDe(g(col.tipo)) : (ant ? ant.tipo : 'electrico'), obs: col.obs ? texto(g(col.obs)).slice(0, 300) : (ant && ant.obs) || '' });
+        nuevas.push({ id: ant && !nuevas.some((x) => x.id === id) ? id : uid(), item: texto(g(col.item)).slice(0, 12), nombre: nombre.slice(0, 250), cant: red(Math.max(0, num(g(col.cant)))), valor: Math.round(Math.max(0, num(g(col.valor)))), tipo: col.tipo && texto(g(col.tipo)) ? tipoDe(g(col.tipo)) : (ant ? ant.tipo : 'electrico'), cat: col.cat ? texto(g(col.cat)).slice(0, 60) : (ant && ant.cat) || '', obs: col.obs ? texto(g(col.obs)).slice(0, 300) : (ant && ant.obs) || '' });
       });
       if (!nuevas.length) throw new Error('El archivo no trae filas con nombre.');
       if (lista().length && !confirm(`El archivo trae ${nuevas.length} compras y reemplaza las ${lista().length} actuales. ¿Cargarlo?`)) return;
@@ -223,7 +228,7 @@ const PCMP = (() => {
   }
 
   // Para el tablero del portal (sin observaciones)
-  const publico = (l) => (l || []).filter((f) => texto(f.nombre) && N(f.cant) * N(f.valor) > 0).map((f) => ({ i: String(f.item || ''), n: texto(f.nombre), c: N(f.cant), v: N(f.valor), t: f.tipo === 'civil' ? 'civil' : 'electrico' }));
+  const publico = (l) => (l || []).filter((f) => texto(f.nombre) && N(f.cant) * N(f.valor) > 0).map((f) => ({ i: String(f.item || ''), n: texto(f.nombre), c: N(f.cant), v: N(f.valor), t: f.tipo === 'civil' ? 'civil' : 'electrico', k: texto(f.cat).slice(0, 60) }));
 
   return { pintar, publico, TIPOS };
 })();

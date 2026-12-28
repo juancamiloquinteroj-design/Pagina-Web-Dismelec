@@ -476,3 +476,10 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 @media (max-width:700px){.pc-cmp-kpis{grid-template-columns:minmax(0,1fr)}}
 .pc-cmp-det input{width:100%;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit}
 .pc-cmp-det :is(th,td):last-child{padding-left:22px;white-space:nowrap}
+.pmc-ca{width:150px}
+.pc-cmp-cats{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pc-cmp-cats>span{font-size:12px;font-weight:600;color:var(--muted);margin-right:4px}
+.pc-cmp-cats button{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--border);background:none;color:var(--body);border-radius:999px;padding:5px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:baseline}
+.pc-cmp-cats button small{font-weight:400;color:var(--muted);font-size:11px}
+.pc-cmp-cats button[aria-pressed=true]{background:var(--blue-600);border-color:var(--blue-600);color:#fff}.pc-cmp-cats button[aria-pressed=true] small{color:#dbe7f6}
+.pc-cmp-det :is(th,td):nth-child(6){padding-left:22px;white-space:nowrap}
