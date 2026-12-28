@@ -365,18 +365,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const mini = (s) => `<svg class="pc-mg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
     const barra = (pct, rojo) => `<div class="pc-barra g"><i style="width:${Math.max(0, Math.min(100, pct))}%${rojo ? ';background:#c0392b' : ''}"></i></div>`;
     const hab = p.jornada === 'cal' ? '' : ' hábiles';
-    // 1) Tiempo de obra: desde la fecha de inicio de obra del proyecto (o el inicio del cronograma)
-    const ini = PY.esIso((p.datos || {}).inicio_obra) ? p.datos.inicio_obra : r.inicio;
-    if (ini) {
-      const van = r.hoy < ini ? 0 : PY.dias(ini, r.hoy, p.jornada);
-      let graf = '';
-      if (r.fin && !r.abierto && r.fin > ini) {
-        const tot = Math.max(1, PY.dias(ini, r.fin, p.jornada)), a = PY.ms(ini), b = PY.ms(r.fin), N = 30;
-        graf = mini(Array.from({ length: N }, (_, i) => { const h = Math.max(4, H * PY.avancePlan(p, PY.iso(a + (b - a) * (i + 1) / N)) / 100); return `<rect x="${i * W / N}" y="${H - h}" width="${W / N - 2}" height="${h}" rx="1" fill="${(i + 1) / N <= Math.min(1, van / tot) + 1e-9 ? C.azul : C.pista}"/>`; }).join(''));
-      }
-      const pie = r.real >= 100 ? 'Obra terminada' : r.fin && !r.abierto ? (r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `Entrega estimada: ${PY.fLarga(r.fin)}`) : 'Entrega por definir';
-      k.push(`<div class="pc-kpi"><span>Tiempo de obra</span><strong>${r.hoy < ini ? 'Por iniciar' : `${PY.plural(van, 'día')}${hab}`}</strong><small>${r.hoy < ini ? 'Inicia' : 'Desde'} el ${PY.fLarga(ini)}</small><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${graf}</div>`);
-    } else k.push('<div class="pc-kpi"><span>Tiempo de obra</span><strong>Por iniciar</strong><small>Fecha de inicio por definir</small></div>');
+    // 1) Tiempo de construcción: fechas, días y avance de la etapa "Construcción" del cronograma
+    const ec = (p.etapas || []).find((e) => /construcc/i.test(String(e.nombre || '')));
+    const T = '<span>Tiempo de construcción</span>';
+    if (ec) {
+      const st = PY.estadoEtapa(ec, r.hoy), av = Math.max(0, Math.min(100, PY.num(ec.avance)));
+      const ci = PY.esIso(ec.inicio) ? ec.inicio : '', cf = PY.esIso(ec.fin) ? ec.fin : '';
+      const total = (ci && cf ? PY.dias(ci, cf, p.jornada) : 0) || Math.max(0, Math.round(PY.num(ec.dias)));
+      const van = ci && r.hoy >= ci ? Math.min(total || Infinity, PY.dias(ci, cf && r.hoy > cf ? cf : r.hoy, p.jornada)) : 0;
+      const fechas = ci ? (cf ? `Del ${PY.fLarga(ci)} al ${PY.fLarga(cf)}` : `Desde el ${PY.fLarga(ci)}`) : 'Fechas por definir';
+      const dur = total ? `Duración: ${PY.plural(total, 'día')}${hab}` : '';
+      let fuerte;
+      if (av >= 100) fuerte = 'Terminada';
+      else if (av > 0 || (ci && r.hoy >= ci)) fuerte = total ? `Día ${van} de ${total}` : `${PY.plural(van, 'día')}${hab}`;
+      else fuerte = 'Por iniciar';
+      k.push(`<div class="pc-kpi">${T}<strong>${fuerte}</strong><small>${fechas}</small>${barra(av)}<small>Avance ${PY.pct(av, 1)} · ${st.t}${dur ? ` · ${dur}` : ''}</small></div>`);
+    } else k.push(`<div class="pc-kpi">${T}<strong>Por definir</strong><small>La etapa de construcción aún no está programada</small></div>`);
     // 2) Materiales de obra: lo que ya llegó a la obra según las órdenes de compra
     if (PY.ve(p, 'presupuesto')) {
       const g = d.compras;
