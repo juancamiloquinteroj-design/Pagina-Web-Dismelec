@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resumen: (v) => `<div class="pc-kpis" id="pc-kpis"></div>
       <div class="pc-par">${tarjeta('Línea de tiempo y estado del proyecto', RUTA, { acc: ir('tiempo', 'Ver cronograma') })}
       ${hayLegal() ? tarjeta('Legalización ante el operador de red', LEGAL, { acc: ir('legal', 'Ver trámites') }) : ''}</div>
-      ${v('presupuesto') ? tarjeta('Gastos en materiales', '<div id="pc-mat-res" class="pc-mat"></div>', { clase: 'pc-6', acc: ir('presupuesto', 'Ver detalle') }) : ''}
+      ${v('presupuesto') ? tarjeta('Materiales de obra', '<div id="pc-mat-res" class="pc-mat"></div>', { clase: 'pc-6', acc: ir('presupuesto', 'Ver detalle') }) : ''}
       ${v('avances') ? tarjeta('Galería de avances', '<div id="pc-galeria"></div>', { clase: 'pc-6', acc: ir('avances', 'Ver todo') + ALBUM }) : ''}
       ${v('presupuesto') && v('avances') ? '' : tarjeta('Avance planeado y real', CURVA, { clase: v('presupuesto') || v('avances') ? 'pc-6' : '', ley: LEY_CURVA, acc: png('curva') })}
       ${tarjeta('Datos del proyecto', '<div id="pc-ficha"></div>', { id: 'pc-ficha-card' })}`,
@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
       ${tarjeta('Cronograma de legalización', '<div id="pc-gantt-legal" class="pc-graf anim"></div>', { acc: png('legal') })}`,
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
-      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Gastos en materiales', '<div id="pc-mat" class="pc-mat"></div>')}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
+      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Materiales de obra', '<div id="pc-mat" class="pc-mat"></div>')}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
     avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
     solar: () => `<div class="so-pc">${solares().length > 1 ? `<div class="pc-seg">${solares().map((x) => `<button type="button" data-solar="${PY.esc(x.id)}" aria-pressed="${x.id === solarDe().id}">${PY.esc(x.nombre)}</button>`).join('')}</div>` : ''}<p>${PY.esc(solarDe().nombre)}, versión ${PY.esc(solarDe().version)}, publicado el ${PY.fLarga(solarDe().fecha)}</p><button type="button" class="pc-mini" data-solar-excel>Descargar Excel</button></div>
       <div class="pc-kpis so-kpis" data-so="kpis"></div>
@@ -377,16 +377,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const pie = r.real >= 100 ? 'Obra terminada' : r.fin && !r.abierto ? (r.restan < 0 ? `${PY.plural(-r.restan, 'día')}${hab} de atraso` : `Entrega estimada: ${PY.fLarga(r.fin)}`) : 'Entrega por definir';
       k.push(`<div class="pc-kpi"><span>Tiempo de obra</span><strong>${r.hoy < ini ? 'Por iniciar' : `${PY.plural(van, 'día')}${hab}`}</strong><small>${r.hoy < ini ? 'Inicia' : 'Desde'} el ${PY.fLarga(ini)}</small><small class="${r.real < 100 && r.restan < 0 ? 'tarde' : ''}">${pie}</small>${graf}</div>`);
     } else k.push('<div class="pc-kpi"><span>Tiempo de obra</span><strong>Por iniciar</strong><small>Fecha de inicio por definir</small></div>');
-    // 2) Gastos en materiales en obra: lo que ya llegó a la obra según las órdenes de compra
+    // 2) Materiales de obra: lo que ya llegó a la obra según las órdenes de compra
     if (PY.ve(p, 'presupuesto')) {
       const g = d.compras;
       if (g && (g.comprometido || g.recibido)) {
         const pct = g.comprometido ? (100 * g.recibido) / g.comprometido : 0;
-        k.push(`<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong title="${PY.plata(g.recibido)}">${PY.plata(g.recibido)}</strong><small>Material recibido en obra</small>${barra(pct)}<small>Comprometido en ${(g.ordenes || 0) === 1 ? '1 orden' : `${g.ordenes || 0} órdenes`}: <b>${PY.plata(g.comprometido)}</b></small></div>`);
+        k.push(`<div class="pc-kpi"><span>Materiales de obra</span><strong title="${PY.plata(g.recibido)}">${PY.plata(g.recibido)}</strong><small>Material recibido en obra</small>${barra(pct)}<small>Comprometido en ${(g.ordenes || 0) === 1 ? '1 orden' : `${g.ordenes || 0} órdenes`}: <b>${PY.plata(g.comprometido)}</b></small></div>`);
       } else {
         const lc = ((d.presupuesto || {}).compras) || [], tc = lc.reduce((s2, x) => s2 + Math.round(PY.num(x.c) * PY.num(x.v)), 0);
-        k.push(tc ? `<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong title="${PY.plata(tc)}">${PY.plata(tc)}</strong><small>Total comprado · ${lc.length} ${lc.length === 1 ? 'ítem' : 'ítems'}</small></div>`
-          : `<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong>${PY.plata(0)}</strong><small>Aún no hay compras de material registradas</small></div>`);
+        k.push(tc ? `<div class="pc-kpi"><span>Materiales de obra</span><strong title="${PY.plata(tc)}">${PY.plata(tc)}</strong><small>Total comprado · ${lc.length} ${lc.length === 1 ? 'ítem' : 'ítems'}</small></div>`
+          : `<div class="pc-kpi"><span>Materiales de obra</span><strong>${PY.plata(0)}</strong><small>Aún no hay compras de material registradas</small></div>`);
       }
     }
     // 3) Avance físico en obra y lo que falta para terminar
@@ -520,7 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${col}" stroke-width="22" stroke-dasharray="${largo} ${L}" stroke-dashoffset="${-ac}" transform="rotate(-90 70 70)"><title>${PY.esc(x.n)}: ${PY.plata(x.v)} (${PY.pct(100 * f, 1)})</title></circle>`;
       ac += L * f; x.col = col; return s;
     }).join('');
-    el.innerHTML = `<div class="pc-mat-dona"><svg viewBox="0 0 140 140" width="170" height="170" role="img" aria-label="Gastos en materiales: ${PY.plata(m.total)}">${arcos}<text x="70" y="66" text-anchor="middle" font-size="10" fill="${C.suave}">Total</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.plataM(m.total)}</text></svg></div>
+    el.innerHTML = `<div class="pc-mat-dona"><svg viewBox="0 0 140 140" width="170" height="170" role="img" aria-label="Materiales de obra: ${PY.plata(m.total)}">${arcos}<text x="70" y="66" text-anchor="middle" font-size="10" fill="${C.suave}">Total</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.plataM(m.total)}</text></svg></div>
       <table class="pc-tabla"><thead><tr><th>Material</th><th class="n">Valor</th><th class="n">%</th></tr></thead><tbody>${partes.map((x) => `<tr><td><i class="pc-mat-c" style="background:${x.col}"></i>${PY.esc(x.n)}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.pct(100 * x.v / m.total, 1)}</td></tr>`).join('')}
       <tr class="t"><td>Total</td><td class="n">${PY.plata(m.total)}</td><td class="n">100 %</td></tr></tbody></table>`;
   }
