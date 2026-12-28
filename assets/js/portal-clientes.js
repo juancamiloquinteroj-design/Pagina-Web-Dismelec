@@ -390,8 +390,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     // 3) Avance físico en obra y lo que falta para terminar
-    const dif = Math.round(r.dif * 10) / 10, falta = Math.max(0, 100 - r.real);
-    k.push(`<div class="pc-kpi"><span>Avance físico en obra</span><strong>${PY.pct(r.real, 1)}</strong>${barra(r.real)}<small class="${falta ? '' : 'ok'}">${falta ? `Falta ${PY.pct(falta, 1)} para terminar` : 'Obra terminada'}</small><small>Planeado a hoy: ${PY.pct(r.plan, 1)}${r.inicio ? ` <b class="${dif < -2 ? 'tarde' : dif >= 0 ? 'ok' : ''}">(${dif > 0 ? '+' : ''}${dif.toLocaleString('es-CO')} puntos)</b>` : ''}</small></div>`);
+    const falta = Math.max(0, 100 - r.real);
+    k.push(`<div class="pc-kpi"><span>Avance físico en obra</span><strong>${PY.pct(r.real, 1)}</strong>${barra(r.real)}<small class="${falta ? '' : 'ok'}">${falta ? `Falta ${PY.pct(falta, 1)} para terminar` : 'Obra terminada'}</small></div>`);
     $('pc-kpis').innerHTML = k.join('');
   }
 
