@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
       ${tarjeta('Cronograma de legalización', '<div id="pc-gantt-legal" class="pc-graf anim"></div>', { acc: png('legal') })}`,
     presupuesto: () => `${tarjeta('Estado del presupuesto', PRESU, { clase: 'pc-6', ley: LEY_BARRAS, acc: png('barras') })}
-      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Materiales de obra', '<div id="pc-mat" class="pc-mat"></div>')}${tarjeta('Detalle por rubro', '<div id="pc-rubros" class="pa-scroll"></div>')}`,
+      ${tarjeta('Pagos', '<div id="pc-pagos"></div>', { clase: 'pc-6' })}${tarjeta('Materiales de obra', '<div id="pc-mat" class="pc-mat"></div>')}`,
     avances: () => tarjeta('Avances y registro fotográfico', '<div id="pc-avances"></div>', { acc: ALBUM }),
     solar: () => `<div class="so-pc">${solares().length > 1 ? `<div class="pc-seg">${solares().map((x) => `<button type="button" data-solar="${PY.esc(x.id)}" aria-pressed="${x.id === solarDe().id}">${PY.esc(x.nombre)}</button>`).join('')}</div>` : ''}<p>${PY.esc(solarDe().nombre)}, versión ${PY.esc(solarDe().version)}, publicado el ${PY.fLarga(solarDe().fecha)}</p><button type="button" class="pc-mini" data-solar-excel>Descargar Excel</button></div>
       <div class="pc-kpis so-kpis" data-so="kpis"></div>
