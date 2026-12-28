@@ -448,35 +448,48 @@ document.addEventListener('DOMContentLoaded', () => {
   // Tablero de compras realizadas: totales por tipo, filtro, torta y detalle
   const cmp = { t: '', q: '', k: '' };
   function dona(partes, tot, etiqueta) {
-    const C = PY.colores(), R = 52, L = 2 * Math.PI * R; let ac = 0;
-    const arcos = partes.map((x) => { const f = tot ? x.v / tot : 0, largo = Math.max(0, L * f - (partes.length > 1 ? 2 : 0)); const s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x.col}" stroke-width="22" stroke-dasharray="${largo} ${L}" stroke-dashoffset="${-ac}" transform="rotate(-90 70 70)"><title>${PY.esc(x.n)}: ${PY.plata(x.v)} (${PY.pct(100 * f, 1)})</title></circle>`; ac += L * f; return s; }).join('');
-    return `<svg viewBox="0 0 140 140" width="170" height="170" role="img" aria-label="${PY.esc(etiqueta)}: ${PY.plata(tot)}">${arcos}<text x="70" y="66" text-anchor="middle" font-size="10" fill="${C.suave}">${PY.esc(etiqueta)}</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.plataM(tot)}</text></svg>`;
+    const C = PY.colores(), R = 54, L = 2 * Math.PI * R; let ac = 0;
+    const arcos = partes.map((x) => { const f = tot ? x.v / tot : 0, largo = Math.max(0, L * f - (partes.length > 1 ? 1.5 : 0)); const s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x.col}" stroke-width="20" stroke-dasharray="${largo} ${L}" stroke-dashoffset="${-ac}" transform="rotate(-90 70 70)"><title>${PY.esc(x.n)}: ${PY.plata(x.v)} (${PY.pct(100 * f, 1)})</title></circle>`; ac += L * f; return s; }).join('');
+    return `<svg viewBox="0 0 140 140" width="240" height="240" role="img" aria-label="${PY.esc(etiqueta)}: ${PY.plata(tot)}">${arcos}<text x="70" y="64" text-anchor="middle" font-size="8.5" fill="${C.suave}">${PY.esc(etiqueta)}</text><text x="70" y="80" text-anchor="middle" font-size="13" font-weight="700" font-family="Poppins,Inter,sans-serif" fill="${C.tinta}">${PY.plataM(tot)}</text></svg>`;
   }
+  // Tablero de compras: cifras en una franja, filtros desplegables (tipo y categoría) y buscador,
+  // torta con lo filtrado y el detalle.
   function pintarCompras(el, l) {
     const osc = document.documentElement.dataset.theme === 'dark', pal = osc ? MAT_OSCURO : MAT_CLARO, gris = osc ? '#6f7a86' : '#9aa5b1';
-    const TT = { electrico: 'Eléctrico', civil: 'Civil' }, COLT = { electrico: pal[0], civil: pal[1] };
+    const TT = { electrico: 'Eléctrico', civil: 'Civil' }, COLT = { electrico: pal[0], civil: pal[1] }, E = PY.esc;
     const tot = (x) => Math.round(PY.num(x.c) * PY.num(x.v)), suma = (a) => a.reduce((s, x) => s + tot(x), 0);
-    const todo = suma(l), porT = { electrico: suma(l.filter((x) => x.t === 'electrico')), civil: suma(l.filter((x) => x.t === 'civil')) };
+    const sin = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const cats = [...new Set(l.map((x) => x.k || '').filter(Boolean))].sort((a, z) => a.localeCompare(z, 'es')), sinCat = l.some((x) => !x.k);
     if (cmp.k && cmp.k !== '~' && !cats.includes(cmp.k)) cmp.k = '';
-    const sel = l.filter((x) => (!cmp.t || x.t === cmp.t) && (!cmp.k || (cmp.k === '~' ? !x.k : x.k === cmp.k))), b = cmp.q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-    const det = sel.filter((x) => !b || `${x.i} ${x.n}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(b));
+    const enCat = (x, k = cmp.k) => !k || (k === '~' ? !x.k : x.k === k), enTipo = (x, t = cmp.t) => !t || x.t === t;
+    const sel = l.filter((x) => enTipo(x) && enCat(x)), b = sin(cmp.q), det = sel.filter((x) => !b || sin(`${x.i} ${x.n} ${x.k || ''}`).includes(b));
+    const todo = suma(l), porT = { electrico: suma(l.filter((x) => x.t === 'electrico')), civil: suma(l.filter((x) => x.t === 'civil')) }, totSel = suma(sel);
     let partes;
     if (!cmp.t && !cmp.k) partes = Object.keys(TT).filter((k) => porT[k]).map((k) => ({ n: TT[k], v: porT[k], col: COLT[k] }));
-    else { const g = [...sel].sort((x, y) => tot(y) - tot(x)), r = g.slice(7).reduce((s, x) => s + tot(x), 0); partes = [...g.slice(0, 7).map((x, i) => ({ n: x.n, v: tot(x), col: pal[(i + (cmp.t === 'civil' ? 1 : 0)) % pal.length] })), ...(r ? [{ n: `Otros (${g.length - 7})`, v: r, col: gris }] : [])]; }
-    const totSel = suma(sel);
+    else { const g = [...sel].sort((x, y) => tot(y) - tot(x)), r = g.slice(7).reduce((s, x) => s + tot(x), 0); partes = [...g.slice(0, 7).map((x, i) => ({ n: x.n, v: tot(x), col: pal[i % pal.length] })), ...(r ? [{ n: `Otros (${g.length - 7})`, v: r, col: gris }] : [])]; }
+    const nomFiltro = [cmp.t ? TT[cmp.t] : '', cmp.k ? (cmp.k === '~' ? 'Sin categoría' : cmp.k) : ''].filter(Boolean).join(' · ');
+    const op = (v, t, actual) => `<option value="${E(v)}"${v === actual ? ' selected' : ''}>${E(t)}</option>`;
     el.className = 'pc-cmp';
-    el.innerHTML = `<div class="pc-cmp-kpis">${[['', 'Total comprado', todo], ['electrico', 'Eléctrico', porT.electrico], ['civil', 'Civil', porT.civil]].map(([k, t, v]) => `<button type="button" class="pc-cmp-kpi${cmp.t === k ? ' on' : ''}" data-cmp-t="${k}" aria-pressed="${cmp.t === k}">${k ? `<i style="background:${COLT[k]}"></i>` : ''}<span>${t}</span><strong>${PY.plata(v)}</strong><small>${k ? (todo ? PY.pct(100 * v / todo, 1) : '--') : `${l.length} ${l.length === 1 ? 'ítem' : 'ítems'}`}</small></button>`).join('')}</div>
-      ${cats.length ? `<div class="pc-cmp-cats" role="group" aria-label="Categoría"><span>Categoría</span>${[['', 'Todas'], ...cats.map((c) => [c, c]), ...(sinCat ? [['~', 'Sin categoría']] : [])].map(([k, t]) => `<button type="button" data-cmp-k="${PY.esc(k)}" aria-pressed="${cmp.k === k}">${PY.esc(t)}<small>${PY.plataM(suma(l.filter((x) => (!cmp.t || x.t === cmp.t) && (!k || (k === '~' ? !x.k : x.k === k)))))}</small></button>`).join('')}</div>` : ''}
-      <div class="pc-mat">${partes.length ? `<div class="pc-mat-dona">${dona(partes, totSel, cmp.k ? (cmp.k === '~' ? 'Sin categoría' : cmp.k).slice(0, 18) : cmp.t ? TT[cmp.t] : 'Total')}</div>` : '<p class="py-vacio">Sin compras de este tipo.</p>'}
-      <table class="pc-tabla"><thead><tr><th>${cmp.t || cmp.k ? 'Lo de más valor' : 'Tipo'}</th><th class="n">Valor</th><th class="n">%</th></tr></thead><tbody>${partes.map((x) => `<tr><td><i class="pc-mat-c" style="background:${x.col}"></i>${PY.esc(x.n)}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.pct(totSel ? 100 * x.v / totSel : 0, 1)}</td></tr>`).join('')}<tr class="t"><td>Total</td><td class="n">${PY.plata(totSel)}</td><td class="n">100 %</td></tr></tbody></table></div>
-      <div class="pc-cmp-det"><input type="search" placeholder="Buscar en las compras" value="${PY.esc(cmp.q)}" data-cmp-q aria-label="Buscar en las compras">
-      <div class="pa-scroll"><table class="pc-tabla"><thead><tr><th>Item</th><th>Nombre</th><th class="n">Cantidad</th><th class="n">Valor con IVA</th><th class="n">Total</th><th>Tipo</th>${cats.length ? '<th>Categoría</th>' : ''}</tr></thead><tbody>${det.map((x) => `<tr><td>${PY.esc(x.i)}</td><td>${PY.esc(x.n)}</td><td class="n">${PY.num(x.c).toLocaleString('es-CO', { maximumFractionDigits: 2 })}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.plata(tot(x))}</td><td><i class="pc-mat-c" style="background:${COLT[x.t]}"></i>${TT[x.t]}</td>${cats.length ? `<td>${PY.esc(x.k || '—')}</td>` : ''}</tr>`).join('') || '<tr><td colspan="7" class="py-vacio">Nada coincide con la búsqueda.</td></tr>'}
-      <tr class="t"><td></td><td>Total${b || cmp.t || cmp.k ? ' de lo filtrado' : ''}</td><td></td><td></td><td class="n">${PY.plata(suma(det))}</td><td></td>${cats.length ? '<td></td>' : ''}</tr></tbody></table></div></div>`;
+    el.innerHTML = `<div class="pc-cmp-barra">
+        <dl class="pc-cmp-cifras"><div><dt>Total comprado</dt><dd>${PY.plata(todo)}</dd><small>${l.length} ${l.length === 1 ? 'ítem' : 'ítems'}</small></div>
+        ${Object.keys(TT).map((k) => `<div><dt><i style="background:${COLT[k]}"></i>${TT[k]}</dt><dd>${PY.plata(porT[k])}</dd><small>${todo ? PY.pct(100 * porT[k] / todo, 1) : '--'}</small></div>`).join('')}
+        ${cmp.t || cmp.k ? `<div class="sel"><dt>Filtrado</dt><dd>${PY.plata(totSel)}</dd><small>${sel.length} ${sel.length === 1 ? 'ítem' : 'ítems'}</small></div>` : ''}</dl>
+        <div class="pc-cmp-filtros">
+          <label>Tipo<select data-cmp-sel="t">${op('', 'Todos', cmp.t)}${Object.keys(TT).map((k) => op(k, `${TT[k]} (${PY.plataM(suma(l.filter((x) => x.t === k && enCat(x))))})`, cmp.t)).join('')}</select></label>
+          ${cats.length ? `<label>Categoría<select data-cmp-sel="k">${op('', 'Todas', cmp.k)}${cats.map((c) => op(c, `${c} (${PY.plataM(suma(l.filter((x) => x.k === c && enTipo(x))))})`, cmp.k)).join('')}${sinCat ? op('~', `Sin categoría (${PY.plataM(suma(l.filter((x) => !x.k && enTipo(x))))})`, cmp.k) : ''}</select></label>` : ''}
+          <label>Buscar<input type="search" placeholder="Nombre o ítem" value="${E(cmp.q)}" data-cmp-q></label>
+          ${cmp.t || cmp.k || cmp.q ? '<button type="button" class="pc-mini" data-cmp-limpiar>Quitar filtros</button>' : ''}
+        </div></div>
+      <div class="pc-cmp-graf">${partes.length ? `<div class="pc-mat-dona">${dona(partes, totSel, (nomFiltro || 'Total').slice(0, 22))}</div>` : '<p class="py-vacio">Sin compras con estos filtros.</p>'}
+      <table class="pc-tabla"><thead><tr><th>${cmp.t || cmp.k ? 'Lo de más valor' : 'Tipo'}</th><th class="n">Valor</th><th class="n">%</th></tr></thead><tbody>${partes.map((x) => `<tr><td><i class="pc-mat-c" style="background:${x.col}"></i>${E(x.n)}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.pct(totSel ? 100 * x.v / totSel : 0, 1)}</td></tr>`).join('')}<tr class="t"><td>Total${nomFiltro ? ` · ${E(nomFiltro)}` : ''}</td><td class="n">${PY.plata(totSel)}</td><td class="n">100 %</td></tr></tbody></table></div>
+      <div class="pc-cmp-det pa-scroll"><table class="pc-tabla"><thead><tr><th>Item</th><th>Nombre</th><th class="n">Cantidad</th><th class="n">Valor con IVA</th><th class="n">Total</th><th>Tipo</th>${cats.length ? '<th>Categoría</th>' : ''}</tr></thead><tbody>${det.map((x) => `<tr><td>${E(x.i)}</td><td>${E(x.n)}</td><td class="n">${PY.num(x.c).toLocaleString('es-CO', { maximumFractionDigits: 2 })}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.plata(tot(x))}</td><td><i class="pc-mat-c" style="background:${COLT[x.t]}"></i>${TT[x.t]}</td>${cats.length ? `<td>${E(x.k || '—')}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${cats.length ? 7 : 6}" class="py-vacio">Nada coincide con la búsqueda.</td></tr>`}
+      <tr class="t"><td></td><td>Total${b || nomFiltro ? ' de lo filtrado' : ''}</td><td></td><td></td><td class="n">${PY.plata(suma(det))}</td><td></td>${cats.length ? '<td></td>' : ''}</tr></tbody></table></div>`;
     if (!el.dataset.oye) {
       el.dataset.oye = '1';
-      el.addEventListener('click', (ev) => { const k = ev.target.closest('[data-cmp-t]'), c = ev.target.closest('[data-cmp-k]'); if (k) cmp.t = k.dataset.cmpT; if (c) cmp.k = c.dataset.cmpK; if (k || c) pintarCompras(el, ((d.presupuesto || {}).compras) || []); });
-      el.addEventListener('input', (ev) => { if (ev.target.matches('[data-cmp-q]')) { cmp.q = ev.target.value; const pos = ev.target.selectionStart; pintarCompras(el, ((d.presupuesto || {}).compras) || []); const i = el.querySelector('[data-cmp-q]'); i.focus(); i.setSelectionRange(pos, pos); } });
+      const otra = () => pintarCompras(el, ((d.presupuesto || {}).compras) || []);
+      el.addEventListener('change', (ev) => { const s2 = ev.target.closest('[data-cmp-sel]'); if (s2) { cmp[s2.dataset.cmpSel] = s2.value; otra(); } });
+      el.addEventListener('click', (ev) => { if (ev.target.closest('[data-cmp-limpiar]')) { cmp.t = ''; cmp.k = ''; cmp.q = ''; otra(); } });
+      el.addEventListener('input', (ev) => { if (ev.target.matches('[data-cmp-q]')) { cmp.q = ev.target.value; const pos = ev.target.selectionStart; otra(); const i2 = el.querySelector('[data-cmp-q]'); i2.focus(); i2.setSelectionRange(pos, pos); } });
     }
   }
   function pintarMateriales(el, m) {
