@@ -108,43 +108,57 @@ const PMAT = (() => {
   }
 
   // ------------------------------------------------------------ Excel
-  const AZUL = 'FF1F4E79', CLARO = 'FFEEF5FB', COP = '"$" #,##0', fuente = { name: 'Arial', size: 10 };
+  const COP = '"$" #,##0';
   const letra = (n) => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
   async function excel() {
     await PY.libreria('assets/vendor/exceljs.min.js');
     const p = C.A.p, wb = new window.ExcelJS.Workbook(), cs = cols(), enc = M().enc || [], l = filas();
     wb.creator = 'DISMELEC Ingenieros SAS';
-    // Arriba, los rótulos de las estructuras (como la lista de obra); si no hay, título y proyecto
-    const fc = Math.max(enc.length, 3) + 1, k0 = 4, kC = k0 + cs.length, kV = kC + 1, kT = kV + 1, kO = kT + 1, kI = kO + 1;
-    const h = wb.addWorksheet('Materiales', { views: [{ state: 'frozen', ySplit: fc, xSplit: 3 }], pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${fc}:${fc}` }, headerFooter: { oddFooter: '&L&8DISMELEC INGENIEROS SAS&R&8Página &P de &N' } });
-    h.columns = [{ width: 7 }, { width: 56 }, { width: 10 }, ...cs.map(() => ({ width: 13 })), { width: 12 }, { width: 15 }, { width: 17 }, { width: 40 }, { width: 2, hidden: true }];
-    h.getCell(1, 1).value = `LISTA DE MATERIALES · ${String(p.nombre || '').toUpperCase()}`;
-    h.mergeCells(1, 1, fc - 1, 2);
-    h.getCell(1, 1).font = { name: 'Arial', size: 12, bold: true, color: { argb: AZUL } }; h.getCell(1, 1).alignment = { vertical: 'middle', wrapText: true };
-    enc.forEach((e, i) => { const c = h.getCell(1 + i, 3); c.value = e; c.font = { ...fuente, bold: true, size: 9 }; c.alignment = { wrapText: true, vertical: 'middle' }; });
-    cs.forEach((c, j) => enc.forEach((e, i) => { const x = h.getCell(1 + i, k0 + j); x.value = c.v[i] === '' || c.v[i] == null ? null : c.v[i]; x.font = { ...fuente, size: 9, bold: i === 0 }; x.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CLARO } }; x.border = { left: { style: 'thin', color: { argb: 'FFCDD6E0' } } }; }));
-    if (enc.length) h.getRow(2).height = 42;
-    const cab = h.getRow(fc);
-    cab.values = ['ITEM', 'DESCRIPCIÓN', 'UNIDAD', ...cs.map(() => 'CANTIDAD'), cs.length ? 'CANTIDAD TOTAL' : 'CANTIDAD', 'VALOR UNITARIO', 'TOTAL', 'OBSERVACIÓN', 'id'];
-    cab.height = 22;
-    cab.eachCell((c, n) => { if (n >= kI) return; c.font = { ...fuente, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } }; c.alignment = { vertical: 'middle', horizontal: n > 3 && n < kO ? 'center' : 'left', wrapText: true }; });
-    // 30 filas de más con las fórmulas listas, para escribir materiales nuevos
-    const n0 = fc + 1, ult = n0 + l.length + 29, LC = letra(kC), LV = letra(kV);
-    for (let k = 0; n0 + k <= ult; k++) {
-      const f = l[k], r = h.getRow(n0 + k), n = n0 + k;
-      if (f) { r.getCell(1).value = /^\d+$/.test(f.item) ? +f.item : f.item; r.getCell(2).value = f.desc; r.getCell(3).value = f.und || ''; cs.forEach((c, j) => { const v = N((f.q || {})[c.id]); r.getCell(k0 + j).value = v || null; }); r.getCell(kV).value = N(f.valor) || null; r.getCell(kO).value = f.obs || ''; r.getCell(kI).value = f.id; }
-      r.getCell(kC).value = cs.length ? { formula: `SUM(${letra(k0)}${n}:${letra(kC - 1)}${n})`, result: f ? cantDe(f) : 0 } : (f ? N(f.cant) : null);
-      r.getCell(kT).value = { formula: `IF(${LV}${n}="","",ROUND(${LC}${n}*${LV}${n},0))`, result: f && N(f.valor) ? total(f) : '' };
-      for (let c = 1; c < kI; c++) { const x = r.getCell(c); x.font = c === kC || c === kT ? { ...fuente, bold: true } : fuente; x.border = { bottom: { style: 'thin', color: { argb: 'FFE3E8EF' } } }; x.alignment = { vertical: 'top', wrapText: c === 2 || c === kO, horizontal: c === 1 || c === 3 ? 'center' : undefined }; if (c > 3 && c <= kC) x.numFmt = '#,##0.##'; }
-      r.getCell(kV).numFmt = COP; r.getCell(kT).numFmt = COP;
+    // Mismo formato de la lista de materiales de obra: título a la izquierda, rótulos
+    // (NODO EH, TIPO DE ESTRUCTURA, GPS) en la columna Unidad y cada estructura en su columna.
+    const L = Math.max(enc.length, 2), fc = L + 1, k0 = 4, kC = k0 + cs.length, kV = kC + 1, kT = kV + 1, kO = kT + 1, kI = kO + 1;
+    const h = wb.addWorksheet('MATERIALES', { views: [{ state: 'frozen', ySplit: fc }], pageSetup: { paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `1:${fc}` } });
+    h.columns = [{ width: 8 }, { width: 54 }, { width: 17 }, ...cs.map((c) => ({ width: Math.min(22, Math.max(14, ...String(c.v[0] || '').split(' ').map((w) => w.length + 3))) })), { width: 14 }, { width: 16 }, { width: 17 }, { width: 40 }, { width: 2, hidden: true }];
+    const F = { name: 'Arial', size: 11 }, fino = { style: 'thin' }, borde = { top: fino, left: fino, bottom: fino, right: fino }, centro = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    const pon = (r, c, v, o = {}) => { const x = h.getCell(r, c); if (v !== undefined) x.value = v; x.font = { ...F, ...(o.font || {}) }; x.alignment = o.al || centro; x.border = borde; if (o.fmt) x.numFmt = o.fmt; return x; };
+    const comoNum = (t) => (/^\d+([.,]\d+)?$/.test(String(t)) ? +String(t).replace(',', '.') : t);
+    // título (filas de arriba menos la última, como en la lista de obra)
+    const filT = L >= 3 ? L - 1 : L;
+    pon(1, 1, M().titulo || `LISTA DE MATERIALES PROYECTO ${String(p.nombre || '').toUpperCase()}`, { font: { size: 12, bold: true } });
+    for (let r = 1; r <= L; r++) { pon(r, 1); pon(r, 2); }
+    h.mergeCells(1, 1, filT, 2);
+    for (let r = 1; r <= L; r++) pon(r, 3, enc[r - 1] || null);
+    cs.forEach((c, j) => {
+      for (let r = 1; r <= L; r++) pon(r, k0 + j, c.v[r - 1] === '' || c.v[r - 1] == null ? null : comoNum(c.v[r - 1]));
+      if (L >= 2 && c.v[0] && !c.v[1]) h.mergeCells(1, k0 + j, 2, k0 + j);  // nombre largo que ocupa las dos filas
+    });
+    for (let r = 1; r <= L; r++) [kC, kV, kT, kO].forEach((k) => pon(r, k, null));
+    if (cs.length) { pon(1, kC, 'CANTIDAD TOTAL', { font: { size: 12, bold: true } }); h.mergeCells(1, kC, Math.min(2, L), kC); }
+    h.getRow(1).height = 44.25; if (L >= 2) h.getRow(2).height = 77.25;
+    ['ITEM', 'DESCRIPCIÓN', 'UNIDAD', ...cs.map(() => 'CANTIDAD'), 'CANTIDAD', 'VALOR UNITARIO', 'TOTAL', 'OBSERVACIÓN'].forEach((t, k) => pon(fc, k + 1, t, { font: { bold: true, size: k + 1 === kC ? 12 : 11 } }));
+    h.getCell(fc, kI).value = 'id';
+    const n0 = fc + 1, ult = n0 + l.length - 1, LC = letra(kC), LV = letra(kV);
+    l.forEach((f, k) => {
+      const n = n0 + k;
+      pon(n, 1, /^\d+$/.test(f.item) ? +f.item : f.item || null);
+      pon(n, 2, f.desc, { al: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+      pon(n, 3, f.und || null);
+      cs.forEach((c, j) => { const v = N((f.q || {})[c.id]); pon(n, k0 + j, v || null); });
+      pon(n, kC, cs.length ? { formula: `SUM(${letra(k0)}${n}:${letra(kC - 1)}${n})`, result: cantDe(f) } : N(f.cant) || null, { font: { size: 12, bold: true } });
+      pon(n, kV, N(f.valor) || null, { fmt: COP });
+      pon(n, kT, { formula: `IF(${LV}${n}="","",ROUND(${LC}${n}*${LV}${n},0))`, result: N(f.valor) ? total(f) : '' }, { fmt: COP, font: { bold: true } });
+      pon(n, kO, f.obs || null, { al: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+      h.getCell(n, kI).value = f.id;
+    });
+    const nt = ult + 1;
+    pon(nt, 1, null); pon(nt, 2, 'TOTAL', { font: { bold: true }, al: { horizontal: 'left', vertical: 'middle' } }); pon(nt, 3, null);
+    if (l.length) {
+      cs.forEach((c, j) => { const X = letra(k0 + j); pon(nt, k0 + j, { formula: `SUM(${X}${n0}:${X}${ult})`, result: l.reduce((s2, f) => s2 + N((f.q || {})[c.id]), 0) }, { font: { bold: true } }); });
+      pon(nt, kC, null); pon(nt, kV, null);
+      pon(nt, kT, { formula: `SUM(${letra(kT)}${n0}:${letra(kT)}${ult})`, result: l.reduce((s2, f) => s2 + total(f), 0) }, { fmt: COP, font: { bold: true } }); pon(nt, kO, null);
     }
-    const rt = h.getRow(ult + 1);
-    rt.getCell(2).value = 'TOTAL';
-    cs.forEach((c, j) => { const L = letra(k0 + j); rt.getCell(k0 + j).value = { formula: `SUM(${L}${n0}:${L}${ult})`, result: l.reduce((s, f) => s + N((f.q || {})[c.id]), 0) }; rt.getCell(k0 + j).numFmt = '#,##0.##'; });
-    rt.getCell(kT).value = { formula: `SUM(${letra(kT)}${n0}:${letra(kT)}${ult})`, result: l.reduce((s, f) => s + total(f), 0) }; rt.getCell(kT).numFmt = COP;
-    for (let c = 1; c < kI; c++) { rt.getCell(c).font = { ...fuente, bold: true, color: { argb: AZUL } }; rt.getCell(c).border = { top: { style: 'medium', color: { argb: AZUL } } }; }
-    h.getCell(ult + 3, 1).value = 'Para actualizar: edite o agregue filas y cárguelo en la pestaña Materiales del proyecto. Las filas que borre de aquí se quitan del proyecto.';
-    h.getCell(ult + 3, 1).font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FF6B7784' } };
+    h.getCell(nt + 2, 1).value = 'Para actualizar: edite o agregue filas (copie la fórmula de la fila de arriba) y cárguelo en la pestaña Materiales del proyecto. Las filas que borre de aquí se quitan del proyecto.';
+    h.getCell(nt + 2, 1).font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF6B7784' } };
     const buf = await wb.xlsx.writeBuffer();
     PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Materiales-${PY.archivo(p.nombre)}.xlsx`);
   }
@@ -211,7 +225,10 @@ const PMAT = (() => {
       });
       if (!nuevas.length) throw new Error('El archivo no trae filas con descripción.');
       if (previas.length && !confirm(`El archivo trae ${nuevas.length} materiales y reemplaza los ${previas.length} actuales. ¿Cargarlo?`)) return;
-      const m = M(); m.enc = enc; m.cols = cs.map(({ id, v }) => ({ id, v })); m.filas = nuevas;
+      // título de arriba a la izquierda (p. ej. "LISTA DE MATERIALES PROYECTO ...")
+      let titulo = '';
+      for (let r = 1; r < fc && !titulo; r++) for (const k of [1, 2]) { const t = texto(valor(h.getCell(r, k))); if (t && !titulo) titulo = t.slice(0, 160); }
+      const m = M(); m.titulo = titulo; m.enc = enc; m.cols = cs.map(({ id, v }) => ({ id, v })); m.filas = nuevas;
       C.ensuciar(); q = '';
       pintar(C);
       const sinV = nuevas.filter((f) => !N(f.valor)).length;

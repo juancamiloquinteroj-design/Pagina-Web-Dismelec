@@ -223,7 +223,7 @@ const PA = (() => {
     if (p.etapas.length) p.historial[hoy] = Math.round(PY.avanceReal(p) * 10) / 10;
     lote.set(ref, { nombre: p.nombre.trim(), estado: p.estado || 'ejecucion', publicado: !!p.publicado, clientes: p.clientes, jornada: p.jornada, etapas: p.etapas, legal: p.legal, mostrar: p.mostrar, datos: p.datos, ...(p.etapas.length ? { historial: { [hoy]: p.historial[hoy] } } : {}), modificado_en: ahora(), modificado_por: yo.nombre }, { merge: true });
     lote.set(ref.collection('secciones').doc('presupuesto'), { ...A.q, mat: PMAT.resumen(A.mat) });
-    lote.set(ref.collection('secciones').doc('materiales'), { enc: A.mat.enc || [], cols: A.mat.cols || [], filas: A.mat.filas });
+    lote.set(ref.collection('secciones').doc('materiales'), { titulo: A.mat.titulo || '', enc: A.mat.enc || [], cols: A.mat.cols || [], filas: A.mat.filas });
     lote.set(ref.collection('secciones').doc('interno'), { notas: A.interno });
     A.sucio = false;
     try { await lote.commit(); ocupado = false; if (A === abierto) { estadoGuardar(A.sucio ? '' : 'Guardado'); if ($('pa-titulo')) $('pa-titulo').textContent = p.nombre; } } catch (e) { ocupado = false; abierto.sucio = true; if (A === abierto) estadoGuardar(error(e), true); }
