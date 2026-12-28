@@ -101,6 +101,8 @@ repositorio de GitHub usando la API REST con un token personal.
   ese archivo hay que copiarlo en Firebase Console > Firestore Database >
   Reglas > Publicar.
 
+**Cronograma detallado por actividades** (pestaña Cronograma, botón «Detallar» de cada etapa; `assets/js/proyectos-actividades.js`): cada etapa puede tener actividades (Ítem, Frente, Actividad, Inicio, Fin, Responsable, Predecesora, Entregable, Condición, Avance %). Se crean en la página o se cargan desde Excel (busca la fila de encabezados con «Actividad» e «Inicio»; las filas combinadas de título de frente se ignoran) y se descargan a Excel con barras. Si la etapa tiene actividades, su inicio, fin y avance salen de ellas (avance pesado por los días de cada actividad), y con eso el avance del proyecto. Se guardan dentro de `etapas[i].actividades` del documento del proyecto (no necesita reglas nuevas). El portal muestra el Gantt de solo lectura en Línea de tiempo.
+
 **Materiales del proyecto** (pestaña Materiales, `assets/js/proyectos-materiales.js`): hoja Item, Descripción, Unidad, cantidad por estructura/apoyo, Cantidad total, Valor unitario, Total y Observación. Se descarga a Excel y se vuelve a cargar (lee también la "Lista de materiales" de obra tal cual: busca la fila que dice Descripción; las columnas Cantidad son estructuras y sus nombres salen de las filas de arriba). Se guarda en `proyectos/{id}/secciones/materiales` (solo el equipo) y un resumen (7 materiales de más valor + Otros) va en `secciones/presupuesto.mat` para la torta "Gastos en materiales" del portal. No necesita reglas nuevas.
 
 ## Propuestas y presupuestos

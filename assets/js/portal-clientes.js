@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let d = {}; // datos del proyecto abierto: presupuesto, avances, documentos, mensajes, buzon
   // Página de entrada cuando hay varios proyectos (pid === null)
   let soltarBuzones = [], buzones = {}, presus = {}, idsInicio = '', pedido = null;
-  let pagina = 'resumen', sel = -1, selLegal = -1;
+  let pagina = 'resumen', sel = -1, selLegal = -1, actZoom = 'dia';
 
   function cerrarTodo() {
     if (soltarLista) soltarLista();
@@ -272,7 +272,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ${tarjeta('Datos del proyecto', '<div id="pc-ficha"></div>', { id: 'pc-ficha-card' })}`,
     tiempo: () => `${tarjeta('Recorrido', RUTA)}
       ${tarjeta('Cronograma', '<div id="pc-gantt" class="pc-graf anim"></div>', { clase: 'pc-7', acc: png('gantt') })}
-      ${tarjeta('Avance', CURVA, { clase: 'pc-5', ley: LEY_CURVA, acc: png('curva') })}`,
+      ${tarjeta('Avance', CURVA, { clase: 'pc-5', ley: LEY_CURVA, acc: png('curva') })}
+      ${hayAct() ? tarjeta('Cronograma detallado por actividades', '<div id="pc-act"></div>') : ''}`,
     legal: (v) => `${tarjeta(`Legalización ante el operador de red${(actual().datos || {}).operador ? `: ${PY.esc(actual().datos.operador)}` : ''}`, LEGAL)}
       ${v('documentos') ? tarjeta('Cartas, radicados y aprobaciones', '<div id="pc-cartas" class="pa-scroll"></div>') : ''}
       ${tarjeta('Trámites', '<div id="pc-tramites" class="pa-scroll"></div>')}
@@ -323,6 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!nuevo && JSON.stringify(p.mostrar || {}) !== firmaMostrar) { d = {}; escuchar(); nuevo = true; }
     if (!paginas().some((x) => x[0] === pagina)) { pagina = 'resumen'; nuevo = true; }
     if (hayLegal() !== !!document.querySelector('#pc-menu [data-ir=legal]')) nuevo = true;
+    if (pagina === 'tiempo' && hayAct() !== !!$('pc-act')) nuevo = true;
     if (!nuevo) { pintarCabecera(); pintarDatos(); return; }
     cuerpo.innerHTML = `
       ${yo.rol === 'admin' ? `<div class="pc-aviso"><span>Vista previa: así ve este proyecto el cliente.${p.publicado ? '' : ' <b>Todavía no está publicado.</b>'}</span><a href="admin.html">Volver al panel</a></div>`
@@ -405,6 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = actual(), l = PY.legal(p);
     pintarPista(p, 'pc-ruta', 'pc-detalle', 'pc-gantt', sel);
     pintarPista(l, 'pc-legal', 'pc-legal-detalle', 'pc-gantt-legal', selLegal);
+    pintarAct();
     const t = $('pc-tramites'), docs = PY.ve(p, 'documentos');
     if (t) t.innerHTML = `<table class="pc-tabla"><thead><tr><th>Trámite</th><th>Radicado</th><th>Inicio</th><th>Fin estimado</th><th>Estado</th><th>Nota</th>${docs ? '<th>Documentos</th>' : ''}<th class="n">Avance</th></tr></thead><tbody>${l.etapas.map((e) => { const st = PY.estadoEtapa(e, PY.hoy()); return `<tr><td>${PY.esc(e.nombre)}</td><td>${PY.esc(e.radicado || '--')}</td><td>${PY.fechaDe(e, 'inicio')}</td><td>${PY.fechaDe(e, 'fin')}</td><td><span class="py-chip ${st.k}">${st.t}</span></td><td>${PY.esc(e.nota)}</td>${docs ? `<td><span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span></td>` : ''}<td class="n">${PY.pct(e.avance)}</td></tr>`; }).join('')}</tbody></table>`;
     pintarAdjuntos();
@@ -417,6 +420,25 @@ document.addEventListener('DOMContentLoaded', () => {
         .map((x) => `<button type="button" class="pc-mini" data-doc="${PY.esc(x.id)}" title="${PY.esc(x.nombre)}">${BAJAR}<span>${PY.esc(x.nombre)}</span></button>`).join('');
     });
   }
+  // Cronograma detallado (proyectos-actividades.js): sigue a la etapa elegida
+  // en el recorrido si tiene actividades; si no, a la etapa en curso.
+  const hayAct = () => PY.etapasDe(actual()).some((e) => PACT.lista(e).length);
+  function pintarAct() {
+    const el = $('pc-act');
+    if (!el) return;
+    const p = actual(), es = PY.etapasDe(p), con = es.map((e, i) => i).filter((i) => PACT.lista(es[i]).length);
+    if (!con.length) { el.innerHTML = ''; return; }
+    const r = PY.resumen(p), i = con.includes(sel) ? sel : con.includes(r.actual) ? r.actual : con[0], l = PACT.lista(es[i]);
+    const sc = el.querySelector('.gx-sc'), x = sc && el.dataset.et === String(i) ? sc.scrollLeft : null;
+    el.dataset.et = i;
+    el.innerHTML = `<div class="pc-act-cab">${con.length > 1 ? `<label class="pa-lab">Etapa<select data-act-et>${con.map((k) => `<option value="${k}"${k === i ? ' selected' : ''}>${PY.esc(es[k].nombre)}</option>`).join('')}</select></label>` : `<strong>${PY.esc(es[i].nombre)}</strong>`}
+      <div class="pc-seg"><button type="button" data-act-zoom="dia" aria-pressed="${actZoom === 'dia'}">Días</button><button type="button" data-act-zoom="semana" aria-pressed="${actZoom === 'semana'}">Semanas</button></div></div>
+      ${PACT.kpis(l, p.jornada)}${PACT.gantt(l, p.jornada, { zoom: actZoom, ancho: el.clientWidth })}`;
+    const s2 = el.querySelector('.gx-sc');
+    if (s2) { if (x != null) s2.scrollLeft = x; else PACT.aHoy(s2); }
+  }
+  cuerpo.addEventListener('change', (ev) => { if ('actEt' in ev.target.dataset) { sel = +ev.target.value; pintarRuta(); } });
+  cuerpo.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act-zoom]'); if (b) { actZoom = b.dataset.actZoom; pintarAct(); } });
   // Una línea de tiempo: recorrido, detalle de la etapa elegida y gantt.
   function pintarPista(p, idRuta, idDetalle, idGantt, elegida) {
     const el = $(idRuta), es = PY.etapasDe(p), g = $(idGantt), det = $(idDetalle);
@@ -427,10 +449,10 @@ document.addEventListener('DOMContentLoaded', () => {
     el.innerHTML = PY.recorrido(p, i);
     if (!e) { det.innerHTML = ''; return; }
     const st = PY.estadoEtapa(e, PY.hoy()), n = PY.diasEtapa(e, p.jornada), esLegal = idRuta === 'pc-legal';
-    const tareas = String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean);
+    const tareas = PACT.lista(e).length ? [] : String(e.tareas || '').split(';').map((x) => x.trim()).filter(Boolean), ca = PACT.lista(e).length ? PACT.cifras(PACT.lista(e), p.jornada) : null;
     det.innerHTML = `<div class="pc-detalle"><strong>${PY.esc(e.nombre)}</strong><span class="py-chip ${st.k}">${st.t} · ${PY.pct(e.avance)}</span>
       ${PY.esIso(e.inicio) ? `<span>${PY.esIso(e.fin) ? `${PY.fLarga(e.inicio)} a ${PY.fLarga(e.fin)}` : `Desde ${PY.fLarga(e.inicio)}`}</span>` : PY.porDefinir(e) ? `<span>Fecha por definir${esLegal ? ' según el avance de la construcción' : ''}</span>` : ''}${n ? `<span>Tiempo estimado: <b>${PY.plural(n, 'día')}${p.jornada === 'cal' ? '' : n === 1 ? ' hábil' : ' hábiles'}</b></span>` : ''}
-      ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p title="${PY.esc(e.nota)}">${PY.esc(e.nota)}</p>` : ''}${esLegal ? `<span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span>` : ''}</div>`;
+      ${e.radicado ? `<span>Radicado: <b>${PY.esc(e.radicado)}</b></span>` : ''}${e.responsable ? `<span>Responsable: ${PY.esc(e.responsable)}</span>` : ''}${ca ? `<span>${ca.n} ${ca.n === 1 ? 'actividad' : 'actividades'}: <b>${ca.ok} terminadas</b>${ca.curso ? `, ${ca.curso} en curso` : ''}${ca.tarde ? `, ${ca.tarde} atrasadas` : ''}</span>` : ''}${tareas.length ? `<span class="pc-tareas">${tareas.map((x) => `<em>${PY.esc(x)}</em>`).join('')}</span>` : ''}${e.nota ? `<p title="${PY.esc(e.nota)}">${PY.esc(e.nota)}</p>` : ''}${esLegal ? `<span class="pc-pdfs" data-tdocs="${PY.esc(e.id)}"></span>` : ''}</div>`;
   }
   function pintarCurva() {
     const el = $('pc-curva');
