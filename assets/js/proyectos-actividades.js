@@ -44,9 +44,12 @@ window.PACT = (() => {
   }
   // Proyectos de antes: cada etapa pasa a ser una actividad con su mismo
   // nombre como frente (o sus actividades, si ya las tenía).
+  // Solo la etapa de Construcción: Estudios, Diseño, Aprobación, Compras...
+  // no son obra y no deben pesar en el avance de ejecución.
+  const esConstr = (t) => /construcc/i.test(String(t || ''));
   function desdeEtapas(p) {
-    const r = [];
-    PY.etapasDe(p).forEach((e) => {
+    const r = [], es = PY.etapasDe(p), c = es.filter((e) => esConstr(e.nombre));
+    (c.length ? c : es).forEach((e) => {
       if (lista(e).length) { lista(e).forEach((a) => r.push({ ...a, frente: String(a.frente || '').trim() || e.nombre })); return; }
       r.push({ id: uid(), item: '', frente: e.nombre, nombre: [e.nombre, e.tareas].filter(Boolean).join(': '), inicio: e.sinFecha ? '' : e.inicio || '', fin: e.sinFecha ? '' : e.fin || '',
         resp: e.responsable || '', pred: '', entregable: '', condicion: '', avance: PY.lim(Math.round(PY.num(e.avance)), 0, 100) });
@@ -56,7 +59,16 @@ window.PACT = (() => {
   }
   // Lo que se muestra: las actividades del proyecto o, si es un proyecto de
   // antes con actividades dentro de alguna etapa, esas.
-  const deProyecto = (p) => (Array.isArray(p.actividades) && p.actividades.length ? p.actividades : PY.etapasDe(p).some((e) => lista(e).length) ? desdeEtapas(p) : []);
+  // Arreglo para proyectos que ya se guardaron con TODAS las etapas viejas
+  // convertidas en actividades: quita las que son una etapa vieja que no es
+  // de construcción (actividad con el mismo nombre del frente y sin
+  // predecesora, entregable ni condición), si hay construcción en la lista.
+  function limpiarMigradas(l) {
+    const vieja = (a) => !esConstr(a.frente) && String(a.nombre || '').startsWith(String(a.frente || '')) && !a.pred && !a.entregable && !a.condicion;
+    if (!l.some((a) => esConstr(a.frente) || !vieja(a)) || !l.some(vieja)) return l;
+    return l.filter((a) => !vieja(a));
+  }
+  const deProyecto = (p) => (Array.isArray(p.actividades) && p.actividades.length ? limpiarMigradas(p.actividades) : PY.etapasDe(p).some((e) => lista(e).length) ? desdeEtapas(p) : []);
   function estado(a, hoy) {
     const x = av(a);
     if (x >= 100) return { k: 'ok', t: 'Terminada' };
@@ -329,7 +341,7 @@ window.PACT = (() => {
     }
     if (!l.length) throw new Error('el archivo no trae actividades debajo de los encabezados.');
     const ya = lista(et());
-    if (ya.length && !confirm(`El Excel trae ${l.length} actividades. ¿Reemplazar las ${ya.length} del cronograma actual?`)) return;
+    if (ya.length && !confirm(`El Excel trae ${l.length} actividades. ¿Reemplazar ${ya.length === 1 ? "la actividad" : `las ${ya.length} actividades`} del cronograma actual?`)) return;
     et().actividades = l; estructura();
     msg(`Se cargaron ${l.length} actividades${l.some((a) => !a.inicio) ? '; algunas no traen fecha de inicio' : ''}.`);
   }
@@ -387,5 +399,5 @@ window.PACT = (() => {
     PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Cronograma de construcción ${p.nombre}.xlsx`.replace(/[\\/:*?"<>|]/g, ' '));
   }
 
-  return { etapas, desdeEtapas, deProyecto, frenteDe, pasa, filtrosHtml, sanear, estado, cifras, avance, gantt, kpis, editor, lista, aHoy };
+  return { etapas, desdeEtapas, deProyecto, limpiarMigradas, frenteDe, pasa, filtrosHtml, sanear, estado, cifras, avance, gantt, kpis, editor, lista, aHoy };
 })();

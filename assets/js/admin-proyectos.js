@@ -194,8 +194,13 @@ const PA = (() => {
     const p = a.data(), q = b.data() || {};
     p.legal = PY.legal(p).etapas.map((e) => ({ ...e, id: e.id || uid() }));
     p.datos = p.datos || {}; p.etapas = PY.etapasDe(p).map((e) => ({ ...e, id: e.id || uid() })); p.mostrar = p.mostrar || {}; p.clientes = p.clientes || []; p.jornada = p.jornada || 'lv'; p.historial = p.historial || {};
+    // Cronograma de construcción: proyectos de antes pasan a actividades (solo Construcción)
+    const firmaAct = JSON.stringify([p.actividades, p.etapas.map((e) => [e.nombre, e.inicio, e.fin, PY.num(e.avance)])]);
     if (!Array.isArray(p.actividades) || (!p.actividades.length && p.etapas.length)) p.actividades = PACT.desdeEtapas(p);
-    A = { id, p, q: { rubros: q.rubros || [], pagos: q.pagos || [] }, interno: (c.data() || {}).notas || '', mat: { enc: [], cols: [], filas: [], ...((m && m.data()) || {}) }, sucio: false };
+    else p.actividades = PACT.limpiarMigradas(p.actividades);
+    p.etapas = PACT.etapas(p);
+    const ajustado = firmaAct !== JSON.stringify([p.actividades, p.etapas.map((e) => [e.nombre, e.inicio, e.fin, PY.num(e.avance)])]);
+    A = { id, p, q: { rubros: q.rubros || [], pagos: q.pagos || [] }, interno: (c.data() || {}).notas || '', mat: { enc: [], cols: [], filas: [], ...((m && m.data()) || {}) }, sucio: ajustado };
     form = null; vista = 'proyecto'; pista = 'etapas';
     const oir = (col, orden, sentido, campo, pinta) => soltarProy.push(ref.collection(col).orderBy(orden, sentido).onSnapshot((s) => { if (!A || A.id !== id) return; A[campo] = s.docs.map((x) => ({ ...x.data({ serverTimestamps: 'estimate' }), id: x.id })); if (tab === campo || campo === 'documentos') pinta(); }, () => {}));
     oir('avances', 'fecha', 'desc', 'avances', pintarListaAvances);
