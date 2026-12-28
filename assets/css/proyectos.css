@@ -501,3 +501,9 @@ body.portal-on>.site-header,body.portal-on>.site-footer,body.portal-on>.wa-float
 .pc-cmp-det :is(th,td):nth-child(6){padding-left:22px;white-space:nowrap}
 @media (max-width:700px){.pc-cmp-graf{grid-template-columns:minmax(0,1fr)}.pc-cmp-filtros{width:100%}.pc-cmp-filtros label{flex:1 1 140px}.pc-cmp-filtros :is(select,input){min-width:0;max-width:none;width:100%}}
 .pc-cmp-filtros :is(select,input){height:34px;box-sizing:border-box}
+.pc-cmp-filtros{gap:8px}
+.pc-cmp-filtros label{font-size:10.5px;gap:2px}
+.pc-cmp-filtros :is(select,input){font-size:12px;height:28px;padding:3px 8px;min-width:130px;max-width:220px;border-radius:6px}
+.pc-cmp-filtros .pc-mini{height:28px;font-size:11.5px;padding:0 10px}
+.pc-cmp-graf{grid-template-columns:250px minmax(0,640px);gap:28px;justify-content:start}
+.pc-cmp-graf .pc-tabla td:first-child{padding-right:18px}
