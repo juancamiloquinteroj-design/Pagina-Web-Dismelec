@@ -137,7 +137,16 @@ const PCMP = (() => {
     try {
       if (typeof PYInforme === 'undefined') await PY.libreria('assets/js/proyectos-informes.js');
       const lg = (await PYInforme.base.imagen('assets/img/logo-dismelec-pdf.jpg')) || (await PYInforme.base.imagen('assets/img/logo-dismelec.png'));
-      if (lg) { const alto = 58, ancho = Math.round(alto * lg.w / lg.h); h.addImage(wb.addImage({ base64: lg.url, extension: 'png' }), { tl: { col: 0.25, row: 0.45 }, ext: { width: ancho, height: alto }, editAs: 'oneCell' }); }
+      if (lg) {
+        // centrado en su recuadro (A1:B4): ancho de columna en px ≈ caracteres × 7 + 5; fila de 19 pt ≈ 25,3 px
+        const pa = 8 * 7 + 5, pb = 56 * 7 + 5, caja = pa + pb, altoCaja = 4 * 19 * 96 / 72;
+        const alto = Math.round(altoCaja * 0.8), ancho = Math.min(Math.round(alto * lg.w / lg.h), Math.round(caja * 0.8)), alto2 = Math.round(ancho * lg.h / lg.w);
+        const izq = (caja - ancho) / 2, arr = (altoCaja - alto2) / 2, fila = 19 * 96 / 72;
+        // anclaje en EMU (1 px = 9525): ExcelJS mide las fracciones de columna con otro ancho
+        const E9 = (px) => Math.round(px * 9525), enA = izq < pa;
+        const tl = { nativeCol: enA ? 0 : 1, nativeColOff: E9(enA ? izq : izq - pa), nativeRow: 0, nativeRowOff: E9(Math.min(arr, fila - 1)) };
+        h.addImage(wb.addImage({ base64: lg.url, extension: 'png' }), { tl, ext: { width: ancho, height: alto2 }, editAs: 'oneCell' });
+      }
     } catch (e) { /* sin logo si no carga */ }
     // línea de datos del proyecto (lo que no está en la ficha no sale)
     const dat = [['Cliente', x.cliente], ['Ubicación', [x.direccion, x.municipio].filter(Boolean).join(', ')], ['Operador de red', x.operador], ['Contrato', x.contrato], ['Elaborado por', 'DISMELEC INGENIEROS SAS']].filter(([, v]) => v);
