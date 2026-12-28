@@ -111,7 +111,7 @@ const PCMP = (() => {
     if (txt == null) { aviso(''); return; }
     const iva = Math.max(0, N(txt));
     let n = parseInt(sigItem(), 10);
-    const nuevas = r.filas.map((f) => ({ id: uid(), item: String(n++), nombre: f.nombre.slice(0, 250), cant: red(Math.max(0, N(f.cant) || 1)), valor: Math.round(N(f.vu) * (1 + iva / 100)), tipo: ft || 'electrico', obs: `Internacional de Eléctricos${ref ? ` · ${ref}` : ''}`.slice(0, 300) }));
+    const nuevas = r.filas.map((f) => ({ id: uid(), item: String(n++), nombre: f.nombre.slice(0, 250), cant: red(Math.max(0, N(f.cant) || 1)), valor: Math.round(N(f.vu) * (1 + iva / 100)), tipo: 'electrico', obs: `Internacional de Eléctricos${ref ? ` · ${ref}` : ''}`.slice(0, 300) }));
     lista().push(...nuevas); C.ensuciar(); q = ''; pintarFilas();
     aviso(`Cargados ${nuevas.length} ítems de la cotización${r.numero ? ` ${r.numero}` : ''} con IVA de ${String(iva).replace('.', ',')} %: ${plata(nuevas.reduce((s, f) => s + total(f), 0))}.${r.avisos.length ? ` ${r.avisos.join(' ')}` : ''} Revise el tipo (Eléctrico o Civil) y pulse «Guardar».`, r.avisos.length > 0);
   }
@@ -127,17 +127,19 @@ const PCMP = (() => {
     h.getCell('A1').value = `COMPRAS DE MATERIALES PROYECTO ${String(p.nombre || '').toUpperCase()}`; h.getCell('A1').font = { ...F, size: 12, bold: true };
     ['Item', 'Nombre', 'Cantidad', 'Valor con IVA', 'Total', 'Tipo', 'Observación'].forEach((t, k) => { const c = h.getCell(3, k + 1); c.value = t; c.font = { ...F, bold: true }; c.border = borde; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
     h.getCell(3, 8).value = 'id';
-    const n0 = 4, ult = n0 + l.length - 1;
-    l.forEach((f, k) => {
-      const n = n0 + k, vals = [/^\d+$/.test(f.item) ? +f.item : f.item || null, f.nombre, N(f.cant) || null, N(f.valor) || null, { formula: `ROUND(C${n}*D${n},0)`, result: total(f) }, TIPOS[f.tipo] || TIPOS.electrico, f.obs || null];
+    // 30 filas de más, listas para agregar compras (fórmula del total y lista de tipo)
+    const n0 = 4, ult = n0 + l.length + 29;
+    for (let k = 0; n0 + k <= ult; k++) {
+      const f = l[k], n = n0 + k, tf = { formula: `IF(OR(C${n}="",D${n}=""),"",ROUND(C${n}*D${n},0))`, result: f ? total(f) : '' };
+      const vals = f ? [/^\d+$/.test(f.item) ? +f.item : f.item || null, f.nombre, N(f.cant) || null, N(f.valor) || null, tf, TIPOS[f.tipo] || TIPOS.electrico, f.obs || null] : [null, null, null, null, tf, null, null];
       vals.forEach((v, j) => { const c = h.getCell(n, j + 1); c.value = v; c.font = j === 4 ? { ...F, bold: true } : F; c.border = borde; c.alignment = { vertical: 'middle', wrapText: j === 1 || j === 6, horizontal: j === 0 || j === 5 ? 'center' : undefined }; if (j === 3 || j === 4) c.numFmt = COP; });
-      h.getCell(n, 6).dataValidation = { type: 'list', allowBlank: false, formulae: ['"Eléctrico,Civil"'] };
-      h.getCell(n, 8).value = f.id;
-    });
+      h.getCell(n, 6).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Eléctrico,Civil"'] };
+      if (f) h.getCell(n, 8).value = f.id;
+    }
     const nt = ult + 1;
     h.getCell(nt, 2).value = 'TOTAL'; h.getCell(nt, 2).font = { ...F, bold: true };
-    if (l.length) { const c = h.getCell(nt, 5); c.value = { formula: `SUM(E${n0}:E${ult})`, result: l.reduce((s, f) => s + total(f), 0) }; c.numFmt = COP; c.font = { ...F, bold: true }; }
-    [['Eléctrico', 'electrico'], ['Civil', 'civil']].forEach(([t, k], i) => { const r = nt + 1 + i; h.getCell(r, 4).value = t; h.getCell(r, 4).font = F; const c = h.getCell(r, 5); c.value = l.length ? { formula: `SUMIF(F${n0}:F${ult},"${t}",E${n0}:E${ult})`, result: l.filter((f) => f.tipo === k).reduce((s, f) => s + total(f), 0) } : 0; c.numFmt = COP; c.font = F; });
+    { const c = h.getCell(nt, 5); c.value = { formula: `SUM(E${n0}:E${ult})`, result: l.reduce((s, f) => s + total(f), 0) }; c.numFmt = COP; c.font = { ...F, bold: true }; }
+    [['Eléctrico', 'electrico'], ['Civil', 'civil']].forEach(([t, k], i) => { const r = nt + 1 + i; h.getCell(r, 4).value = t; h.getCell(r, 4).font = F; const c = h.getCell(r, 5); c.value = { formula: `SUMIF(F${n0}:F${ult},"${t}",E${n0}:E${ult})`, result: l.filter((f) => f.tipo === k).reduce((s, f) => s + total(f), 0) }; c.numFmt = COP; c.font = F; });
     for (let c = 1; c <= 7; c++) h.getCell(nt, c).border = { top: { style: 'medium' } };
     const buf = await wb.xlsx.writeBuffer();
     PY.bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Compras-${PY.archivo(p.nombre)}.xlsx`);
@@ -181,7 +183,7 @@ const PCMP = (() => {
         const g = (k) => (k ? valor(r.getCell(k)) : '');
         const nombre = texto(g(col.nombre)); if (!nombre || /^total\b/i.test(nombre)) return;
         const id = texto(g(col.id)), ant = id && previas.get(id);
-        nuevas.push({ id: ant && !nuevas.some((x) => x.id === id) ? id : uid(), item: texto(g(col.item)).slice(0, 12), nombre: nombre.slice(0, 250), cant: red(Math.max(0, num(g(col.cant)))), valor: Math.round(Math.max(0, num(g(col.valor)))), tipo: col.tipo ? tipoDe(g(col.tipo)) : (ant ? ant.tipo : 'electrico'), obs: col.obs ? texto(g(col.obs)).slice(0, 300) : (ant && ant.obs) || '' });
+        nuevas.push({ id: ant && !nuevas.some((x) => x.id === id) ? id : uid(), item: texto(g(col.item)).slice(0, 12), nombre: nombre.slice(0, 250), cant: red(Math.max(0, num(g(col.cant)))), valor: Math.round(Math.max(0, num(g(col.valor)))), tipo: col.tipo && texto(g(col.tipo)) ? tipoDe(g(col.tipo)) : (ant ? ant.tipo : 'electrico'), obs: col.obs ? texto(g(col.obs)).slice(0, 300) : (ant && ant.obs) || '' });
       });
       if (!nuevas.length) throw new Error('El archivo no trae filas con nombre.');
       if (lista().length && !confirm(`El archivo trae ${nuevas.length} compras y reemplaza las ${lista().length} actuales. ¿Cargarlo?`)) return;
