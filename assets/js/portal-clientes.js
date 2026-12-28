@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resumen: (v) => `<div class="pc-kpis" id="pc-kpis"></div>
       <div class="pc-par">${tarjeta('Línea de tiempo y estado del proyecto', RUTA, { acc: ir('tiempo', 'Ver cronograma') })}
       ${hayLegal() ? tarjeta('Legalización ante el operador de red', LEGAL, { acc: ir('legal', 'Ver trámites') }) : ''}</div>
-      ${v('presupuesto') ? tarjeta('Estado del presupuesto', `${PRESU}<div id="pc-totales"></div>`, { clase: 'pc-6', ley: LEY_BARRAS, acc: ir('presupuesto', 'Ver detalle') }) : ''}
+      ${v('presupuesto') ? tarjeta('Gastos en materiales', '<div id="pc-mat-res" class="pc-mat"></div>', { clase: 'pc-6', acc: ir('presupuesto', 'Ver detalle') }) : ''}
       ${v('avances') ? tarjeta('Galería de avances', '<div id="pc-galeria"></div>', { clase: 'pc-6', acc: ir('avances', 'Ver todo') + ALBUM }) : ''}
       ${v('presupuesto') && v('avances') ? '' : tarjeta('Avance planeado y real', CURVA, { clase: v('presupuesto') || v('avances') ? 'pc-6' : '', ley: LEY_CURVA, acc: png('curva') })}
       ${tarjeta('Datos del proyecto', '<div id="pc-ficha"></div>', { id: 'pc-ficha-card' })}`,
@@ -383,7 +383,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (g && (g.comprometido || g.recibido)) {
         const pct = g.comprometido ? (100 * g.recibido) / g.comprometido : 0;
         k.push(`<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong title="${PY.plata(g.recibido)}">${PY.plata(g.recibido)}</strong><small>Material recibido en obra</small>${barra(pct)}<small>Comprometido en ${(g.ordenes || 0) === 1 ? '1 orden' : `${g.ordenes || 0} órdenes`}: <b>${PY.plata(g.comprometido)}</b></small></div>`);
-      } else k.push(`<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong>${PY.plata(0)}</strong><small>Aún no hay compras de material registradas</small></div>`);
+      } else {
+        const lc = ((d.presupuesto || {}).compras) || [], tc = lc.reduce((s2, x) => s2 + Math.round(PY.num(x.c) * PY.num(x.v)), 0);
+        k.push(tc ? `<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong title="${PY.plata(tc)}">${PY.plata(tc)}</strong><small>Total comprado · ${lc.length} ${lc.length === 1 ? 'ítem' : 'ítems'}</small></div>`
+          : `<div class="pc-kpi"><span>Gastos en materiales en obra</span><strong>${PY.plata(0)}</strong><small>Aún no hay compras de material registradas</small></div>`);
+      }
     }
     // 3) Avance físico en obra y lo que falta para terminar
     const dif = Math.round(r.dif * 10) / 10, falta = Math.max(0, 100 - r.real);
@@ -439,6 +443,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fila = (n, v, e, f) => `<tr${f ? ' class="t"' : ''}><td>${PY.esc(n)}</td><td class="n">${PY.plata(v)}</td><td class="n">${PY.plata(e)}</td><td class="n">${PY.plata(v - e)}</td><td class="n">${v ? PY.pct(100 * e / v, 1) : '--'}</td></tr>`;
     if ($('pc-totales')) $('pc-totales').innerHTML = b.pagos.length ? saldos : '';
     if ($('pc-rubros')) $('pc-rubros').innerHTML = b.rubros.length ? `<table class="pc-tabla"><thead><tr><th>Rubro</th><th class="n">Presupuestado</th><th class="n">Ejecutado</th><th class="n">Disponible</th><th class="n">% ejecutado</th></tr></thead><tbody>${b.rubros.map((r) => fila(r.nombre, PY.num(r.valor), PY.num(r.ejecutado))).join('')}${fila('Total', b.valor, b.ejec, true)}</tbody></table>` : '<p class="py-vacio">Sin rubros.</p>';
+    if ($('pc-mat-res')) { const pq = d.presupuesto || {}; if ((pq.compras || []).length) resumenCompras($('pc-mat-res'), pq.compras); else pintarMateriales($('pc-mat-res'), pq.mat); }
     if ($('pc-mat')) { const pq = d.presupuesto || {}; if ((pq.compras || []).length) pintarCompras($('pc-mat'), pq.compras); else pintarMateriales($('pc-mat'), pq.mat); }
     if ($('pc-pagos')) $('pc-pagos').innerHTML = b.pagos.length ? `${saldos}<table class="pc-tabla"><thead><tr><th>Concepto</th><th>Fecha</th><th>Estado</th><th class="n">Valor</th></tr></thead><tbody>${[...b.pagos].sort((m, n) => String(m.fecha).localeCompare(String(n.fecha))).map((g) => `<tr><td>${PY.esc(g.concepto)}</td><td>${PY.fLarga(g.fecha)}</td><td><span class="py-chip ${g.estado === 'pagado' ? 'ok' : ''}">${g.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td><td class="n">${PY.plata(g.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="py-vacio">Todavía no hay pagos registrados.</p>';
   }
@@ -491,6 +496,19 @@ document.addEventListener('DOMContentLoaded', () => {
       el.addEventListener('click', (ev) => { if (ev.target.closest('[data-cmp-limpiar]')) { cmp.t = ''; cmp.k = ''; cmp.q = ''; otra(); } });
       el.addEventListener('input', (ev) => { if (ev.target.matches('[data-cmp-q]')) { cmp.q = ev.target.value; const pos = ev.target.selectionStart; otra(); const i2 = el.querySelector('[data-cmp-q]'); i2.focus(); i2.setSelectionRange(pos, pos); } });
     }
+  }
+  // Versión corta para el resumen general: torta por categoría (o por tipo si no hay categorías).
+  function resumenCompras(el, l) {
+    const osc = document.documentElement.dataset.theme === 'dark', pal = osc ? MAT_OSCURO : MAT_CLARO, gris = osc ? '#6f7a86' : '#9aa5b1';
+    const tot = (x) => Math.round(PY.num(x.c) * PY.num(x.v)), todo = l.reduce((s2, x) => s2 + tot(x), 0), E = PY.esc;
+    const hayCat = l.some((x) => x.k), g = new Map();
+    l.forEach((x) => { const n = hayCat ? (x.k || 'Sin categoría') : (x.t === 'civil' ? 'Civil' : 'Eléctrico'); g.set(n, (g.get(n) || 0) + tot(x)); });
+    const o = [...g].map(([n, v]) => ({ n, v })).sort((a, z) => z.v - a.v), resto = o.slice(6).reduce((s2, x) => s2 + x.v, 0);
+    const partes = [...o.slice(0, 6).map((x, i) => ({ ...x, col: x.n === 'Sin categoría' ? gris : pal[i % pal.length] })), ...(resto ? [{ n: `Otras (${o.length - 6})`, v: resto, col: gris }] : [])];
+    el.className = 'pc-mat pc-mat-res';
+    el.innerHTML = `<div class="pc-mat-dona">${dona(partes, todo, 'Total comprado')}</div>
+      <table class="pc-tabla"><thead><tr><th>${hayCat ? 'Categoría' : 'Tipo'}</th><th class="n">Valor</th><th class="n">%</th></tr></thead><tbody>${partes.map((x) => `<tr><td><i class="pc-mat-c" style="background:${x.col}"></i>${E(x.n)}</td><td class="n">${PY.plata(x.v)}</td><td class="n">${PY.pct(todo ? 100 * x.v / todo : 0, 1)}</td></tr>`).join('')}
+      <tr class="t"><td>Total · ${l.length} ${l.length === 1 ? 'ítem' : 'ítems'}</td><td class="n">${PY.plata(todo)}</td><td class="n">100 %</td></tr></tbody></table>`;
   }
   function pintarMateriales(el, m) {
     if (!m || !m.total) { el.innerHTML = '<p class="py-vacio">Todavía no hay materiales registrados.</p>'; return; }
